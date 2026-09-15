@@ -2924,10 +2924,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zui-render-software-gpu"
-version = "0.1.0"
-
-[[package]]
 name = "zui-render-wgpu"
 version = "0.1.0"
 dependencies = [

@@ -7,7 +7,6 @@ members = [
     "crates/zui-render",
     "crates/zui-render-wgpu",
     "crates/zui-render-opengl",
-    "crates/zui-render-software-gpu",
     "crates/zui-render-cpu",
     "crates/zui-ui",
     "crates/zui-app",
@@ -33,7 +32,6 @@ zui-render-api = { package = "zui-render-api", path = "crates/zui-render-api", v
 zui-render = { package = "zui-render", path = "crates/zui-render", version = "0.1.0" }
 zui-render-wgpu = { package = "zui-render-wgpu", path = "crates/zui-render-wgpu", version = "0.1.0" }
 zui-render-opengl = { package = "zui-render-opengl", path = "crates/zui-render-opengl", version = "0.1.0" }
-zui-render-software-gpu = { package = "zui-render-software-gpu", path = "crates/zui-render-software-gpu", version = "0.1.0" }
 zui-render-cpu = { package = "zui-render-cpu", path = "crates/zui-render-cpu", version = "0.1.0" }
 winit = "0.30.13"
 wgpu = { version = "29.0.4", features = ["noop"] }

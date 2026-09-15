@@ -27,7 +27,7 @@
 
 - 新增复杂 GPU 缓存、批处理或局部重绘优化；
 - 扩充非必要 M2 控件；
-- CPU renderer、software-GPU renderer 的占位架构扩张；
+- CPU renderer 占位架构，以及 WGPU 软件 adapter fallback 策略的扩张；
 - M3 的 layer-shell、托盘、全局快捷键；
 - M4 的 session、services、compositor。
 

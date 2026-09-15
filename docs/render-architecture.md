@@ -19,7 +19,7 @@ zui-app ─▶ zui-render facade ─────┼────▶ zui-render-wg
 - `zui-render-opengl`：OpenGL 原生扩展的实验区，提供应用完全控制 GL 命令的 callback 契约；不污染稳定 scene API。
 - `zui-render-runtime`：已删除。继续保留会造成两个应用入口、两套错误和生命周期转发，没有独立存在价值。
 
-`zui-render-software-gpu` 与 `zui-render-cpu` 目前仍是未接线的未来实现占位，不参与 facade 选择，也不算已支持 backend；在有一致性场景和真实实现前不得扩张其公开 API。
+`zui-render-software-gpu` 已删除：软件 GPU 是 `zui-render-wgpu` 的 adapter 选择与 fallback 策略，不是独立 scene backend，不应复制一套 renderer。`zui-render-cpu` 仍是未接线的未来独立光栅实现占位；在有一致性场景和真实实现前不得扩张其公开 API。
 
 ### Facade 公开边界
 
