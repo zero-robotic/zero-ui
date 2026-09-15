@@ -573,6 +573,6 @@ mod tests {
         let target = host.surface_target();
         assert_eq!(target.kind(), SurfaceTargetKind::Headless);
         assert!(target.native_source().is_none());
-        zui_render::test_support::assert_surface_lifecycle_contract();
+        zui_render::testing::assert_surface_lifecycle_contract();
     }
 }

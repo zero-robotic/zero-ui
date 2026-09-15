@@ -3,6 +3,14 @@
 //! Backend implementation crates are private dependencies of this facade.
 //! Application code sees one lifecycle and one error surface regardless of
 //! which backend is selected at build time.
+//!
+//! The stable root is intentionally limited to [`Renderer`],
+//! [`RendererOptions`], and [`RenderError`]. Lower-level contracts are grouped
+//! by purpose instead of being re-exported into the root.
+//!
+//! ```compile_fail
+//! use zui_render::{ImageId, RenderNode, SurfaceMetrics};
+//! ```
 
 #[cfg(any(test, feature = "test-support"))]
 use std::collections::HashMap;
@@ -11,49 +19,80 @@ use zui_core::{Color, WindowId};
 use zui_platform::SurfaceTarget;
 #[cfg(any(test, feature = "test-support"))]
 use zui_platform::SurfaceTargetKind;
-#[cfg(feature = "test-support")]
-pub use zui_render_api::test_support;
-pub use zui_render_api::{
-    measure_text, text_font_size, text_metrics, text_run_metrics, ClipShape, CustomLayerAlphaMode,
-    CustomLayerColorSpace, CustomLayerFrameMode, CustomLayerId, CustomLayerOptions,
-    CustomLayerStatus, CustomLayerTarget, DirtyFlags, DirtyRegionSet, FillRule, FrameDeferReason,
-    FrameOutcome, IconPath, ImageId, ImageResource, PaintCommand, PathCommand, RenderError,
-    RenderNode, RenderNodeBuilder, RenderNodeId, RenderNodeIndex, RendererOptions, SceneUpdate,
-    SurfaceLifecycle, SurfaceMetrics, SurfacePhase, SurfaceTransitionError, TextMetrics,
-    TextRasterizationOptions, TextRunMetrics, Transform,
-};
+pub use zui_render_api::{RenderError, RendererOptions};
 #[cfg(feature = "wgpu")]
 use zui_render_wgpu::WgpuRenderer;
 
-/// Backend-neutral renderer lifecycle consumed by `zui-app`.
-///
-/// Implementations remain private to backend crates. This trait deliberately
-/// contains no native graphics API handles or concrete backend identity.
-pub trait RendererBackend {
-    fn register_image(&mut self, id: ImageId, image: ImageResource);
-    fn attach_surface(
-        &mut self,
-        window: WindowId,
-        target: SurfaceTarget,
-        metrics: SurfaceMetrics,
-    ) -> Result<(), RenderError>;
-    fn resize(&mut self, window: WindowId, metrics: SurfaceMetrics) -> Result<(), RenderError>;
-    fn recover_surface(
-        &mut self,
-        window: WindowId,
-        metrics: SurfaceMetrics,
-    ) -> Result<(), RenderError>;
-    fn detach_surface(&mut self, window: WindowId);
-    fn surface_phase(&self, window: WindowId) -> SurfacePhase;
-    fn render_scene(
-        &mut self,
-        window: WindowId,
-        node: &RenderNode,
-        clear: Color,
-        index: &RenderNodeIndex,
-        update: &SceneUpdate,
-    ) -> Result<FrameOutcome, RenderError>;
+/// Renderer-managed resource identifiers and upload payloads.
+pub mod resource {
+    pub use zui_render_api::{ImageId, ImageResource};
 }
+
+/// Backend-neutral presentation surface state and frame outcomes.
+pub mod surface {
+    pub use zui_render_api::{
+        FrameDeferReason, FrameOutcome, SurfaceLifecycle, SurfaceMetrics, SurfacePhase,
+        SurfaceTransitionError,
+    };
+}
+
+/// Low-level renderer driver protocol.
+///
+/// This module exists for `zui-app`, backend conformance work, and custom
+/// integrations. Unlike the three root facade types, it is not frozen as the
+/// ordinary application API.
+pub mod driver {
+    use zui_core::{Color, WindowId};
+    use zui_platform::SurfaceTarget;
+
+    use crate::{
+        resource::{ImageId, ImageResource},
+        surface::{FrameOutcome, SurfaceMetrics, SurfacePhase},
+        RenderError,
+    };
+
+    pub use zui_render_api::{
+        ClipShape, CustomLayerId, DirtyFlags, DirtyRegionSet, FillRule, IconPath, PaintCommand,
+        PathCommand, RenderNode, RenderNodeBuilder, RenderNodeId, RenderNodeIndex, SceneUpdate,
+        Transform,
+    };
+
+    /// Backend-neutral renderer lifecycle consumed by `zui-app`.
+    ///
+    /// Implementations remain private to backend crates. This trait deliberately
+    /// contains no native graphics API handles or concrete backend identity.
+    pub trait RendererBackend {
+        fn register_image(&mut self, id: ImageId, image: ImageResource);
+        fn attach_surface(
+            &mut self,
+            window: WindowId,
+            target: SurfaceTarget,
+            metrics: SurfaceMetrics,
+        ) -> Result<(), RenderError>;
+        fn resize(&mut self, window: WindowId, metrics: SurfaceMetrics) -> Result<(), RenderError>;
+        fn recover_surface(
+            &mut self,
+            window: WindowId,
+            metrics: SurfaceMetrics,
+        ) -> Result<(), RenderError>;
+        fn detach_surface(&mut self, window: WindowId);
+        fn surface_phase(&self, window: WindowId) -> SurfacePhase;
+        fn render_scene(
+            &mut self,
+            window: WindowId,
+            node: &RenderNode,
+            clear: Color,
+            index: &RenderNodeIndex,
+            update: &SceneUpdate,
+        ) -> Result<FrameOutcome, RenderError>;
+    }
+}
+
+use driver::{RenderNode, RenderNodeIndex, RendererBackend, SceneUpdate};
+use resource::{ImageId, ImageResource};
+#[cfg(any(test, feature = "test-support"))]
+use surface::{FrameDeferReason, SurfaceLifecycle};
+use surface::{FrameOutcome, SurfaceMetrics, SurfacePhase};
 
 /// Private deterministic renderer used by the opt-in testing API.
 #[cfg(any(test, feature = "test-support"))]
@@ -430,6 +469,9 @@ impl RendererBackend for Renderer {
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing {
     use super::*;
+
+    #[cfg(feature = "test-support")]
+    pub use zui_render_api::test_support::assert_surface_lifecycle_contract;
 
     #[derive(Clone)]
     pub struct RecordedFrame {

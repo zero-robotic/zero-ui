@@ -2581,7 +2581,11 @@ impl WgpuRenderer {
             })
             .await
             .map_err(|error| RenderError::Initialization(error.to_string()))?;
-        let resources = ResourceManager::new_with_text_options(&device, options.text_rasterization);
+        let (gamma, contrast) = options.text_rasterization();
+        let resources = ResourceManager::new_with_text_options(
+            &device,
+            TextRasterizationOptions { gamma, contrast },
+        );
         Ok(Self {
             instance,
             adapter,

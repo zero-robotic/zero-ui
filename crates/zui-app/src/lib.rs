@@ -16,13 +16,12 @@ use zui_platform::{
     AppContext, AppLoop, Backend, InputEvent, LoopControl, PlatformError, PlatformEvent,
     WindowOptions,
 };
+use zui_render::driver::RendererBackend;
+use zui_render::resource::{ImageId, ImageResource};
+use zui_render::surface::{FrameDeferReason, FrameOutcome, SurfaceMetrics};
 #[cfg(feature = "winit")]
 use zui_render::Renderer;
-use zui_render::RendererBackend;
-use zui_render::{
-    FrameDeferReason, FrameOutcome, ImageId, ImageResource, RenderError, RendererOptions,
-    SurfaceMetrics,
-};
+use zui_render::{RenderError, RendererOptions};
 use zui_ui::{
     Component, ComponentRoot, Constraints, EventResult, Theme, UiEvent, Widget, WidgetTree,
 };
@@ -476,14 +475,12 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use zui_backend_headless::HeadlessBackend;
     use zui_platform::{Capabilities, Host, Paths, UiTaskPoster};
-    use zui_render::{testing, RendererBackend};
-    use zui_render::{
-        FrameDeferReason, FrameOutcome, PaintCommand, RenderNode, RenderNodeIndex,
-        SurfaceLifecycle, SurfacePhase,
-    };
+    use zui_render::driver::{PaintCommand, RenderNode, RenderNodeIndex, RendererBackend};
+    use zui_render::surface::{FrameDeferReason, FrameOutcome, SurfaceLifecycle, SurfacePhase};
+    use zui_render::testing;
     use zui_ui::Text;
 
-    fn contains_text(node: &zui_render::RenderNode, expected: &str) -> bool {
+    fn contains_text(node: &RenderNode, expected: &str) -> bool {
         node.commands()
             .iter()
             .any(|command| matches!(command, PaintCommand::Text { text, .. } if text == expected))
@@ -612,7 +609,7 @@ mod tests {
             _node: &RenderNode,
             _clear: zui_core::Color,
             _index: &RenderNodeIndex,
-            update: &zui_render::SceneUpdate,
+            update: &zui_render::driver::SceneUpdate,
         ) -> Result<FrameOutcome, RenderError> {
             self.attempts += 1;
             self.updates
@@ -894,12 +891,7 @@ mod tests {
 
     #[test]
     fn application_retains_native_text_rasterization_options() {
-        let options = RendererOptions::default().with_text_rasterization(
-            zui_render::TextRasterizationOptions {
-                gamma: 0.7,
-                contrast: 1.25,
-            },
-        );
+        let options = RendererOptions::default().with_text_rasterization(0.7, 1.25);
         let application = Application::new().renderer_options(options);
         assert_eq!(application.renderer_options, options);
     }

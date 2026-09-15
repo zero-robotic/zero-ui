@@ -23,13 +23,14 @@ zui-app ─▶ zui-render facade ─────┼────▶ zui-render-wg
 
 ### Facade 公开边界
 
-`zui-render` 根模块采用显式导出白名单，不再通配重导 `zui-render-api`。稳定面只包含：
+`zui-render` 根模块采用显式导出白名单，不再通配重导 `zui-render-api`。稳定根只包含 `Renderer`、`RendererOptions` 和 `RenderError`。低层协议按用途分组：
 
-- `Renderer` 与抽象的 `RendererBackend` 生命周期；
-- scene、paint、resource、surface 和文本度量的后端无关值类型；
-- 不携带实现名称和原生对象的 `RenderError`。
+- `resource`：image 等 renderer 资源 ID 和上传数据；
+- `surface`：surface metrics、状态和 frame outcome；
+- `driver`：供 `zui-app`、一致性测试和自定义集成使用的 scene/paint/driver 协议，不承诺普通应用级稳定性；
+- `testing`：仅在 `test-support` feature 下提供 recording renderer 和契约断言。
 
-以下内容不属于默认公开面：具体 renderer 类型、实现身份枚举、WGPU/OpenGL 原生对象、`zui-render-api::spi`、retained tree 的 `Arc<Vec<_>>` 存储。`RenderNode` 只通过只读访问器暴露场景内容，通过受控方法完成修改；具体 renderer 如需共享 COW 存储，只能依赖 `zui-render-api::spi`。
+以下内容不属于稳定根：具体 renderer 类型、实现身份枚举、WGPU/OpenGL 原生对象、`zui-render-api::spi`、retained tree 的 `Arc<Vec<_>>` 存储。`RenderNode` 只通过只读访问器暴露场景内容，通过受控方法完成修改；具体 renderer 如需共享 COW 存储，只能依赖 `zui-render-api::spi`。
 
 ## 2. CustomLayer / OpenGL 3D 视图边界
 
@@ -57,6 +58,7 @@ PaintCommand::CustomLayer { rect, layer: CustomLayerId, opacity }
 - [x] runtime 编排并入 `zui-render`，删除 `zui-render-runtime`；
 - [x] `ActiveRenderer` 和具体 backend 类型不出现在应用 API；
 - [x] 根模块使用显式导出白名单，移除具体实现身份查询；
+- [x] 稳定根收缩为 `Renderer`、`RendererOptions`、`RenderError`，低层协议进入命名模块；
 - [x] headless/recording renderer 隔离到 opt-in `test-support`；
 - [x] `RenderNode` 的 COW 和 dirty 存储私有化；
 - [x] 初始化与运行错误不暴露 Adapter、Device 等实现术语；

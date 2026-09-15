@@ -761,7 +761,7 @@ mod tests {
         assert_eq!(target.kind(), SurfaceTargetKind::Native);
         assert!(target.native_source().is_some());
         assert!(retained_source.upgrade().is_some());
-        zui_render::test_support::assert_surface_lifecycle_contract();
+        zui_render::testing::assert_surface_lifecycle_contract();
         drop(target);
         assert!(retained_source.upgrade().is_none());
     }

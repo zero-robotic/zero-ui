@@ -493,13 +493,20 @@ impl TextRasterizationOptions {
 pub struct RendererOptions {
     /// Coverage tuning for grayscale glyph atlases. Color glyphs and ordinary
     /// images always keep identity coverage.
-    pub text_rasterization: TextRasterizationOptions,
+    text_rasterization: TextRasterizationOptions,
 }
 
 impl RendererOptions {
-    pub fn with_text_rasterization(mut self, options: TextRasterizationOptions) -> Self {
-        self.text_rasterization = options;
+    pub fn with_text_rasterization(mut self, gamma: f32, contrast: f32) -> Self {
+        self.text_rasterization = TextRasterizationOptions { gamma, contrast }.normalized();
         self
+    }
+
+    pub fn text_rasterization(self) -> (f32, f32) {
+        (
+            self.text_rasterization.gamma,
+            self.text_rasterization.contrast,
+        )
     }
 }
 
