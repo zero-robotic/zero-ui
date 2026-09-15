@@ -1,6 +1,9 @@
 //! Paint commands, clip shapes, vector paths, and validation.
 
-use super::*;
+use lyon_path::{math::point as lyon_point, Path as LyonPath};
+use zui_core::{Color, Dip, Point, Rect};
+
+use crate::{measure_text, text_run_metrics, CustomLayerId, ImageId, RenderError, Transform};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClipShape {
@@ -36,7 +39,8 @@ impl ClipShape {
     }
 }
 
-pub(crate) fn transform_clip_shape(shape: &ClipShape, transform: Transform) -> ClipShape {
+#[doc(hidden)]
+pub fn transform_clip_shape(shape: &ClipShape, transform: Transform) -> ClipShape {
     match shape {
         ClipShape::Rect(rect) => ClipShape::Rect(transform.rect(*rect)),
         ClipShape::RoundedRect { rect, radius } => ClipShape::RoundedRect {
@@ -93,6 +97,14 @@ pub enum PaintCommand {
         image: ImageId,
         opacity: f32,
     },
+    /// Composites the latest texture produced by a renderer-managed custom
+    /// layer. Scene data carries only a stable ID; native API callbacks and
+    /// resources remain outside the retained tree.
+    CustomLayer {
+        rect: Rect,
+        layer: CustomLayerId,
+        opacity: f32,
+    },
     /// Begins a nested clip scope. `PopClip` restores the previous scope.
     PushClip(ClipShape),
     PopClip,
@@ -111,9 +123,10 @@ impl PaintCommand {
             | Self::PushOpacity(_)
             | Self::PopOpacity
             | Self::PopClip => None,
-            Self::Rect { rect, .. } | Self::RoundedRect { rect, .. } | Self::Image { rect, .. } => {
-                Some(*rect)
-            }
+            Self::Rect { rect, .. }
+            | Self::RoundedRect { rect, .. }
+            | Self::Image { rect, .. }
+            | Self::CustomLayer { rect, .. } => Some(*rect),
             Self::PushClip(shape) => Some(shape.bounds()),
             Self::Line {
                 start, end, width, ..
@@ -230,6 +243,15 @@ impl PaintCommand {
                 if !opacity.is_finite() || !(0.0..=1.0).contains(opacity) {
                     return Err(RenderError::InvalidCommand(
                         "image opacity is outside 0..=1".into(),
+                    ));
+                }
+                Ok(())
+            }
+            Self::CustomLayer { rect, opacity, .. } => {
+                validate_rect(*rect)?;
+                if !opacity.is_finite() || !(0.0..=1.0).contains(opacity) {
+                    return Err(RenderError::InvalidCommand(
+                        "custom layer opacity is outside 0..=1".into(),
                     ));
                 }
                 Ok(())
@@ -458,7 +480,8 @@ impl IconPath {
         })
     }
 
-    pub(crate) fn to_lyon(&self) -> Option<LyonPath> {
+    #[doc(hidden)]
+    pub fn to_lyon(&self) -> Option<LyonPath> {
         let mut builder = LyonPath::builder();
         let mut open = false;
         for command in &self.commands {
@@ -501,6 +524,27 @@ impl IconPath {
             builder.end(false);
         }
         Some(builder.build())
+    }
+}
+
+fn path_bounds(path: &IconPath) -> Rect {
+    ClipShape::Path { path: path.clone() }.bounds()
+}
+
+fn union_rect(a: Rect, b: Rect) -> Rect {
+    let left = a.origin.x.0.min(b.origin.x.0);
+    let top = a.origin.y.0.min(b.origin.y.0);
+    let right = (a.origin.x.0 + a.size.width.0).max(b.origin.x.0 + b.size.width.0);
+    let bottom = (a.origin.y.0 + a.size.height.0).max(b.origin.y.0 + b.size.height.0);
+    Rect {
+        origin: Point {
+            x: Dip(left),
+            y: Dip(top),
+        },
+        size: zui_core::Size {
+            width: Dip(right - left),
+            height: Dip(bottom - top),
+        },
     }
 }
 

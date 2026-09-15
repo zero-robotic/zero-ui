@@ -12,7 +12,7 @@ use crate::{
     Widget, WidgetId,
 };
 use zui_core::{Rect, Size};
-use zui_render::{RenderNode, Transform};
+use zui_render_api::{RenderNode, Transform};
 
 /// Application-local state which can produce a declarative [`View`].
 pub trait Component: 'static {

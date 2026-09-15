@@ -10,11 +10,13 @@ application/example
        │
        ▼
     zui-app ──────── zui-ui
-       │               │
-       ├──────────── zui-render
-       ├──────────── zui-render-runtime
-       └──────────── zui-platform
-                            ▲
+       │               └────────────▶ zui-render-api
+       ├────────────▶ zui-render ───▶ zui-render-api
+       │                  │
+       │                  └─────────▶ zui-render-wgpu
+       └────────────▶ zui-platform         │
+                            ▲              ├─▶ zui-render-api
+                            │              └─▶ zui-platform::SurfaceTarget
                             │ implements public API / uses SPI
                   zui-backend-winit
                   zui-backend-headless
@@ -25,10 +27,15 @@ application/example
 - 应用与 widgets 不得依赖 winit 或 `zui-platform::spi`；
 - backend 可以依赖公开 platform API 和 SPI；
 - renderer 可以依赖公开的 `SurfaceTarget`，但不得依赖 backend 类型或 platform SPI；
-- wgpu device、queue、surface 和所有 GPU 资源由 renderer 持有；
+- `zui-render` 是应用唯一使用的 renderer facade，运行时编排不再单独占一个 crate；
+- `zui-render-api` 只承载 UI 与具体 renderer 之间的后端无关 scene 协议，不负责选择后端；
+- wgpu device、queue、surface 和所有 GPU 资源仅由 `zui-render-wgpu` 持有；
+- `zui-render-wgpu` 是 facade 的实现细节，不向 `zui-app`、widgets 或 examples 暴露 wgpu；
 - `zui-app` 只负责编排 platform 事件、UI 更新和 renderer 调用。
 
-`zui-render-runtime` 当前保留为 renderer 选择和 app-facing adapter 层。它不得创建原生 target，也不得直接访问 platform SPI。
+`zui-render-runtime` 已删除，其 renderer 选择、headless adapter 和 app-facing 生命周期已合并进 `zui-render`。私有 `ActiveRenderer` 只在 facade 内分派，不能成为应用依赖的公开枚举。
+
+OpenGL 自定义绘制采用两层契约：`zui-render-api::CustomLayer*` 只表达稳定 ID、尺寸、alpha/色彩和帧调度；`zui-render-opengl` 单独承载 `glow::Context`、FBO callback 等实验性原生扩展。普通 UI 和应用不得因 3D 控件而获得 OpenGL 依赖。当前 WGPU 后端会对 CustomLayer 返回明确的 `UnsupportedCustomLayer`，不会静默丢弃内容；真正的 OpenGL scene backend 完成并达到一致性测试前不进入默认 facade。
 
 ## 2. `SurfaceTarget` 契约
 
@@ -59,10 +66,10 @@ renderer 使用 wgpu 的安全 surface 创建入口；不再接收裸句柄，�
 | 原生 Window 与事件循环 | backend | app 消费平台事件 |
 | `SurfaceTarget` 创建 | backend/SPI | Host 返回克隆；app 透传 |
 | 逻辑尺寸与 device scale 事件 | backend/platform | app 转换为 `SurfaceMetrics` |
-| `wgpu::Surface` 创建和配置 | renderer | app 调用 attach/resize |
-| surface acquire/present | renderer | app 根据 outcome 调度下一帧 |
-| lost/outdated recovery | renderer | app 只调用 `recover_surface(metrics)` |
-| retained scene 和 GPU cache | renderer | UI 提交 scene revision/update |
+| `wgpu::Surface` 创建和配置 | `zui-render-wgpu` | facade 转发 app 的 attach/resize |
+| surface acquire/present | 具体 renderer | app 根据 facade outcome 调度下一帧 |
+| lost/outdated recovery | 具体 renderer | app 只调用 facade `recover_surface(metrics)` |
+| retained scene 和 GPU cache | 具体 renderer | UI 提交后端无关 scene revision/update |
 | detach 顺序 | app 调度、renderer 执行 | backend 随后销毁 Window |
 
 app 可以保存 `pending_resize` 和 `pending_present` 作为事件调度状态，但不得复制 renderer 的 surface phase，也不得通过 detach+attach 实现恢复。
@@ -156,7 +163,7 @@ Detached → Attached → Resized → Deferred
 
 - winit 测试验证生产 target 工厂产生 `Native` target，且不需要打开 GUI 窗口；
 - headless 测试验证 `HeadlessHost` 产生 `Headless` target，并覆盖双 Host 创建/驱动/销毁、Paths、Output/scale、capability 缺失和 UI 线程任务；
-- render-runtime 测试通过真实 `HeadlessRenderer` API 验证 attach、resize、零尺寸 deferred、recover、present 和 detach；
+- render facade 测试通过真实 `HeadlessRenderer` API 验证 attach、resize、零尺寸 deferred、recover、present 和 detach；
 - app 测试验证 scale 变化触发 layout/surface resize、语义树提交、deferred scene revision 复用，以及 lost 后调用 recover 而不是 detach+attach。
 
 平台 core v0、capability/experimental 分层、多窗口事件顺序与兼容性规则详见 [platform-api.md](platform-api.md)。
@@ -165,6 +172,6 @@ Detached → Attached → Resized → Deferred
 
 ```bash
 cargo test -p zui-backend-winit -p zui-backend-headless
-cargo test -p zui-render-runtime -p zui-app
+cargo test -p zui-render-api -p zui-render-wgpu -p zui-render -p zui-app
 cargo test --workspace
 ```

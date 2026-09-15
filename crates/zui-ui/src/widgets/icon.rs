@@ -5,7 +5,7 @@ use crate::{
     widget::{build_render_node_with_commands, Widget, WidgetId},
 };
 use zui_core::{Color, Dip, Point, Rect, Size};
-use zui_render::{FillRule, IconPath, PathCommand};
+use zui_render_api::{FillRule, IconPath, PathCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconName {
@@ -76,7 +76,7 @@ impl Widget for Icon {
     fn set_theme(&mut self, theme: &Theme) {
         self.theme = theme.clone();
     }
-    fn build_render_node(&self, theme: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, theme: &Theme) -> zui_render_api::RenderNode {
         build_render_node_with_commands(self.id, self.bounds, theme, |ctx| {
             self.build_render_commands(ctx)
         })

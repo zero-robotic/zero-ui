@@ -6,14 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-test-support = []
+default = ["wgpu"]
+wgpu = ["dep:zui-render-wgpu"]
+test-support = ["zui-render-api/test-support", "zui-render-wgpu?/test-support"]
 
 [dependencies]
-bytemuck.workspace = true
-cosmic-text = "0.14.2"
-lyon_path = "1.0"
-lyon_tessellation = "1.0"
-pollster.workspace = true
-wgpu.workspace = true
 zui-core.workspace = true
 zui-platform.workspace = true
+zui-render-api.workspace = true
+zui-render-wgpu = { workspace = true, optional = true }

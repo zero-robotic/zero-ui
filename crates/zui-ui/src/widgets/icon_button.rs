@@ -108,7 +108,7 @@ impl Widget for IconButton {
     fn set_theme(&mut self, theme: &Theme) {
         self.theme = theme.clone();
     }
-    fn build_render_node(&self, theme: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, theme: &Theme) -> zui_render_api::RenderNode {
         build_render_node_with_commands(self.id, self.bounds, theme, |ctx| {
             self.build_render_commands(ctx)
         })
@@ -116,7 +116,7 @@ impl Widget for IconButton {
     fn build_render_node_incremental(
         &self,
         context: &mut crate::RenderBuildContext<'_>,
-    ) -> zui_render::RenderNode {
+    ) -> zui_render_api::RenderNode {
         if !context.subtree_is_dirty(self.id) {
             if let Some(previous) = context.previous() {
                 return previous.clone();

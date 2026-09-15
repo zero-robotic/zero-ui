@@ -412,7 +412,7 @@ dependencies = [
  "zui-app",
  "zui-backend-headless",
  "zui-backend-winit",
- "zui-render-runtime",
+ "zui-render",
  "zui-ui",
 ]
 
@@ -590,6 +590,18 @@ dependencies = [
  "khronos_api",
  "log",
  "xml-rs",
+]
+
+[[package]]
+name = "glow"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c5e5ea60d70410161c8bf5da3fdfeaa1c72ed2c15f8bbb9d19fe3a4fad085f08"
+dependencies = [
+ "js-sys",
+ "slotmap",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1865,7 +1877,7 @@ dependencies = [
  "zui-backend-winit",
  "zui-core",
  "zui-platform",
- "zui-render-runtime",
+ "zui-render",
  "zui-ui",
 ]
 
@@ -2393,7 +2405,7 @@ dependencies = [
  "bytemuck",
  "cfg-if",
  "cfg_aliases",
- "glow",
+ "glow 0.17.0",
  "glutin_wgl_sys",
  "gpu-allocator",
  "gpu-descriptor",
@@ -2846,7 +2858,6 @@ dependencies = [
  "zui-core",
  "zui-platform",
  "zui-render",
- "zui-render-runtime",
  "zui-ui",
 ]
 
@@ -2885,6 +2896,41 @@ dependencies = [
 name = "zui-render"
 version = "0.1.0"
 dependencies = [
+ "zui-core",
+ "zui-platform",
+ "zui-render-api",
+ "zui-render-wgpu",
+]
+
+[[package]]
+name = "zui-render-api"
+version = "0.1.0"
+dependencies = [
+ "cosmic-text",
+ "lyon_path",
+ "zui-core",
+]
+
+[[package]]
+name = "zui-render-cpu"
+version = "0.1.0"
+
+[[package]]
+name = "zui-render-opengl"
+version = "0.1.0"
+dependencies = [
+ "glow 0.16.0",
+ "zui-render-api",
+]
+
+[[package]]
+name = "zui-render-software-gpu"
+version = "0.1.0"
+
+[[package]]
+name = "zui-render-wgpu"
+version = "0.1.0"
+dependencies = [
  "bytemuck",
  "cosmic-text",
  "lyon_path",
@@ -2893,26 +2939,8 @@ dependencies = [
  "wgpu",
  "zui-core",
  "zui-platform",
+ "zui-render-api",
 ]
-
-[[package]]
-name = "zui-render-cpu"
-version = "0.1.0"
-
-[[package]]
-name = "zui-render-runtime"
-version = "0.1.0"
-dependencies = [
- "zui-core",
- "zui-platform",
- "zui-render",
- "zui-render-cpu",
- "zui-render-software-gpu",
-]
-
-[[package]]
-name = "zui-render-software-gpu"
-version = "0.1.0"
 
 [[package]]
 name = "zui-ui"
@@ -2922,5 +2950,5 @@ dependencies = [
  "toml",
  "zui-core",
  "zui-platform",
- "zui-render",
+ "zui-render-api",
 ]

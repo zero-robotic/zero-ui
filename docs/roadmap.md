@@ -33,7 +33,7 @@
 | **compositor** | 显示服务器侧合成器（如 Wayland compositor），负责把各客户端表面合成到屏幕；可自研（`zero-comp`）或复用现有实现 |
 | **Host** | `zui-platform` 抽象：可接收输入与生命周期事件的宿主；普通 `Window` 是 Host 的一种，面板宿主也是 |
 | **Surface**（platform） | 非窗口或通用呈现表面的 platform 侧抽象（experimental）；**不要**与下项混淆 |
-| **`wgpu::Surface`** | `zui-render` 内部的 GPU 交换链对象，由 raw window handle 创建；应用与 widgets 不直接接触 |
+| **`wgpu::Surface`** | `zui-render-wgpu` 内部的 GPU 交换链对象，由受控的 surface target 创建；应用与 widgets 不直接接触 |
 | **dip** | device-independent pixel，逻辑像素；布局与控件尺寸使用 dip，再按 scale factor 映射到物理像素 |
 | **backend** | 实现 platform 公开 API（经 SPI）的平台适配 crate，如 `zui-backend-winit`；由组装根编译期注入 |
 | **SPI** | Service Provider Interface：仅供 backend 使用的钩子/类型；应用与 `zero-ui` 不得依赖 |
@@ -61,9 +61,12 @@
         │                   │ 仅依赖绘制抽象（如 DisplayList /
         │                   │ Paint 接口），不直接握 wgpu Device
         │                   ▼
-        │            ┌──────────────┐
-        ├───────────▶│ zui-render  │────▶ zui-core
-        │            └──────────────┘
+        │            ┌──────────────┐       ┌─────────────────┐
+        ├───────────▶│  zui-render  │──────▶│ zui-render-wgpu │
+        │            │   facade     │       └────────┬────────┘
+        │            └──────┬───────┘                │
+        │                   ▼                        ▼
+        │            zui-render-api ◀────────────────┘
         │
         ├───────────▶│ zui-platform │────▶ zui-core
         │            │  （公开 API）  │
@@ -79,7 +82,7 @@
 
 1. 按 **Cargo feature** 编译进所选 `zero-backend-*`  
 2. 构造实现了 `zui-platform` 公开 API 的 backend 实例  
-3. 构造 `zui-render::Renderer`（拥有 Device）  
+3. 构造 `zui-render::Renderer`（facade 私有持有具体 renderer）
 4. 将二者交给 `zero-ui-app::Application`，再挂载 `zero-ui` 控件树  
 
 应用业务与 `zero-ui` **不**自己 `new` 某个 OS backend，也 **不**依赖 backend crate。
@@ -158,9 +161,9 @@
 |------|------|------|
 | 窗口 / Host / Surface 创建与销毁 | platform 公开 API + backend 实现 | 事件循环、resize、scale、关闭 |
 | Raw window / display handle | backend → 经 SPI/借出接口给 render | 供建交换链 |
-| `wgpu::Instance` / `Adapter` / `Device` / `Queue` | **`zui-render`** | 进程内可共享 |
-| `wgpu::Surface` 与 reconfigure | **`zui-render`** | platform 发 `Resized` → app 调 `render.resize` |
-| 每帧 present | **`zui-render`** | UI 只提交绘制列表 |
+| `wgpu::Instance` / `Adapter` / `Device` / `Queue` | **`zui-render-wgpu`** | 由 `zui-render` facade 私有持有；进程内可共享 |
+| `wgpu::Surface` 与 reconfigure | **`zui-render-wgpu`** | platform 发 `Resized` → app 调 facade `render.resize` |
+| 每帧 present | **具体 render backend** | UI 只提交 `zui-render-api` 绘制场景 |
 | 输入、IME、剪贴板、路径、托盘等 | **`zui-platform` 公开 API** | render 不感知 |
 
 **推荐调用顺序（每窗）：**
@@ -176,7 +179,10 @@
 | Crate | 职责 | 阶段 |
 |-------|------|------|
 | `zui-core` | 颜色、几何、错误、ID、dip/物理像素、时间 | 1 |
-| `zui-render` | GPU/软件绘制、字形、图片；拥有 device 与 per-window surface | 1 |
+| `zui-render-api` | 后端无关 scene、paint、resource ID、surface 生命周期与 CustomLayer 协议；供 UI 与 renderer 实现共享 | 1 |
+| `zui-render` | 应用唯一 renderer facade；后端选择、headless adapter、统一生命周期与错误面 | 1 |
+| `zui-render-wgpu` | 默认 GPU 实现；拥有 wgpu device、资源和 per-window surface，不向上层泄漏 wgpu | 1 |
+| `zui-render-opengl` | 实验性的 OpenGL CustomLayer 扩展契约；完整 OpenGL scene backend 达标后再接入 facade | 1 experimental |
 | `zui-platform` | 公开 API（core + capability）+ `spi`（仅 backend） | 1 |
 | `zui-backend-winit` | 普通应用窗：Linux/macOS/Windows/FreeBSD | 1 |
 | `zui-backend-headless` | 测试 / CI | 1 |
@@ -258,7 +264,7 @@
 | 语言 | Rust 2021+，edition 统一 | workspace |
 | 普通窗口 | `winit` 作第一后端 | 不覆盖 shell 专用协议 |
 | Shell 宿主 | 独立 layershell / X11 dock 适配 | M3；经 platform capability |
-| 渲染 | `wgpu` + 自绘 | device 在 `zui-render`；可加 soft 后备 |
+| 渲染 | `wgpu` + 自绘 | device 在 `zui-render-wgpu`，由 facade 私有持有；可加 soft 后备 |
 | 文本 | `cosmic-text` 或等价 | 复杂文本/CJK 必做 |
 | 布局 | 自研简化 flex/stack | 勿过早上完整 CSS |
 | 异步 | UI 线程同步；重活用通道回 UI | 勿把整个 UI 绑死某 runtime |
@@ -592,7 +598,7 @@ zero-ui/
 | 普通应用窗 | winit 第一后端 |
 | Shell 专用能力 | 独立 backend；shell 为受限客户端 |
 | 系统服务 | M4 最小权限进程 + IPC；不进阶段一契约 |
-| GPU 生命周期 | Device 在 zui-render |
+| GPU 生命周期 | Device 在具体 render backend，应用只接触 zui-render facade |
 | 平台 API 演进 | core + capability + experimental |
 | Backend 切换 | **仅编译期** feature；无插件 ABI 承诺 |
 | cfg 规则 | widgets/业务禁止平台 cfg；backend/接线/组装允许 |

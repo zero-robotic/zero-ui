@@ -5,7 +5,7 @@ use crate::{
     widget::{build_render_node_with_commands, Widget, WidgetId},
 };
 use zui_core::{Color, Dip, Point, Rect, Size};
-use zui_render::ClipShape;
+use zui_render_api::ClipShape;
 
 /// Requested weight for a [`Text`] run.
 ///
@@ -61,7 +61,7 @@ pub enum TextOverflow {
 struct Line {
     text: String,
     width: Dip,
-    metrics: zui_render::TextRunMetrics,
+    metrics: zui_render_api::TextRunMetrics,
 }
 
 /// A styled text widget with multiline layout and overflow handling.
@@ -91,7 +91,7 @@ impl Text {
             lines: vec![Line {
                 width: Dip::ZERO,
                 text: text.clone(),
-                metrics: zui_render::text_run_metrics(&text, Theme::default().text.font_size),
+                metrics: zui_render_api::text_run_metrics(&text, Theme::default().text.font_size),
             }],
             text,
             font_family: None,
@@ -184,7 +184,7 @@ impl Text {
     }
     fn line_height_value(&self) -> Dip {
         self.line_height
-            .unwrap_or(zui_render::text_metrics(self.font_size_value()).line_height)
+            .unwrap_or(zui_render_api::text_metrics(self.font_size_value()).line_height)
     }
     fn color_value(&self) -> Color {
         self.color.unwrap_or(self.theme.text.color)
@@ -195,8 +195,11 @@ impl Text {
         let max_width = Dip(max_width.0.max(0.0));
         let mut lines = Vec::new();
         for paragraph in self.text.split('\n') {
+            if !width_is_bounded {
+                lines.push(self.line(paragraph));
+                continue;
+            }
             match self.wrap {
-                TextWrap::NoWrap | _ if !width_is_bounded => lines.push(self.line(paragraph)),
                 TextWrap::Character => lines.extend(self.wrap_characters(paragraph, max_width)),
                 TextWrap::Word => lines.extend(self.wrap_words(paragraph, max_width)),
                 TextWrap::NoWrap => lines.push(self.line(paragraph)),
@@ -211,8 +214,8 @@ impl Text {
     fn line(&self, text: impl Into<String>) -> Line {
         let text = text.into();
         Line {
-            width: zui_render::measure_text(&text, self.font_size_value()),
-            metrics: zui_render::text_run_metrics(&text, self.font_size_value()),
+            width: zui_render_api::measure_text(&text, self.font_size_value()),
+            metrics: zui_render_api::text_run_metrics(&text, self.font_size_value()),
             text,
         }
     }
@@ -227,7 +230,7 @@ impl Text {
             let mut candidate = current.clone();
             candidate.push(character);
             if !current.is_empty()
-                && zui_render::measure_text(&candidate, self.font_size_value()).0 > max_width.0
+                && zui_render_api::measure_text(&candidate, self.font_size_value()).0 > max_width.0
             {
                 lines.push(self.line(current));
                 current = character.to_string();
@@ -252,10 +255,10 @@ impl Text {
                 format!("{current} {word}")
             };
             if !current.is_empty()
-                && zui_render::measure_text(&candidate, self.font_size_value()).0 > max_width.0
+                && zui_render_api::measure_text(&candidate, self.font_size_value()).0 > max_width.0
             {
                 lines.push(self.line(current));
-                if zui_render::measure_text(word, self.font_size_value()).0 > max_width.0 {
+                if zui_render_api::measure_text(word, self.font_size_value()).0 > max_width.0 {
                     let mut parts = self.wrap_characters(word, max_width);
                     current = parts
                         .pop()
@@ -293,10 +296,10 @@ impl Text {
 
     fn ellipsized(&self, text: &str, max_width: Dip, force: bool) -> Line {
         const ELLIPSIS: &str = "…";
-        if !force && zui_render::measure_text(text, self.font_size_value()).0 <= max_width.0 {
+        if !force && zui_render_api::measure_text(text, self.font_size_value()).0 <= max_width.0 {
             return self.line(text);
         }
-        let ellipsis_width = zui_render::measure_text(ELLIPSIS, self.font_size_value()).0;
+        let ellipsis_width = zui_render_api::measure_text(ELLIPSIS, self.font_size_value()).0;
         if ellipsis_width > max_width.0 {
             return self.line("");
         }
@@ -305,7 +308,7 @@ impl Text {
             let mut candidate = value.clone();
             candidate.push(character);
             candidate.push_str(ELLIPSIS);
-            if zui_render::measure_text(&candidate, self.font_size_value()).0 > max_width.0 {
+            if zui_render_api::measure_text(&candidate, self.font_size_value()).0 > max_width.0 {
                 break;
             }
             value.push(character);
@@ -384,7 +387,7 @@ impl Widget for Text {
     fn set_theme(&mut self, theme: &Theme) {
         self.theme = theme.clone();
     }
-    fn build_render_node(&self, theme: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, theme: &Theme) -> zui_render_api::RenderNode {
         let mut node = build_render_node_with_commands(self.id, self.bounds, theme, |ctx| {
             self.build_render_commands(ctx)
         });

@@ -5,7 +5,7 @@ use crate::{
     widget::{build_render_node_with_commands, Widget, WidgetId},
 };
 use zui_core::{Dip, Rect, Size};
-use zui_render::{ClipShape, ImageId};
+use zui_render_api::{ClipShape, ImageId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ImageFit {
@@ -109,7 +109,7 @@ impl Widget for Image {
     fn event(&mut self, _: &UiEvent, _: &mut EventContext) -> EventResult {
         EventResult::Ignored
     }
-    fn build_render_node(&self, theme: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, theme: &Theme) -> zui_render_api::RenderNode {
         let mut node = build_render_node_with_commands(self.id, self.bounds, theme, |ctx| {
             ctx.draw_image(self.destination(), self.image, self.opacity)
         });

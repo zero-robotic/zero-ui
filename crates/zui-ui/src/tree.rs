@@ -5,7 +5,7 @@ use crate::{
     widget::{RenderBuildContext, Widget, WidgetRuntimeTable},
 };
 use zui_core::Rect;
-use zui_render::RenderNodeIndex;
+use zui_render_api::RenderNodeIndex;
 
 /// An atomic view of the retained scene that is ready for renderer submission.
 ///
@@ -13,7 +13,7 @@ use zui_render::RenderNodeIndex;
 /// prevents callers from accidentally pairing a newly rebuilt RenderNode with
 /// an earlier dirty set (or the reverse).
 pub struct SceneSubmission<'a> {
-    pub node: &'a zui_render::RenderNode,
+    pub node: &'a zui_render_api::RenderNode,
     pub index: &'a RenderNodeIndex,
     pub update: &'a SceneUpdate,
 }
@@ -21,7 +21,7 @@ pub struct SceneSubmission<'a> {
 pub struct WidgetTree {
     root: Box<dyn Widget>,
     theme: Theme,
-    render_node: Option<zui_render::RenderNode>,
+    render_node: Option<zui_render_api::RenderNode>,
     render_index: RenderNodeIndex,
     layout_dirty: bool,
     paint_dirty: bool,
@@ -81,7 +81,7 @@ impl WidgetTree {
                 self.render_index.path_for(widget),
             ) {
                 for region in regions {
-                    node.mark_dirty_path(path, zui_render::DirtyFlags::PAINT, Some(*region));
+                    node.mark_dirty_path(path, zui_render_api::DirtyFlags::PAINT, Some(*region));
                 }
             }
         }
@@ -95,7 +95,7 @@ impl WidgetTree {
                     self.render_index.node(node, widget.value()),
                 ) {
                     let region = previous.world_bounds();
-                    node.mark_dirty_path(path, zui_render::DirtyFlags::PAINT, Some(region));
+                    node.mark_dirty_path(path, zui_render_api::DirtyFlags::PAINT, Some(region));
                     update.invalidate_node(widget.value(), region);
                     self.runtime.mark_dirty(widget, region);
                 }
@@ -108,11 +108,11 @@ impl WidgetTree {
         }
         (result, actions)
     }
-    pub fn render_node_cached(&mut self) -> &zui_render::RenderNode {
+    pub fn render_node_cached(&mut self) -> &zui_render_api::RenderNode {
         if self.render_node.is_none() {
             let mut context = RenderBuildContext::new(None, &[], true, &self.theme, &self.runtime);
             let mut node = self.root.build_render_node_incremental(&mut context);
-            node.mark_dirty(zui_render::DirtyFlags::PAINT);
+            node.mark_dirty(zui_render_api::DirtyFlags::PAINT);
             self.render_index = node.build_index();
             self.render_node = Some(node);
         } else if self.paint_dirty {
@@ -132,10 +132,10 @@ impl WidgetTree {
             );
             let mut node = self.root.build_render_node_incremental(&mut context);
             if self.scene_update.full_rebuild() {
-                node.mark_dirty(zui_render::DirtyFlags::PAINT);
+                node.mark_dirty(zui_render_api::DirtyFlags::PAINT);
             } else {
                 for path in &dirty_paths {
-                    node.mark_dirty_path(path, zui_render::DirtyFlags::PAINT, None);
+                    node.mark_dirty_path(path, zui_render_api::DirtyFlags::PAINT, None);
                 }
             }
             if self.scene_update.full_rebuild() {
@@ -149,7 +149,7 @@ impl WidgetTree {
             .as_ref()
             .expect("render node was just built")
     }
-    pub fn build_render_node(&self) -> zui_render::RenderNode {
+    pub fn build_render_node(&self) -> zui_render_api::RenderNode {
         let mut context = RenderBuildContext::new(None, &[], true, &self.theme, &self.runtime);
         self.root.build_render_node_incremental(&mut context)
     }

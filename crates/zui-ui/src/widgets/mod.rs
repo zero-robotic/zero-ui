@@ -1,6 +1,7 @@
 mod button;
 mod checkbox;
 mod container;
+mod custom_layer;
 mod divider;
 mod icon;
 mod icon_button;
@@ -17,6 +18,7 @@ mod text_view;
 pub use button::Button;
 pub use checkbox::Checkbox;
 pub use container::{Container, ContainerAlignment, EdgeInsets};
+pub use custom_layer::CustomLayerView;
 pub use divider::{Divider, DividerAxis};
 pub use icon::{Icon, IconName};
 pub use icon_button::IconButton;

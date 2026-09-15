@@ -69,7 +69,7 @@
 
 ### 整改前问题
 
-roadmap 规定 backend SPI 仅供 `zui-backend-*` 使用，但当前 `zui-render` 和 `zui-render-runtime` 都直接引用 `zui-platform::spi::RawWindowHandleProvider`。同时 surface 生命周期分别由 winit backend、`zui-app::RunnerState` 和 renderer 的内部状态管理，造成 resize、scale、outdated、lost、deferred 等状态需要跨三层协同，容易产生重复配置、漏重绘和陈旧帧。
+roadmap 规定 backend SPI 仅供 `zui-backend-*` 使用。整改前 renderer runtime 还直接引用 `zui-platform::spi::RawWindowHandleProvider`，同时 surface 生命周期分别由 winit backend、`zui-app::RunnerState` 和 renderer 的内部状态管理，造成 resize、scale、outdated、lost、deferred 等状态需要跨三层协同，容易产生重复配置、漏重绘和陈旧帧。
 
 ### 目标边界
 
@@ -86,18 +86,19 @@ zui-app（唯一编排者）
   └─ 调用 render surface/frame API
              │
              ▼
-zui-render
-  ├─ 拥有 Instance/Adapter/Device/Queue
-  ├─ 拥有 wgpu::Surface 和配置
-  └─ 独立处理 attach/resize/present/recover
+zui-render facade
+  └─ 私有持有 zui-render-wgpu
+       ├─ 拥有 Instance/Adapter/Device/Queue
+       ├─ 拥有 wgpu::Surface 和配置
+       └─ 独立处理 attach/resize/present/recover
 ```
 
 ### 任务
 
 - [x] 在 `docs/architecture.md` 固化原生 window/display handle 的借用决策；
 - [x] 使用 `raw-window-handle` 标准借用 trait，并通过持有 handle source 保证生命周期；
-- [x] 移除 `zui-render`、`zui-render-runtime` 对 `zui-platform::spi` 的直接引用；
-- [x] 将 `zui-render-runtime` 限定为 renderer 选择和 app-facing adapter 层；
+- [x] 移除 renderer 对 `zui-platform::spi` 的直接引用；
+- [x] 将 renderer 选择和 app-facing adapter 合并进 `zui-render`，删除重复的 `zui-render-runtime`；
 - [x] 定义并文档化 surface 状态机：
   `Detached → Attached → Resized → Presented`，以及 `Deferred`、`Outdated`、`Lost` 的恢复路径；
 - [x] 明确每个状态转换的唯一负责人，禁止 backend、app、render 重复维护同一状态；

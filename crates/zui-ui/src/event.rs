@@ -1,7 +1,7 @@
 use crate::{WidgetId, WidgetRuntimeTable};
 use zui_core::{Point, WindowId};
 use zui_platform::{InputEvent, KeyState, MouseButton};
-pub use zui_render::SceneUpdate;
+pub use zui_render_api::SceneUpdate;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiEvent {
@@ -91,6 +91,12 @@ impl EventContext<'static> {
             runtime: RuntimeStorage::Detached(WidgetRuntimeTable::default()),
             focus_changed: Vec::new(),
         }
+    }
+}
+
+impl Default for EventContext<'static> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

@@ -8,8 +8,9 @@ use std::{
 };
 
 use zui_core::{Color, Point, Rect, Size};
-use zui_render::{
-    ClipShape, IconPath, ImageId, PaintCommand, RenderNode, RenderNodeBuilder, Transform,
+use zui_render_api::{
+    ClipShape, CustomLayerId, IconPath, ImageId, PaintCommand, RenderNode, RenderNodeBuilder,
+    Transform,
 };
 
 use crate::{
@@ -24,6 +25,9 @@ static NEXT_WIDGET_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WidgetId(pub(crate) u64);
 
+// A default WidgetId would either collide or allocate unexpectedly. Identity
+// creation stays explicit at widget construction sites.
+#[allow(clippy::new_without_default)]
 impl WidgetId {
     pub fn new() -> Self {
         Self(NEXT_WIDGET_ID.fetch_add(1, Ordering::Relaxed))
@@ -323,6 +327,13 @@ impl<'a> PaintContext<'a> {
         self.commands.push(PaintCommand::Image {
             rect: self.local_rect(rect),
             image,
+            opacity: opacity.clamp(0.0, 1.0),
+        });
+    }
+    pub fn draw_custom_layer(&mut self, rect: Rect, layer: CustomLayerId, opacity: f32) {
+        self.commands.push(PaintCommand::CustomLayer {
+            rect: self.local_rect(rect),
+            layer,
             opacity: opacity.clamp(0.0, 1.0),
         });
     }

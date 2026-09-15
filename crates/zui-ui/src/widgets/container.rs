@@ -5,7 +5,7 @@ use crate::{
     widget::{RenderBuildContext, Widget, WidgetId},
 };
 use zui_core::{Color, Dip, Point, Rect, Size};
-use zui_render::{ClipShape, RenderNode, Transform};
+use zui_render_api::{ClipShape, RenderNode, Transform};
 
 /// Insets around a container's child or outside its painted surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

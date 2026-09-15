@@ -1,0 +1,10 @@
+[package]
+name = "zui-render-opengl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glow.workspace = true
+zui-render-api.workspace = true

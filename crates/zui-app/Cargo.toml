@@ -14,7 +14,6 @@ zui-backend-winit = { path = "../zui-backend-winit", optional = true }
 zui-core = { path = "../zui-core" }
 zui-platform = { path = "../zui-platform" }
 zui-render = { path = "../zui-render" }
-zui-render-runtime = { path = "../zui-render-runtime" }
 zui-ui = { path = "../zui-ui" }
 
 [dev-dependencies]

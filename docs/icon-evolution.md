@@ -90,7 +90,7 @@ pub enum PathCommand {
 }
 ```
 
-路径数据应保持平台无关，放在 `zui-core` 或独立的矢量数据模块；路径的 GPU 栅格化放在 `zui-render`。`zui-ui` 只负责选择图标和提供样式，不应直接依赖 wgpu。
+路径数据应保持平台无关，放在 `zui-render-api` 或独立的矢量数据模块；路径的 GPU 栅格化放在具体 render backend。`zui-ui` 只负责选择图标和提供样式，不应直接依赖 wgpu。
 
 推荐的职责划分：
 

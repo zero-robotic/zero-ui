@@ -32,15 +32,15 @@ pub use widget::{
     PaintContext, RenderBuildContext, Widget, WidgetId, WidgetRuntime, WidgetRuntimeTable,
 };
 pub use widgets::{
-    Button, Checkbox, Container, ContainerAlignment, Divider, DividerAxis, EdgeInsets, FontWeight,
-    Icon, IconButton, IconName, Image, ImageFit, Label, Radio, ScrollArea, ScrollAxis, Switch,
-    Text, TextAlign, TextEditor, TextInput, TextOverflow, TextVerticalAlign, TextView, TextWrap,
+    Button, Checkbox, Container, ContainerAlignment, CustomLayerView, Divider, DividerAxis,
+    EdgeInsets, FontWeight, Icon, IconButton, IconName, Image, ImageFit, Label, Radio, ScrollArea,
+    ScrollAxis, Switch, Text, TextAlign, TextEditor, TextInput, TextOverflow, TextVerticalAlign,
+    TextView, TextWrap,
 };
-pub use zui_render::{
-    ClipShape, DirtyFlags, DirtyRegionSet, DirtyState, FillRule, FrameStats, IconPath, ImageId,
-    ImageResource, PathCommand, RenderNode, RenderNodeBuilder, RenderNodeId, RenderNodeIndex,
-    ResourceBudget, ResourceCache, ResourceHandle, ResourceManager, ResourceUsage, TextMetrics,
-    TextRunMetrics, Transform,
+pub use zui_render_api::{
+    ClipShape, CustomLayerId, CustomLayerOptions, DirtyFlags, DirtyRegionSet, DirtyState, FillRule,
+    IconPath, ImageId, ImageResource, PathCommand, RenderNode, RenderNodeBuilder, RenderNodeId,
+    RenderNodeIndex, TextMetrics, TextRunMetrics, Transform,
 };
 
 #[cfg(test)]
@@ -189,7 +189,7 @@ mod tests {
 
         assert_eq!(
             size.width,
-            zui_render::measure_text("计数：0", theme.text.font_size)
+            zui_render_api::measure_text("计数：0", theme.text.font_size)
         );
     }
 
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(size.width, Dip(100.0));
         assert_eq!(
             size.height,
-            zui_render::text_metrics(Theme::default().text.font_size).line_height
+            zui_render_api::text_metrics(Theme::default().text.font_size).line_height
         );
     }
 
@@ -411,7 +411,7 @@ mod tests {
             Point {
                 x: Dip(0.0),
                 y: Dip((40.0
-                    - zui_render::text_metrics(Theme::default().text.font_size)
+                    - zui_render_api::text_metrics(Theme::default().text.font_size)
                         .line_height
                         .0)
                     / 2.0,),

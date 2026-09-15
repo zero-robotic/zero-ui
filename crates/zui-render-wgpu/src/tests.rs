@@ -143,7 +143,7 @@ fn maximized_high_dpi_surface_stays_at_native_pixel_size() {
 
     assert_eq!(configured, physical_size);
     assert_eq!(
-        Renderer::surface_scale_factor(metrics, configured),
+        WgpuRenderer::surface_scale_factor(metrics, configured),
         ScaleFactor(2.0)
     );
 }
@@ -500,38 +500,61 @@ fn image_resource_requires_matching_rgba_data() {
 }
 
 #[test]
+fn unsupported_custom_layers_are_never_silently_dropped() {
+    let Ok(mut renderer) = WgpuRenderer::new_blocking() else {
+        return;
+    };
+    let mut node = RenderNode::default();
+    node.commands_mut().push(PaintCommand::CustomLayer {
+        rect: Rect::default(),
+        layer: CustomLayerId(77),
+        opacity: 1.0,
+    });
+
+    let result = renderer.render_scene(
+        WindowId(zui_core::Id::new(1)),
+        &node,
+        Color::default(),
+        &node.build_index(),
+        &SceneUpdate::default(),
+    );
+    assert!(matches!(
+        result,
+        Err(RenderError::UnsupportedCustomLayer(CustomLayerId(77)))
+    ));
+}
+
+#[test]
 fn scoped_command_transforms_are_preserved_for_gpu_batches() {
-    let mut commands = Vec::new();
-    commands.push(PaintCommand::PushTransform(Transform::translate(
-        Dip(3.0),
-        Dip(4.0),
-    )));
-    commands.push(PaintCommand::PushClip(ClipShape::Rect(Rect {
-        origin: Point {
-            x: Dip(1.0),
-            y: Dip(2.0),
-        },
-        size: zui_core::Size {
-            width: Dip(10.0),
-            height: Dip(11.0),
-        },
-    })));
-    commands.push(PaintCommand::Rect {
-        rect: Rect {
+    let commands = vec![
+        PaintCommand::PushTransform(Transform::translate(Dip(3.0), Dip(4.0))),
+        PaintCommand::PushClip(ClipShape::Rect(Rect {
             origin: Point {
-                x: Dip(2.0),
-                y: Dip(3.0),
+                x: Dip(1.0),
+                y: Dip(2.0),
             },
             size: zui_core::Size {
-                width: Dip(4.0),
-                height: Dip(5.0),
+                width: Dip(10.0),
+                height: Dip(11.0),
             },
+        })),
+        PaintCommand::Rect {
+            rect: Rect {
+                origin: Point {
+                    x: Dip(2.0),
+                    y: Dip(3.0),
+                },
+                size: zui_core::Size {
+                    width: Dip(4.0),
+                    height: Dip(5.0),
+                },
+            },
+            color: Color::WHITE,
         },
-        color: Color::WHITE,
-    });
-    commands.push(PaintCommand::PopClip);
-    commands.push(PaintCommand::PopTransform);
-    let Ok(mut renderer) = Renderer::new_blocking() else {
+        PaintCommand::PopClip,
+        PaintCommand::PopTransform,
+    ];
+    let Ok(mut renderer) = WgpuRenderer::new_blocking() else {
         return;
     };
     let batches = renderer.build_render_batches(
@@ -623,27 +646,6 @@ fn resource_handles_track_references() {
     assert_eq!(resources.reference_count(handle), 1);
     resources.release(handle);
     assert_eq!(resources.reference_count(handle), 0);
-}
-
-#[test]
-fn text_measure_cache_evicts_least_recently_used_entry() {
-    let mut cache = TextMeasureCache {
-        capacity: 2,
-        ..TextMeasureCache::default()
-    };
-    let measurement = |width| TextMeasurement {
-        width: Dip(width),
-        ink_top: Dip(-8.0),
-        ink_bottom: Dip(2.0),
-    };
-    cache.insert(("first".into(), 1), measurement(10.0));
-    cache.insert(("second".into(), 1), measurement(20.0));
-    assert_eq!(cache.get(&("first".into(), 1)), Some(measurement(10.0)));
-    cache.insert(("third".into(), 1), measurement(30.0));
-
-    assert!(cache.get(&("second".into(), 1)).is_none());
-    assert_eq!(cache.get(&("first".into(), 1)), Some(measurement(10.0)));
-    assert_eq!(cache.get(&("third".into(), 1)), Some(measurement(30.0)));
 }
 
 #[test]
@@ -1295,7 +1297,7 @@ fn resource_eviction_never_discards_a_retained_image() {
 
 #[test]
 fn text_materialization_keeps_every_glyph_atlas_slot_alive_until_retained() {
-    let Ok(mut renderer) = Renderer::new_blocking() else {
+    let Ok(mut renderer) = WgpuRenderer::new_blocking() else {
         return;
     };
     // Force the failure mode without needing hundreds of glyphs. Before the

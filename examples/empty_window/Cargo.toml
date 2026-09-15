@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 zui-app = { path = "../../crates/zui-app", default-features = false }
 zui-backend-winit = { path = "../../crates/zui-backend-winit" }
-zui-render-runtime = { path = "../../crates/zui-render-runtime" }
+zui-render = { path = "../../crates/zui-render" }
 zui-ui = { path = "../../crates/zui-ui" }
 
 [dev-dependencies]

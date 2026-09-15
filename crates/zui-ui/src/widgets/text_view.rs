@@ -41,13 +41,13 @@ impl Widget for TextView {
     fn set_theme(&mut self, t: &Theme) {
         self.scroll.set_theme(t)
     }
-    fn build_render_node(&self, t: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, t: &Theme) -> zui_render_api::RenderNode {
         self.scroll.build_render_node(t)
     }
     fn build_render_node_incremental(
         &self,
         context: &mut crate::widget::RenderBuildContext<'_>,
-    ) -> zui_render::RenderNode {
+    ) -> zui_render_api::RenderNode {
         // TextView is a transparent facade over ScrollArea. Delegating only
         // `build_render_node` makes the default incremental path localize the
         // scroll root but leaves its text child in window coordinates, so the
@@ -61,7 +61,7 @@ mod tests {
     use super::*;
     use crate::{widget::RenderBuildContext, WidgetRuntimeTable};
     use zui_core::{Dip, Point};
-    use zui_render::{PaintCommand, Transform};
+    use zui_render_api::{PaintCommand, Transform};
 
     #[test]
     fn incremental_text_view_localizes_its_scrolled_text_child() {

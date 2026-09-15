@@ -74,7 +74,7 @@ impl Widget for TextEditor {
     fn set_theme(&mut self, t: &Theme) {
         self.view.set_theme(t)
     }
-    fn build_render_node(&self, t: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, t: &Theme) -> zui_render_api::RenderNode {
         self.view.build_render_node(t)
     }
 }

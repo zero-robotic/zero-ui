@@ -112,7 +112,7 @@ impl TextInput {
         } else {
             self.text.clone()
         };
-        let text_metrics = zui_render::text_run_metrics(&display_text, style.font_size);
+        let text_metrics = zui_render_api::text_run_metrics(&display_text, style.font_size);
         let ink_height = text_metrics.ink_height();
         let baseline = self.bounds.origin.y.0
             + (self.bounds.size.height.0 - ink_height.0).max(0.0) / 2.0
@@ -130,10 +130,10 @@ impl TextInput {
             },
         );
         if let Some((start, end)) = self.selection() {
-            let start_x =
-                text_origin.x.0 + zui_render::measure_text(&self.text[..start], style.font_size).0;
-            let end_x =
-                text_origin.x.0 + zui_render::measure_text(&self.text[..end], style.font_size).0;
+            let start_x = text_origin.x.0
+                + zui_render_api::measure_text(&self.text[..start], style.font_size).0;
+            let end_x = text_origin.x.0
+                + zui_render_api::measure_text(&self.text[..end], style.font_size).0;
             ctx.fill_rect(
                 Rect {
                     origin: Point {
@@ -161,7 +161,7 @@ impl TextInput {
                     .as_ref()
                     .map_or(0, |preedit| preedit.text.len());
             let caret_x = text_origin.x.0
-                + zui_render::measure_text(&display_text[..caret], style.font_size).0;
+                + zui_render_api::measure_text(&display_text[..caret], style.font_size).0;
             ctx.fill_rect(
                 Rect {
                     origin: Point {
@@ -217,7 +217,7 @@ impl TextInput {
         let mut previous = 0.0;
         for (index, character) in self.text.char_indices() {
             let end = index + character.len_utf8();
-            let width = zui_render::measure_text(&self.text[..end], style.font_size).0;
+            let width = zui_render_api::measure_text(&self.text[..end], style.font_size).0;
             if target < (previous + width) / 2.0 {
                 return index;
             }
@@ -427,7 +427,7 @@ impl Widget for TextInput {
         self.theme = theme.clone();
     }
 
-    fn build_render_node(&self, theme: &Theme) -> zui_render::RenderNode {
+    fn build_render_node(&self, theme: &Theme) -> zui_render_api::RenderNode {
         crate::widget::build_render_node_with_commands(self.id, self.bounds, theme, |ctx| {
             self.build_render_commands(ctx, self.focused)
         })
@@ -440,7 +440,7 @@ impl Widget for TextInput {
     fn build_render_node_incremental(
         &self,
         context: &mut crate::RenderBuildContext<'_>,
-    ) -> zui_render::RenderNode {
+    ) -> zui_render_api::RenderNode {
         if !context.subtree_is_dirty(self.id) {
             if let Some(previous) = context.previous() {
                 return previous.clone();

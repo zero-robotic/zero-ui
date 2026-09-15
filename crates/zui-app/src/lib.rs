@@ -16,13 +16,13 @@ use zui_platform::{
     AppContext, AppLoop, Backend, InputEvent, LoopControl, PlatformError, PlatformEvent,
     WindowOptions,
 };
+use zui_render::ApplicationRenderer;
+#[cfg(feature = "winit")]
+use zui_render::Renderer;
 use zui_render::{
     FrameDeferReason, FrameOutcome, ImageId, ImageResource, RenderError, RendererOptions,
     SurfaceMetrics,
 };
-#[cfg(feature = "winit")]
-use zui_render_runtime::ActiveRenderer;
-use zui_render_runtime::{ApplicationRenderer, RendererError};
 use zui_ui::{
     Component, ComponentRoot, Constraints, EventResult, Theme, UiEvent, Widget, WidgetTree,
 };
@@ -111,7 +111,7 @@ impl Application {
     #[cfg(feature = "winit")]
     pub fn run(self, root: impl Widget + 'static) -> Result<(), Box<dyn std::error::Error>> {
         let backend = WinitBackend::new()?;
-        let renderer = ActiveRenderer::new_blocking_with_options(self.renderer_options)?;
+        let renderer = Renderer::new_blocking_with_options(self.renderer_options)?;
         self.run_with(backend, renderer, root).map(|_| ())
     }
 
@@ -121,7 +121,7 @@ impl Application {
         component: C,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let backend = WinitBackend::new()?;
-        let renderer = ActiveRenderer::new_blocking_with_options(self.renderer_options)?;
+        let renderer = Renderer::new_blocking_with_options(self.renderer_options)?;
         self.run_component_with(backend, renderer, component)
             .map(|_| ())
     }
@@ -201,7 +201,7 @@ struct RunnerState<R> {
     /// the native drawable was temporarily unavailable.
     pending_present: HashSet<zui_core::WindowId>,
     attached_windows: HashSet<zui_core::WindowId>,
-    error: Option<RendererError>,
+    error: Option<RenderError>,
 }
 
 impl<R: ApplicationRenderer> AppLoop for RunnerState<R> {
@@ -214,7 +214,7 @@ impl<R: ApplicationRenderer> AppLoop for RunnerState<R> {
 }
 
 impl<R> RunnerState<R> {
-    fn fail(&mut self, error: RendererError) -> LoopControl {
+    fn fail(&mut self, error: RenderError) -> LoopControl {
         self.error = Some(error);
         LoopControl::Exit
     }
@@ -223,12 +223,12 @@ impl<R> RunnerState<R> {
         &mut self,
         context: &mut dyn AppContext,
         window: zui_core::WindowId,
-    ) -> Result<(), RendererError>
+    ) -> Result<(), RenderError>
     where
         R: ApplicationRenderer,
     {
         let host = context.host(window).ok_or_else(|| {
-            RendererError::Backend(PlatformError::UnknownWindow(window).to_string())
+            RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
         })?;
         let size = host.size();
         let scale = host.scale_factor();
@@ -246,7 +246,7 @@ impl<R> RunnerState<R> {
         &mut self,
         context: &mut dyn AppContext,
         event: PlatformEvent,
-    ) -> Result<LoopControl, RendererError>
+    ) -> Result<LoopControl, RenderError>
     where
         R: ApplicationRenderer,
     {
@@ -260,7 +260,7 @@ impl<R> RunnerState<R> {
                 let scale_factor = context
                     .host(window)
                     .ok_or_else(|| {
-                        RendererError::Backend(PlatformError::UnknownWindow(window).to_string())
+                        RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
                     })?
                     .scale_factor();
                 let metrics = native_surface_metrics(size, scale_factor);
@@ -304,7 +304,7 @@ impl<R> RunnerState<R> {
                 {
                     if let Some(ime) = context.capabilities().ime() {
                         ime.set_enabled(window, true)
-                            .map_err(|error| RendererError::Backend(error.to_string()))?;
+                            .map_err(|error| RenderError::Backend(error.to_string()))?;
                         let position = self
                             .pointer_positions
                             .get(&window)
@@ -320,7 +320,7 @@ impl<R> RunnerState<R> {
                                 },
                             },
                         )
-                        .map_err(|error| RendererError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Backend(error.to_string()))?;
                     }
                 }
                 Ok(if result == EventResult::RequestRedraw {
@@ -363,7 +363,7 @@ impl<R> RunnerState<R> {
         &mut self,
         context: &mut dyn AppContext,
         window: zui_core::WindowId,
-    ) -> Result<LoopControl, RendererError>
+    ) -> Result<LoopControl, RenderError>
     where
         R: ApplicationRenderer,
     {
@@ -387,7 +387,7 @@ impl<R> RunnerState<R> {
                     window,
                     root: semantics,
                 })
-                .map_err(|error| RendererError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Backend(error.to_string()))?;
         }
         let result = {
             let scene = self.tree.scene_submission();
@@ -418,13 +418,11 @@ impl<R> RunnerState<R> {
                     FrameDeferReason::Occluded => LoopControl::Continue,
                 });
             }
-            Err(RendererError::HardwareGpu(
-                RenderError::SurfaceLost | RenderError::SurfaceOutdated,
-            )) => {
+            Err(RenderError::SurfaceLost | RenderError::SurfaceOutdated) => {
                 // Renderer retains the backend-produced SurfaceTarget and is
                 // the sole owner of native surface recovery.
                 let host = context.host(window).ok_or_else(|| {
-                    RendererError::Backend(PlatformError::UnknownWindow(window).to_string())
+                    RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
                 })?;
                 self.renderer.recover_surface(
                     window,
@@ -478,11 +476,11 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use zui_backend_headless::HeadlessBackend;
     use zui_platform::{Capabilities, Host, Paths, UiTaskPoster};
+    use zui_render::{ApplicationRenderer, HeadlessRenderer};
     use zui_render::{
         FrameDeferReason, FrameOutcome, PaintCommand, RenderNode, RenderNodeIndex,
         SurfaceLifecycle, SurfacePhase,
     };
-    use zui_render_runtime::{ApplicationRenderer, HeadlessRenderer};
     use zui_ui::Text;
 
     fn contains_text(node: &zui_render::RenderNode, expected: &str) -> bool {
@@ -567,11 +565,11 @@ mod tests {
             _window: zui_core::WindowId,
             _target: zui_platform::SurfaceTarget,
             _metrics: SurfaceMetrics,
-        ) -> Result<(), RendererError> {
+        ) -> Result<(), RenderError> {
             self.attach_count += 1;
             self.lifecycle
                 .transition(SurfacePhase::Attached)
-                .map_err(|error| RendererError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Backend(error.to_string()))?;
             Ok(())
         }
 
@@ -579,11 +577,11 @@ mod tests {
             &mut self,
             _window: zui_core::WindowId,
             metrics: SurfaceMetrics,
-        ) -> Result<(), RendererError> {
+        ) -> Result<(), RenderError> {
             self.resize_metrics.push(metrics);
             self.lifecycle
                 .transition(SurfacePhase::Resized)
-                .map_err(|error| RendererError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Backend(error.to_string()))?;
             Ok(())
         }
 
@@ -591,11 +589,11 @@ mod tests {
             &mut self,
             _window: zui_core::WindowId,
             _metrics: SurfaceMetrics,
-        ) -> Result<(), RendererError> {
+        ) -> Result<(), RenderError> {
             self.recover_count += 1;
             self.lifecycle
                 .transition(SurfacePhase::Recovered)
-                .map_err(|error| RendererError::Backend(error.to_string()))
+                .map_err(|error| RenderError::Backend(error.to_string()))
         }
 
         fn detach_surface(&mut self, _window: zui_core::WindowId) {
@@ -614,7 +612,7 @@ mod tests {
             _clear: zui_core::Color,
             _index: &RenderNodeIndex,
             update: &zui_render::SceneUpdate,
-        ) -> Result<FrameOutcome, RendererError> {
+        ) -> Result<FrameOutcome, RenderError> {
             self.attempts += 1;
             self.updates
                 .push((update.full_rebuild(), update.is_empty(), update.revision()));
@@ -622,23 +620,23 @@ mod tests {
                 if self.lose_first_surface {
                     self.lifecycle
                         .transition(SurfacePhase::Lost)
-                        .map_err(|error| RendererError::Backend(error.to_string()))?;
-                    Err(RendererError::HardwareGpu(RenderError::SurfaceLost))
+                        .map_err(|error| RenderError::Backend(error.to_string()))?;
+                    Err(RenderError::SurfaceLost)
                 } else if self.occlude_first_frame {
                     self.lifecycle
                         .transition(SurfacePhase::Deferred(FrameDeferReason::Occluded))
-                        .map_err(|error| RendererError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Backend(error.to_string()))?;
                     Ok(FrameOutcome::Deferred(FrameDeferReason::Occluded))
                 } else {
                     self.lifecycle
                         .transition(SurfacePhase::Deferred(FrameDeferReason::Timeout))
-                        .map_err(|error| RendererError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Backend(error.to_string()))?;
                     Ok(FrameOutcome::Deferred(FrameDeferReason::Timeout))
                 }
             } else {
                 self.lifecycle
                     .transition(SurfacePhase::Presented)
-                    .map_err(|error| RendererError::Backend(error.to_string()))?;
+                    .map_err(|error| RenderError::Backend(error.to_string()))?;
                 Ok(FrameOutcome::Presented)
             }
         }
@@ -895,12 +893,12 @@ mod tests {
 
     #[test]
     fn application_retains_native_text_rasterization_options() {
-        let options = RendererOptions {
-            text_rasterization: zui_render::TextRasterizationOptions {
+        let options = RendererOptions::default().with_text_rasterization(
+            zui_render::TextRasterizationOptions {
                 gamma: 0.7,
                 contrast: 1.25,
             },
-        };
+        );
         let application = Application::new().renderer_options(options);
         assert_eq!(application.renderer_options, options);
     }

@@ -1,7 +1,7 @@
 use zui_app::Application;
 use zui_backend_winit::WinitBackend;
 use zui_core::Dip;
-use zui_render_runtime::ActiveRenderer;
+use zui_render::Renderer;
 use zui_ui::{ColumnLayout, Layout, Padding, Text, TextInput};
 
 fn text_input_demo() -> Padding {
@@ -18,7 +18,7 @@ fn text_input_demo() -> Padding {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend = WinitBackend::new()?;
-    let renderer = ActiveRenderer::new_blocking()?;
+    let renderer = Renderer::new_blocking()?;
     Application::new()
         .title("zero-ui TextInput / IME")
         .run_with(backend, renderer, text_input_demo())

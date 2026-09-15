@@ -6,7 +6,7 @@ use crate::{
 };
 use zui_core::{Dip, Point, Rect, Size};
 use zui_platform::InputEvent;
-use zui_render::{ClipShape, RenderNode, Transform};
+use zui_render_api::{ClipShape, RenderNode, Transform};
 
 const VERTICAL_SCROLLBAR_WIDTH: f32 = 6.0;
 const VERTICAL_SCROLLBAR_RIGHT_INSET: f32 = 2.0;
@@ -278,7 +278,7 @@ impl Widget for ScrollArea {
         node.add_child(self.child.build_render_node(theme));
         if let Some(thumb) = self.vertical_thumb() {
             node.commands_mut()
-                .push(zui_render::PaintCommand::RoundedRect {
+                .push(zui_render_api::PaintCommand::RoundedRect {
                     rect: Rect {
                         origin: Point {
                             x: Dip(thumb.origin.x.0 - self.bounds.origin.x.0),
@@ -321,7 +321,7 @@ impl Widget for ScrollArea {
         node.add_child(self.child.build_render_node_incremental(&mut child_context));
         if let Some(thumb) = self.vertical_thumb() {
             node.commands_mut()
-                .push(zui_render::PaintCommand::RoundedRect {
+                .push(zui_render_api::PaintCommand::RoundedRect {
                     rect: Rect {
                         origin: Point {
                             x: Dip(thumb.origin.x.0 - self.bounds.origin.x.0),

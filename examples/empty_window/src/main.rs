@@ -1,6 +1,6 @@
 use zui_app::Application;
 use zui_backend_winit::WinitBackend;
-use zui_render_runtime::ActiveRenderer;
+use zui_render::Renderer;
 use zui_ui::Spacer;
 
 fn empty_root() -> Spacer {
@@ -11,7 +11,7 @@ fn empty_root() -> Spacer {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend = WinitBackend::new()?;
-    let renderer = ActiveRenderer::new_blocking()?;
+    let renderer = Renderer::new_blocking()?;
     Application::new()
         .title("zero-ui empty window")
         .run_with(backend, renderer, empty_root())
@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
     use zui_backend_headless::HeadlessBackend;
-    use zui_render_runtime::HeadlessRenderer;
+    use zui_render::HeadlessRenderer;
 
     #[test]
     fn empty_window_attaches_and_clears_a_default_surface() {

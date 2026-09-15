@@ -6,7 +6,7 @@ use crate::{
     Text,
 };
 use zui_core::{Dip, Point, Rect, Size};
-use zui_render::{RenderNode, Transform};
+use zui_render_api::{RenderNode, Transform};
 
 pub struct Switch {
     id: WidgetId,
@@ -124,7 +124,7 @@ impl Widget for Switch {
             height: Dip(style
                 .height
                 .0
-                .max(zui_render::text_metrics(style.font_size).line_height.0)),
+                .max(zui_render_api::text_metrics(style.font_size).line_height.0)),
         });
         self.bounds.size = size;
         size
