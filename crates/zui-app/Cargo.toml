@@ -18,3 +18,4 @@ zui-ui = { path = "../zui-ui" }
 
 [dev-dependencies]
 zui-backend-headless = { path = "../zui-backend-headless" }
+zui-render = { path = "../zui-render", features = ["test-support"] }

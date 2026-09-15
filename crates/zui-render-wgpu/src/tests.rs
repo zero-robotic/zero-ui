@@ -177,9 +177,9 @@ fn render_node_keeps_commands_before_children() {
     let mut child = RenderNode::new(Rect::default());
     child.commands_mut().push(PaintCommand::Clear(Color::BLACK));
     node.add_child(child);
-    assert!(matches!(node.commands[0], PaintCommand::Rect { .. }));
+    assert!(matches!(node.commands()[0], PaintCommand::Rect { .. }));
     assert!(matches!(
-        node.children[0].commands[0],
+        node.children()[0].commands()[0],
         PaintCommand::Clear(_)
     ));
 }
@@ -187,18 +187,18 @@ fn render_node_keeps_commands_before_children() {
 #[test]
 fn render_node_index_resolves_nested_widget_paths() {
     let mut root = RenderNode::new(Rect::default());
-    root.id = Some(1);
+    root.set_id(1);
     let mut child = RenderNode::new(Rect::default());
-    child.id = Some(2);
+    child.set_id(2);
     let mut grandchild = RenderNode::new(Rect::default());
-    grandchild.id = Some(3);
+    grandchild.set_id(3);
     child.add_child(grandchild);
     root.add_child(child);
 
     let index = root.build_index();
     assert_eq!(index.path_for(1), Some([].as_slice()));
     assert_eq!(index.path_for(3), Some([0, 0].as_slice()));
-    assert_eq!(index.node(&root, 3).and_then(|node| node.id), Some(3));
+    assert_eq!(index.node(&root, 3).and_then(RenderNode::id), Some(3));
 }
 
 #[test]
@@ -240,15 +240,15 @@ fn scene_update_merges_node_damage_without_losing_full_rebuild() {
 fn render_node_index_replaces_only_changed_subtree() {
     let mut root = RenderNode::new(Rect::default());
     let mut left = RenderNode::new(Rect::default());
-    left.id = Some(2);
+    left.set_id(2);
     let mut right = RenderNode::new(Rect::default());
-    right.id = Some(3);
+    right.set_id(3);
     root.add_child(left);
     root.add_child(right);
     let mut index = root.build_index();
 
     let mut replacement = RenderNode::new(Rect::default());
-    replacement.id = Some(4);
+    replacement.set_id(4);
     *root.child_mut(0).expect("left child exists") = replacement;
     index.update_subtrees(&root, &[vec![0]]);
 
@@ -279,17 +279,20 @@ fn dirty_path_propagates_flags_and_region_to_ancestors() {
     };
     root.mark_dirty_path(&[0, 0], DirtyFlags::PAINT, Some(region));
 
-    assert!(root.dirty.flags.contains(DirtyFlags::CHILDREN));
-    assert!(root.dirty.regions.as_slice().contains(&region));
-    assert!(root.children[0].dirty.flags.contains(DirtyFlags::CHILDREN));
-    assert!(root.children[0].dirty.regions.as_slice().contains(&region));
-    assert!(root.children[0].children[0]
-        .dirty
-        .flags
+    assert!(root.dirty_flags().contains(DirtyFlags::CHILDREN));
+    assert!(root.dirty_regions().as_slice().contains(&region));
+    assert!(root.children()[0]
+        .dirty_flags()
+        .contains(DirtyFlags::CHILDREN));
+    assert!(root.children()[0]
+        .dirty_regions()
+        .as_slice()
+        .contains(&region));
+    assert!(root.children()[0].children()[0]
+        .dirty_flags()
         .contains(DirtyFlags::PAINT));
-    assert!(root.children[0].children[0]
-        .dirty
-        .regions
+    assert!(root.children()[0].children()[0]
+        .dirty_regions()
         .as_slice()
         .contains(&region));
 }
@@ -297,16 +300,16 @@ fn dirty_path_propagates_flags_and_region_to_ancestors() {
 #[test]
 fn clean_render_node_subtrees_are_reused_by_node_id() {
     let mut previous = RenderNode::new(Rect::default());
-    previous.id = Some(1);
+    previous.set_id(1);
     let mut previous_clean = RenderNode::new(Rect::default());
-    previous_clean.id = Some(2);
+    previous_clean.set_id(2);
     previous_clean.commands_mut().push(PaintCommand::Rect {
         rect: Rect::default(),
         color: Color::WHITE,
     });
     previous.add_child(previous_clean);
     let mut previous_dirty = RenderNode::new(Rect::default());
-    previous_dirty.id = Some(3);
+    previous_dirty.set_id(3);
     previous.add_child(previous_dirty);
 
     let mut current = previous.clone();
@@ -323,10 +326,10 @@ fn clean_render_node_subtrees_are_reused_by_node_id() {
     let merged = current.reuse_clean_subtrees(Some(&previous), &dirty, false);
 
     assert_eq!(
-        merged.children[0].commands[0],
-        previous.children[0].commands[0]
+        merged.children()[0].commands()[0],
+        previous.children()[0].commands()[0]
     );
-    assert_eq!(merged.children[1].commands.len(), 1);
+    assert_eq!(merged.children()[1].commands().len(), 1);
 }
 
 #[test]
@@ -338,18 +341,26 @@ fn clean_render_node_clone_shares_storage_until_dirty_mutation() {
     previous.add_child(RenderNode::new(Rect::default()));
 
     let mut current = previous.clone();
-    assert!(Arc::ptr_eq(&previous.commands, &current.commands));
-    assert!(Arc::ptr_eq(&previous.children, &current.children));
+    assert!(zui_render_api::spi::shares_command_storage(
+        &previous, &current
+    ));
+    assert!(zui_render_api::spi::shares_child_storage(
+        &previous, &current
+    ));
 
     current
         .commands_mut()
         .push(PaintCommand::Clear(Color::WHITE));
     current.child_mut(0).expect("child exists").set_opacity(0.5);
 
-    assert!(!Arc::ptr_eq(&previous.commands, &current.commands));
-    assert!(!Arc::ptr_eq(&previous.children, &current.children));
-    assert_eq!(previous.commands.len(), 1);
-    assert_eq!(previous.children[0].opacity, 1.0);
+    assert!(!zui_render_api::spi::shares_command_storage(
+        &previous, &current
+    ));
+    assert!(!zui_render_api::spi::shares_child_storage(
+        &previous, &current
+    ));
+    assert_eq!(previous.commands().len(), 1);
+    assert_eq!(previous.children()[0].opacity(), 1.0);
 }
 
 #[test]
@@ -413,10 +424,10 @@ fn render_node_applies_transform_and_opacity() {
         },
         color: Color::WHITE,
     });
-    assert_eq!(node.transform, Transform::translate(Dip(10.0), Dip(20.0)));
-    assert_eq!(node.opacity, 0.5);
-    assert_eq!(node.commands.len(), 1);
-    assert!(matches!(node.commands[0], PaintCommand::Rect { .. }));
+    assert_eq!(node.transform(), Transform::translate(Dip(10.0), Dip(20.0)));
+    assert_eq!(node.opacity(), 0.5);
+    assert_eq!(node.commands().len(), 1);
+    assert!(matches!(node.commands()[0], PaintCommand::Rect { .. }));
 }
 
 #[test]
@@ -442,9 +453,9 @@ fn render_node_clips_commands_and_propagates_dirty_state() {
         },
         color: Color::WHITE,
     });
-    assert!(node.dirty.flags.contains(DirtyFlags::PAINT));
+    assert!(node.dirty_flags().contains(DirtyFlags::PAINT));
     assert_eq!(
-        node.clips.as_slice(),
+        node.clips(),
         [ClipShape::Rect(Rect {
             origin: Point::default(),
             size: zui_core::Size {
@@ -455,11 +466,11 @@ fn render_node_clips_commands_and_propagates_dirty_state() {
     );
 
     node.clear_dirty();
-    assert!(!node.dirty.is_dirty());
-    assert!(node.dirty.flags.is_empty());
+    assert!(!node.is_locally_dirty());
+    assert!(node.dirty_flags().is_empty());
     node.mark_dirty_region(Rect::default());
-    assert!(node.dirty.is_dirty());
-    assert_eq!(node.dirty.regions.union(), Some(Rect::default()));
+    assert!(node.is_locally_dirty());
+    assert_eq!(node.dirty_regions().union(), Some(Rect::default()));
 }
 
 #[test]
@@ -694,13 +705,13 @@ fn render_node_localizes_world_transform_with_full_parent_inverse() {
     );
     let child_world = Transform::translate(Dip(30.0), Dip(50.0));
     let mut child = RenderNode::new(Rect::default());
-    child.transform = child_world;
+    child.set_transform(child_world);
     child.localize_to_parent(parent_world);
 
-    assert_eq!(child.transform.matrix[4], 10.0);
-    assert_eq!(child.transform.matrix[5], 15.0);
+    assert_eq!(child.transform().matrix[4], 10.0);
+    assert_eq!(child.transform().matrix[5], 15.0);
     assert_eq!(
-        compose_transform(parent_world, child.transform),
+        compose_transform(parent_world, child.transform()),
         child_world
     );
 }

@@ -16,9 +16,9 @@ use zui_platform::{
     AppContext, AppLoop, Backend, InputEvent, LoopControl, PlatformError, PlatformEvent,
     WindowOptions,
 };
-use zui_render::ApplicationRenderer;
 #[cfg(feature = "winit")]
 use zui_render::Renderer;
+use zui_render::RendererBackend;
 use zui_render::{
     FrameDeferReason, FrameOutcome, ImageId, ImageResource, RenderError, RendererOptions,
     SurfaceMetrics,
@@ -88,7 +88,7 @@ impl Application {
     ) -> Result<R, Box<dyn std::error::Error>>
     where
         B: Backend,
-        R: ApplicationRenderer,
+        R: RendererBackend,
     {
         WindowRunner::new(self.options, self.theme, self.images, renderer, root).run(backend)
     }
@@ -101,7 +101,7 @@ impl Application {
     ) -> Result<R, Box<dyn std::error::Error>>
     where
         B: Backend,
-        R: ApplicationRenderer,
+        R: RendererBackend,
         C: Component,
     {
         self.run_with(backend, renderer, ComponentRoot::new(component))
@@ -158,7 +158,7 @@ impl<R> WindowRunner<R> {
     pub fn run<B>(mut self, backend: B) -> Result<R, Box<dyn std::error::Error>>
     where
         B: Backend,
-        R: ApplicationRenderer,
+        R: RendererBackend,
     {
         for (id, image) in self.images {
             self.renderer.register_image(id, image);
@@ -204,7 +204,7 @@ struct RunnerState<R> {
     error: Option<RenderError>,
 }
 
-impl<R: ApplicationRenderer> AppLoop for RunnerState<R> {
+impl<R: RendererBackend> AppLoop for RunnerState<R> {
     fn event(&mut self, context: &mut dyn AppContext, event: PlatformEvent) -> LoopControl {
         match self.handle(context, event) {
             Ok(control) => control,
@@ -225,10 +225,10 @@ impl<R> RunnerState<R> {
         window: zui_core::WindowId,
     ) -> Result<(), RenderError>
     where
-        R: ApplicationRenderer,
+        R: RendererBackend,
     {
         let host = context.host(window).ok_or_else(|| {
-            RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
+            RenderError::Rendering(PlatformError::UnknownWindow(window).to_string())
         })?;
         let size = host.size();
         let scale = host.scale_factor();
@@ -248,7 +248,7 @@ impl<R> RunnerState<R> {
         event: PlatformEvent,
     ) -> Result<LoopControl, RenderError>
     where
-        R: ApplicationRenderer,
+        R: RendererBackend,
     {
         match event {
             PlatformEvent::WindowCreated(window) => {
@@ -260,7 +260,7 @@ impl<R> RunnerState<R> {
                 let scale_factor = context
                     .host(window)
                     .ok_or_else(|| {
-                        RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
+                        RenderError::Rendering(PlatformError::UnknownWindow(window).to_string())
                     })?
                     .scale_factor();
                 let metrics = native_surface_metrics(size, scale_factor);
@@ -304,7 +304,7 @@ impl<R> RunnerState<R> {
                 {
                     if let Some(ime) = context.capabilities().ime() {
                         ime.set_enabled(window, true)
-                            .map_err(|error| RenderError::Backend(error.to_string()))?;
+                            .map_err(|error| RenderError::Rendering(error.to_string()))?;
                         let position = self
                             .pointer_positions
                             .get(&window)
@@ -320,7 +320,7 @@ impl<R> RunnerState<R> {
                                 },
                             },
                         )
-                        .map_err(|error| RenderError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Rendering(error.to_string()))?;
                     }
                 }
                 Ok(if result == EventResult::RequestRedraw {
@@ -365,7 +365,7 @@ impl<R> RunnerState<R> {
         window: zui_core::WindowId,
     ) -> Result<LoopControl, RenderError>
     where
-        R: ApplicationRenderer,
+        R: RendererBackend,
     {
         if let Some((size, metrics)) = self.pending_resizes.remove(&window) {
             self.tree.layout(Constraints::loose(size));
@@ -387,7 +387,7 @@ impl<R> RunnerState<R> {
                     window,
                     root: semantics,
                 })
-                .map_err(|error| RenderError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Rendering(error.to_string()))?;
         }
         let result = {
             let scene = self.tree.scene_submission();
@@ -422,7 +422,7 @@ impl<R> RunnerState<R> {
                 // Renderer retains the backend-produced SurfaceTarget and is
                 // the sole owner of native surface recovery.
                 let host = context.host(window).ok_or_else(|| {
-                    RenderError::Backend(PlatformError::UnknownWindow(window).to_string())
+                    RenderError::Rendering(PlatformError::UnknownWindow(window).to_string())
                 })?;
                 self.renderer.recover_surface(
                     window,
@@ -476,7 +476,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use zui_backend_headless::HeadlessBackend;
     use zui_platform::{Capabilities, Host, Paths, UiTaskPoster};
-    use zui_render::{ApplicationRenderer, HeadlessRenderer};
+    use zui_render::{testing, RendererBackend};
     use zui_render::{
         FrameDeferReason, FrameOutcome, PaintCommand, RenderNode, RenderNodeIndex,
         SurfaceLifecycle, SurfacePhase,
@@ -484,11 +484,11 @@ mod tests {
     use zui_ui::Text;
 
     fn contains_text(node: &zui_render::RenderNode, expected: &str) -> bool {
-        node.commands
+        node.commands()
             .iter()
             .any(|command| matches!(command, PaintCommand::Text { text, .. } if text == expected))
             || node
-                .children
+                .children()
                 .iter()
                 .any(|child| contains_text(child, expected))
     }
@@ -529,13 +529,14 @@ mod tests {
 
         let renderer = Application::new()
             .options(options)
-            .run_with(HeadlessBackend::new(), HeadlessRenderer::new(), root)
+            .run_with(HeadlessBackend::new(), testing::recording_renderer(), root)
             .expect("headless application should complete");
 
-        let frame = renderer
-            .last_frame()
+        let frames = testing::recorded_frames(&renderer).expect("recording renderer expected");
+        let frame = frames
+            .last()
             .expect("headless application should submit one frame");
-        assert_eq!(renderer.frames().len(), 1);
+        assert_eq!(frames.len(), 1);
         assert_eq!(frame.metrics.physical_size.width, 320);
         assert_eq!(frame.metrics.physical_size.height, 180);
         assert!(frame.update.full_rebuild());
@@ -557,7 +558,7 @@ mod tests {
         occlude_first_frame: bool,
     }
 
-    impl ApplicationRenderer for DeferredOnceRenderer {
+    impl RendererBackend for DeferredOnceRenderer {
         fn register_image(&mut self, _id: ImageId, _image: ImageResource) {}
 
         fn attach_surface(
@@ -569,7 +570,7 @@ mod tests {
             self.attach_count += 1;
             self.lifecycle
                 .transition(SurfacePhase::Attached)
-                .map_err(|error| RenderError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Rendering(error.to_string()))?;
             Ok(())
         }
 
@@ -581,7 +582,7 @@ mod tests {
             self.resize_metrics.push(metrics);
             self.lifecycle
                 .transition(SurfacePhase::Resized)
-                .map_err(|error| RenderError::Backend(error.to_string()))?;
+                .map_err(|error| RenderError::Rendering(error.to_string()))?;
             Ok(())
         }
 
@@ -593,7 +594,7 @@ mod tests {
             self.recover_count += 1;
             self.lifecycle
                 .transition(SurfacePhase::Recovered)
-                .map_err(|error| RenderError::Backend(error.to_string()))
+                .map_err(|error| RenderError::Rendering(error.to_string()))
         }
 
         fn detach_surface(&mut self, _window: zui_core::WindowId) {
@@ -620,23 +621,23 @@ mod tests {
                 if self.lose_first_surface {
                     self.lifecycle
                         .transition(SurfacePhase::Lost)
-                        .map_err(|error| RenderError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Rendering(error.to_string()))?;
                     Err(RenderError::SurfaceLost)
                 } else if self.occlude_first_frame {
                     self.lifecycle
                         .transition(SurfacePhase::Deferred(FrameDeferReason::Occluded))
-                        .map_err(|error| RenderError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Rendering(error.to_string()))?;
                     Ok(FrameOutcome::Deferred(FrameDeferReason::Occluded))
                 } else {
                     self.lifecycle
                         .transition(SurfacePhase::Deferred(FrameDeferReason::Timeout))
-                        .map_err(|error| RenderError::Backend(error.to_string()))?;
+                        .map_err(|error| RenderError::Rendering(error.to_string()))?;
                     Ok(FrameOutcome::Deferred(FrameDeferReason::Timeout))
                 }
             } else {
                 self.lifecycle
                     .transition(SurfacePhase::Presented)
-                    .map_err(|error| RenderError::Backend(error.to_string()))?;
+                    .map_err(|error| RenderError::Rendering(error.to_string()))?;
                 Ok(FrameOutcome::Presented)
             }
         }
@@ -734,7 +735,7 @@ mod tests {
         Application::new()
             .run_with(
                 HeadlessBackend::new().capabilities(capabilities),
-                HeadlessRenderer::new(),
+                testing::recording_renderer(),
                 Text::new("accessible text"),
             )
             .expect("accessibility submission must not disturb rendering");

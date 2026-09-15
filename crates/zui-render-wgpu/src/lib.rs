@@ -787,11 +787,11 @@ fn build_render_item(
     f32,
     Vec<RenderClip>,
 ) {
-    let transform = compose_transform(parent_transform, node.transform);
+    let transform = compose_transform(parent_transform, node.transform());
     let mut clip = parent_clip;
-    let opacity = parent_opacity * node.opacity;
+    let opacity = parent_opacity * node.opacity();
     let mut clips = parent_clips.to_vec();
-    for shape in &node.clips {
+    for shape in node.clips() {
         clip = intersect_clip(clip, Some(transform_clip_shape(shape, transform).bounds()));
         clips.push(RenderClip {
             shape: shape.clone(),
@@ -800,16 +800,16 @@ fn build_render_item(
     }
     let inherited_clips = clips.clone();
     let item = RenderNodeItem {
-        node_id: node.id,
+        node_id: node.id(),
         bounds: clip
-            .map(|clip| intersect_rect(transform.rect(node.local_bounds), clip))
-            .unwrap_or_else(|| transform.rect(node.local_bounds)),
+            .map(|clip| intersect_rect(transform.rect(node.local_bounds()), clip))
+            .unwrap_or_else(|| transform.rect(node.local_bounds())),
         transform,
         opacity,
         clips,
         // Commands remain in the node's local coordinate system. The
         // renderer resolves them only while producing GPU vertices.
-        commands: Arc::clone(&node.commands),
+        commands: zui_render_api::spi::render_node_commands(node),
     };
     (item, transform, clip, opacity, inherited_clips)
 }
@@ -840,9 +840,9 @@ fn update_retained_subtree(
     force_rebuild: bool,
     changed_paths: &mut Vec<Vec<usize>>,
 ) {
-    let state_change = node.dirty.flags.contains(DirtyFlags::PAINT)
-        || node.dirty.flags.contains(DirtyFlags::LAYOUT)
-        || node.dirty.flags.contains(DirtyFlags::RESOURCES);
+    let state_change = node.dirty_flags().contains(DirtyFlags::PAINT)
+        || node.dirty_flags().contains(DirtyFlags::LAYOUT)
+        || node.dirty_flags().contains(DirtyFlags::RESOURCES);
     let rebuild_subtree = force_rebuild || state_change || !cache.contains_key(path);
     if rebuild_subtree {
         remove_cached_subtree(cache, path);
@@ -864,12 +864,12 @@ fn update_retained_subtree(
     cache.retain(|cached_path, _| {
         !(cached_path.len() > path.len()
             && path_starts_with(cached_path, path)
-            && cached_path[path.len()] >= node.children.len())
+            && cached_path[path.len()] >= node.children().len())
     });
 
-    for (index, child) in node.children.iter().enumerate() {
+    for (index, child) in node.children().iter().enumerate() {
         path.push(index);
-        if rebuild_subtree || child.dirty.is_dirty() || !cache.contains_key(path) {
+        if rebuild_subtree || child.is_locally_dirty() || !cache.contains_key(path) {
             update_retained_subtree(
                 child,
                 path,
@@ -904,7 +904,7 @@ fn update_retained_dirty_path(
     for child_index in dirty_path {
         let (_, next_transform, next_clip, next_opacity, next_clips) =
             build_render_item(node, transform, clip, opacity, &clips);
-        let Some(child) = node.children.get(*child_index) else {
+        let Some(child) = node.children().get(*child_index) else {
             return;
         };
         path.push(*child_index);
@@ -2564,7 +2564,7 @@ impl WgpuRenderer {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await
-            .map_err(|_| RenderError::AdapterUnavailable)?;
+            .map_err(|_| RenderError::Initialization("no compatible renderer available".into()))?;
         let indirect_execution = adapter
             .get_downlevel_capabilities()
             .flags
@@ -2580,7 +2580,7 @@ impl WgpuRenderer {
                 trace: wgpu::Trace::Off,
             })
             .await
-            .map_err(|error| RenderError::Device(error.to_string()))?;
+            .map_err(|error| RenderError::Initialization(error.to_string()))?;
         let resources = ResourceManager::new_with_text_options(&device, options.text_rasterization);
         Ok(Self {
             instance,
@@ -3728,7 +3728,7 @@ impl WgpuRenderer {
             .and_then(|state| state.retained_items.take())
             .unwrap_or_default();
         let initial_scene = retained.is_empty();
-        let scene_changed = force_scene_rebuild || node.dirty.is_dirty() || initial_scene;
+        let scene_changed = force_scene_rebuild || node.is_locally_dirty() || initial_scene;
         let mut changed_paths = Vec::new();
         if scene_changed {
             if force_scene_rebuild || initial_scene || dirty_paths.is_empty() {

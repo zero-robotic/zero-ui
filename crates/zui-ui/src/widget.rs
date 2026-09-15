@@ -197,7 +197,7 @@ impl<'a> RenderBuildContext<'a> {
     /// supplied parent world transform during build.
     pub fn child(&self, index: usize, parent_world_transform: Transform) -> Self {
         Self {
-            previous: self.previous.and_then(|node| node.children.get(index)),
+            previous: self.previous.and_then(|node| node.children().get(index)),
             dirty_paths: self
                 .dirty_paths
                 .iter()

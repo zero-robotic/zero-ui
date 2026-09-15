@@ -7,10 +7,8 @@ use crate::{CustomLayerId, ImageId, SurfaceTransitionError};
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RenderError {
-    AdapterUnavailable,
-    BackendUnavailable(&'static str),
-    Backend(String),
-    Device(String),
+    Initialization(String),
+    Rendering(String),
     Surface(String),
     SurfaceNotAttached(WindowId),
     SurfaceAlreadyAttached(WindowId),
@@ -26,12 +24,10 @@ pub enum RenderError {
 impl std::fmt::Display for RenderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AdapterUnavailable => write!(f, "no compatible GPU adapter available"),
-            Self::BackendUnavailable(backend) => {
-                write!(f, "renderer backend `{backend}` is not compiled in")
+            Self::Initialization(message) => {
+                write!(f, "renderer initialization failed: {message}")
             }
-            Self::Backend(message) => write!(f, "renderer backend error: {message}"),
-            Self::Device(message) => write!(f, "GPU device error: {message}"),
+            Self::Rendering(message) => write!(f, "rendering failed: {message}"),
             Self::Surface(message) => write!(f, "surface error: {message}"),
             Self::SurfaceNotAttached(id) => write!(f, "surface {id:?} is not attached"),
             Self::SurfaceAlreadyAttached(id) => write!(f, "surface {id:?} is already attached"),

@@ -38,8 +38,8 @@ pub use widgets::{
     TextView, TextWrap,
 };
 pub use zui_render_api::{
-    ClipShape, CustomLayerId, CustomLayerOptions, DirtyFlags, DirtyRegionSet, DirtyState, FillRule,
-    IconPath, ImageId, ImageResource, PathCommand, RenderNode, RenderNodeBuilder, RenderNodeId,
+    ClipShape, CustomLayerId, CustomLayerOptions, DirtyFlags, DirtyRegionSet, FillRule, IconPath,
+    ImageId, ImageResource, PathCommand, RenderNode, RenderNodeBuilder, RenderNodeId,
     RenderNodeIndex, TextMetrics, TextRunMetrics, Transform,
 };
 
@@ -429,7 +429,7 @@ mod tests {
         let first_revision = {
             let submission = tree.scene_submission();
             assert!(submission.update.full_rebuild());
-            assert_eq!(submission.node.children.len(), 1);
+            assert_eq!(submission.node.children().len(), 1);
             submission.update.revision()
         };
         tree.mark_clean();

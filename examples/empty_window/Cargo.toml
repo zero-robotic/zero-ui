@@ -13,3 +13,4 @@ zui-ui = { path = "../../crates/zui-ui" }
 
 [dev-dependencies]
 zui-backend-headless = { path = "../../crates/zui-backend-headless" }
+zui-render = { path = "../../crates/zui-render", features = ["test-support"] }

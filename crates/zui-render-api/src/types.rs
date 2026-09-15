@@ -785,17 +785,25 @@ impl SceneUpdate {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct DirtyState {
-    pub flags: DirtyFlags,
-    pub regions: DirtyRegionSet,
+pub(crate) struct DirtyState {
+    flags: DirtyFlags,
+    regions: DirtyRegionSet,
 }
 
 impl DirtyState {
-    pub fn is_dirty(&self) -> bool {
+    pub(crate) fn flags(&self) -> DirtyFlags {
+        self.flags
+    }
+
+    pub(crate) fn regions(&self) -> &DirtyRegionSet {
+        &self.regions
+    }
+
+    pub(crate) fn is_dirty(&self) -> bool {
         !self.flags.is_empty() || !self.regions.is_empty()
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.flags = DirtyFlags::empty();
         self.regions.clear();
     }
@@ -805,20 +813,20 @@ impl DirtyState {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RenderNode {
     /// Bounds in the node's local coordinate system.
-    pub local_bounds: Rect,
+    pub(crate) local_bounds: Rect,
     /// Stable identity of the originating widget or retained scene node.
-    pub id: Option<RenderNodeId>,
-    pub transform: Transform,
+    pub(crate) id: Option<RenderNodeId>,
+    pub(crate) transform: Transform,
     /// Node-owned clip scopes. They compose with inherited clips in order.
-    pub clips: Vec<ClipShape>,
-    pub opacity: f32,
+    pub(crate) clips: Vec<ClipShape>,
+    pub(crate) opacity: f32,
     /// Copy-on-write command storage. A clean retained node shares its
     /// immutable command list with the previous tree.
-    pub commands: Arc<Vec<PaintCommand>>,
+    pub(crate) commands: Arc<Vec<PaintCommand>>,
     /// Copy-on-write child storage. Reusing a clean subtree is therefore an
     /// Arc clone; only the dirty path detaches its child vector.
-    pub children: Arc<Vec<Self>>,
-    pub dirty: DirtyState,
+    pub(crate) children: Arc<Vec<Self>>,
+    pub(crate) dirty: DirtyState,
 }
 
 pub type RenderNodeId = u64;
@@ -900,6 +908,46 @@ impl RenderNode {
         });
         node.transform = Transform::translate(bounds.origin.x, bounds.origin.y);
         node
+    }
+
+    pub fn local_bounds(&self) -> Rect {
+        self.local_bounds
+    }
+
+    pub fn id(&self) -> Option<RenderNodeId> {
+        self.id
+    }
+
+    pub fn transform(&self) -> Transform {
+        self.transform
+    }
+
+    pub fn clips(&self) -> &[ClipShape] {
+        &self.clips
+    }
+
+    pub fn opacity(&self) -> f32 {
+        self.opacity
+    }
+
+    pub fn commands(&self) -> &[PaintCommand] {
+        &self.commands
+    }
+
+    pub fn children(&self) -> &[Self] {
+        &self.children
+    }
+
+    pub fn dirty_flags(&self) -> DirtyFlags {
+        self.dirty.flags()
+    }
+
+    pub fn dirty_regions(&self) -> &DirtyRegionSet {
+        self.dirty.regions()
+    }
+
+    pub fn is_locally_dirty(&self) -> bool {
+        self.dirty.is_dirty()
     }
 
     pub fn add_child(&mut self, child: Self) {

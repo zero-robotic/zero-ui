@@ -163,7 +163,7 @@ Detached → Attached → Resized → Deferred
 
 - winit 测试验证生产 target 工厂产生 `Native` target，且不需要打开 GUI 窗口；
 - headless 测试验证 `HeadlessHost` 产生 `Headless` target，并覆盖双 Host 创建/驱动/销毁、Paths、Output/scale、capability 缺失和 UI 线程任务；
-- render facade 测试通过真实 `HeadlessRenderer` API 验证 attach、resize、零尺寸 deferred、recover、present 和 detach；
+- render facade 测试通过 `test-support` 下的 recording renderer 验证 attach、resize、零尺寸 deferred、recover、present 和 detach；默认公开面不包含具体 headless renderer 类型；
 - app 测试验证 scale 变化触发 layout/surface resize、语义树提交、deferred scene revision 复用，以及 lost 后调用 recover 而不是 detach+attach。
 
 平台 core v0、capability/experimental 分层、多窗口事件顺序与兼容性规则详见 [platform-api.md](platform-api.md)。

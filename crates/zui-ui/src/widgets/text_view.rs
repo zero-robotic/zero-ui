@@ -83,11 +83,14 @@ mod tests {
         let mut context = RenderBuildContext::new(None, &[], true, &theme, &runtime);
         let node = view.build_render_node_incremental(&mut context);
 
-        assert_eq!(node.transform, Transform::translate(Dip(380.0), Dip(240.0)));
-        assert_eq!(node.children.len(), 1);
-        assert_eq!(node.children[0].transform, Transform::IDENTITY);
-        assert!(node.children[0]
-            .commands
+        assert_eq!(
+            node.transform(),
+            Transform::translate(Dip(380.0), Dip(240.0))
+        );
+        assert_eq!(node.children().len(), 1);
+        assert_eq!(node.children()[0].transform(), Transform::IDENTITY);
+        assert!(node.children()[0]
+            .commands()
             .iter()
             .any(|command| matches!(command, PaintCommand::Text { .. })));
     }

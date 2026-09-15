@@ -46,9 +46,9 @@ mod tests {
     use zui_ui::{ComponentRoot, Constraints, EventResult, UiEvent, WidgetTree};
 
     fn contains_text(node: &zui_render::RenderNode, expected: &str) -> bool {
-        node.commands.iter().any(|command| {
+        node.commands().iter().any(|command| {
             matches!(command, zui_render::PaintCommand::Text { text, .. } if text == expected)
-        }) || node.children.iter().any(|child| contains_text(child, expected))
+        }) || node.children().iter().any(|child| contains_text(child, expected))
     }
 
     #[test]

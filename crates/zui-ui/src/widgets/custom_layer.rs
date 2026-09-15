@@ -87,7 +87,7 @@ mod tests {
         }));
         let node = view.build_render_node(&Theme::default());
         assert!(matches!(
-            node.commands.first(),
+            node.commands().first(),
             Some(PaintCommand::CustomLayer {
                 layer: CustomLayerId(42),
                 ..

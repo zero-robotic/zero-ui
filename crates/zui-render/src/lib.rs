@@ -4,25 +4,32 @@
 //! Application code sees one lifecycle and one error surface regardless of
 //! which backend is selected at build time.
 
+#[cfg(any(test, feature = "test-support"))]
 use std::collections::HashMap;
 
 use zui_core::{Color, WindowId};
-use zui_platform::{SurfaceTarget, SurfaceTargetKind};
-pub use zui_render_api::*;
+use zui_platform::SurfaceTarget;
+#[cfg(any(test, feature = "test-support"))]
+use zui_platform::SurfaceTargetKind;
+#[cfg(feature = "test-support")]
+pub use zui_render_api::test_support;
+pub use zui_render_api::{
+    measure_text, text_font_size, text_metrics, text_run_metrics, ClipShape, CustomLayerAlphaMode,
+    CustomLayerColorSpace, CustomLayerFrameMode, CustomLayerId, CustomLayerOptions,
+    CustomLayerStatus, CustomLayerTarget, DirtyFlags, DirtyRegionSet, FillRule, FrameDeferReason,
+    FrameOutcome, IconPath, ImageId, ImageResource, PaintCommand, PathCommand, RenderError,
+    RenderNode, RenderNodeBuilder, RenderNodeId, RenderNodeIndex, RendererOptions, SceneUpdate,
+    SurfaceLifecycle, SurfaceMetrics, SurfacePhase, SurfaceTransitionError, TextMetrics,
+    TextRasterizationOptions, TextRunMetrics, Transform,
+};
 #[cfg(feature = "wgpu")]
 use zui_render_wgpu::WgpuRenderer;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum RendererKind {
-    Wgpu,
-    Headless,
-}
-
-/// Renderer lifecycle required by `zui-app` for one platform host type.
-/// Native GPU renderers attach to a window surface; deterministic/headless
-/// renderers can attach an in-memory target while preserving the same calls.
-pub trait ApplicationRenderer {
+/// Backend-neutral renderer lifecycle consumed by `zui-app`.
+///
+/// Implementations remain private to backend crates. This trait deliberately
+/// contains no native graphics API handles or concrete backend identity.
+pub trait RendererBackend {
     fn register_image(&mut self, id: ImageId, image: ImageResource);
     fn attach_surface(
         &mut self,
@@ -48,55 +55,39 @@ pub trait ApplicationRenderer {
     ) -> Result<FrameOutcome, RenderError>;
 }
 
-/// One deterministic frame submitted through the same application renderer
-/// contract as a native GPU frame. It retains the exact scene revision used by
-/// the renderer, making end-to-end headless tests inspectable without a window.
-#[derive(Clone)]
-pub struct HeadlessFrame {
-    pub window: WindowId,
-    pub metrics: SurfaceMetrics,
-    pub clear: Color,
-    pub node: RenderNode,
-    pub index: RenderNodeIndex,
-    pub update: SceneUpdate,
-}
-
+/// Private deterministic renderer used by the opt-in testing API.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Default)]
-pub struct HeadlessRenderer {
+struct RecordingRenderer {
     surfaces: HashMap<WindowId, HeadlessSurface>,
     images: HashMap<ImageId, ImageResource>,
-    frames: Vec<HeadlessFrame>,
+    frames: Vec<testing::RecordedFrame>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 struct HeadlessSurface {
     _target: SurfaceTarget,
     metrics: SurfaceMetrics,
     lifecycle: SurfaceLifecycle,
 }
 
-impl HeadlessRenderer {
-    pub fn new() -> Self {
+#[cfg(any(test, feature = "test-support"))]
+impl RecordingRenderer {
+    fn new() -> Self {
         Self::default()
     }
 
-    pub fn frames(&self) -> &[HeadlessFrame] {
+    fn frames(&self) -> &[testing::RecordedFrame] {
         &self.frames
     }
 
-    pub fn last_frame(&self) -> Option<&HeadlessFrame> {
-        self.frames.last()
-    }
-
-    pub fn image_count(&self) -> usize {
+    fn image_count(&self) -> usize {
         self.images.len()
-    }
-
-    pub fn kind(&self) -> RendererKind {
-        RendererKind::Headless
     }
 }
 
-impl ApplicationRenderer for HeadlessRenderer {
+#[cfg(any(test, feature = "test-support"))]
+impl RendererBackend for RecordingRenderer {
     fn register_image(&mut self, id: ImageId, image: ImageResource) {
         self.images.insert(id, image);
     }
@@ -182,7 +173,7 @@ impl ApplicationRenderer for HeadlessRenderer {
             return Ok(FrameOutcome::Deferred(FrameDeferReason::Occluded));
         }
         surface.lifecycle.transition(SurfacePhase::Presented)?;
-        self.frames.push(HeadlessFrame {
+        self.frames.push(testing::RecordedFrame {
             window,
             metrics: surface.metrics,
             clear,
@@ -194,18 +185,32 @@ impl ApplicationRenderer for HeadlessRenderer {
     }
 }
 
+#[cfg_attr(
+    all(not(feature = "wgpu"), not(any(test, feature = "test-support"))),
+    allow(dead_code)
+)]
 enum ActiveRenderer {
     #[cfg(feature = "wgpu")]
     Wgpu(Box<WgpuRenderer>),
-    Headless(HeadlessRenderer),
+    #[cfg(any(test, feature = "test-support"))]
+    Recording(RecordingRenderer),
+    #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+    Unavailable,
 }
 
+#[cfg_attr(
+    all(not(feature = "wgpu"), not(any(test, feature = "test-support"))),
+    allow(unused_variables)
+)]
 impl ActiveRenderer {
     fn register_image(&mut self, id: ImageId, image: ImageResource) {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.register_image(id, image),
-            Self::Headless(renderer) => renderer.register_image(id, image),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.register_image(id, image),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
     fn new_blocking() -> Result<Self, RenderError> {
@@ -221,15 +226,9 @@ impl ActiveRenderer {
         #[cfg(not(feature = "wgpu"))]
         {
             let _ = options;
-            Err(RenderError::BackendUnavailable("wgpu"))
-        }
-    }
-
-    fn kind(&self) -> RendererKind {
-        match self {
-            #[cfg(feature = "wgpu")]
-            Self::Wgpu(_) => RendererKind::Wgpu,
-            Self::Headless(_) => RendererKind::Headless,
+            Err(RenderError::Initialization(
+                "no renderer implementation is compiled in".into(),
+            ))
         }
     }
 
@@ -242,7 +241,10 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.attach_surface(window, target, metrics),
-            Self::Headless(renderer) => renderer.attach_surface(window, target, metrics),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.attach_surface(window, target, metrics),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 
@@ -250,7 +252,10 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.resize(window, metrics),
-            Self::Headless(renderer) => renderer.resize(window, metrics),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.resize(window, metrics),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 
@@ -258,7 +263,10 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.detach_surface(window),
-            Self::Headless(renderer) => renderer.detach_surface(window),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.detach_surface(window),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 
@@ -270,7 +278,10 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.recover_surface(window, metrics),
-            Self::Headless(renderer) => renderer.recover_surface(window, metrics),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.recover_surface(window, metrics),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 
@@ -278,7 +289,10 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.surface_phase(window),
-            Self::Headless(renderer) => renderer.surface_phase(window),
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => renderer.surface_phase(window),
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 
@@ -293,9 +307,12 @@ impl ActiveRenderer {
         match self {
             #[cfg(feature = "wgpu")]
             Self::Wgpu(renderer) => renderer.render_scene(window, node, clear, index, update),
-            Self::Headless(renderer) => {
-                ApplicationRenderer::render_scene(renderer, window, node, clear, index, update)
+            #[cfg(any(test, feature = "test-support"))]
+            Self::Recording(renderer) => {
+                RendererBackend::render_scene(renderer, window, node, clear, index, update)
             }
+            #[cfg(all(not(feature = "wgpu"), not(any(test, feature = "test-support"))))]
+            Self::Unavailable => unreachable!("unavailable renderer cannot be constructed"),
         }
     }
 }
@@ -313,16 +330,6 @@ impl Renderer {
 
     pub fn new_blocking_with_options(options: RendererOptions) -> Result<Self, RenderError> {
         ActiveRenderer::new_blocking_with_options(options).map(|inner| Self { inner })
-    }
-
-    pub fn headless() -> Self {
-        Self {
-            inner: ActiveRenderer::Headless(HeadlessRenderer::new()),
-        }
-    }
-
-    pub fn kind(&self) -> RendererKind {
-        self.inner.kind()
     }
 
     pub fn register_image(&mut self, id: ImageId, image: ImageResource) {
@@ -368,17 +375,9 @@ impl Renderer {
     ) -> Result<FrameOutcome, RenderError> {
         self.inner.render_scene(window, node, clear, index, update)
     }
-
-    pub fn headless_frames(&self) -> Option<&[HeadlessFrame]> {
-        match &self.inner {
-            ActiveRenderer::Headless(renderer) => Some(renderer.frames()),
-            #[cfg(feature = "wgpu")]
-            _ => None,
-        }
-    }
 }
 
-impl ApplicationRenderer for Renderer {
+impl RendererBackend for Renderer {
     fn register_image(&mut self, id: ImageId, image: ImageResource) {
         Renderer::register_image(self, id, image);
     }
@@ -424,6 +423,47 @@ impl ApplicationRenderer for Renderer {
     }
 }
 
+/// Opt-in deterministic renderer utilities for tests and examples.
+///
+/// This module is absent from normal builds so recording internals cannot
+/// become part of the application-facing renderer contract accidentally.
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing {
+    use super::*;
+
+    #[derive(Clone)]
+    pub struct RecordedFrame {
+        pub window: WindowId,
+        pub metrics: SurfaceMetrics,
+        pub clear: Color,
+        pub node: RenderNode,
+        pub index: RenderNodeIndex,
+        pub update: SceneUpdate,
+    }
+
+    pub fn recording_renderer() -> Renderer {
+        Renderer {
+            inner: ActiveRenderer::Recording(RecordingRenderer::new()),
+        }
+    }
+
+    pub fn recorded_frames(renderer: &Renderer) -> Option<&[RecordedFrame]> {
+        match &renderer.inner {
+            ActiveRenderer::Recording(renderer) => Some(renderer.frames()),
+            #[cfg(feature = "wgpu")]
+            _ => None,
+        }
+    }
+
+    pub fn recorded_image_count(renderer: &Renderer) -> Option<usize> {
+        match &renderer.inner {
+            ActiveRenderer::Recording(renderer) => Some(renderer.image_count()),
+            #[cfg(feature = "wgpu")]
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,16 +474,15 @@ mod tests {
     }
 
     #[test]
-    fn facade_exposes_headless_without_exposing_active_renderer() {
-        let renderer = Renderer::headless();
-        assert_eq!(renderer.kind(), RendererKind::Headless);
-        assert_eq!(renderer.headless_frames().map(<[_]>::len), Some(0));
+    fn facade_exposes_recording_only_through_test_support() {
+        let renderer = testing::recording_renderer();
+        assert_eq!(testing::recorded_frames(&renderer).map(<[_]>::len), Some(0));
     }
 
     #[test]
-    fn headless_renderer_uses_the_complete_surface_state_machine() {
+    fn recording_renderer_uses_the_complete_surface_state_machine() {
         let window = WindowId(Id::new(1));
-        let mut renderer = HeadlessRenderer::new();
+        let mut renderer = RecordingRenderer::new();
         assert_eq!(renderer.surface_phase(window), SurfacePhase::Detached);
 
         renderer

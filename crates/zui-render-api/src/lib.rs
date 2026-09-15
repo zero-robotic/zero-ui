@@ -15,10 +15,10 @@ pub use paint::{ClipShape, FillRule, IconPath, PaintCommand, PathCommand};
 pub use types::test_support;
 pub use types::{
     measure_text, text_font_size, text_metrics, text_run_metrics, DirtyFlags, DirtyRegionSet,
-    DirtyState, FrameDeferReason, FrameOutcome, ImageId, ImageResource, RenderNode,
-    RenderNodeBuilder, RenderNodeId, RenderNodeIndex, RendererOptions, SceneUpdate,
-    SurfaceLifecycle, SurfaceMetrics, SurfacePhase, SurfaceTransitionError, TextMetrics,
-    TextRasterizationOptions, TextRunMetrics, Transform,
+    FrameDeferReason, FrameOutcome, ImageId, ImageResource, RenderNode, RenderNodeBuilder,
+    RenderNodeId, RenderNodeIndex, RendererOptions, SceneUpdate, SurfaceLifecycle, SurfaceMetrics,
+    SurfacePhase, SurfaceTransitionError, TextMetrics, TextRasterizationOptions, TextRunMetrics,
+    Transform,
 };
 
 /// Backend implementation hooks. The public `zui-render` facade does not
@@ -26,8 +26,27 @@ pub use types::{
 /// of the application-facing API.
 #[doc(hidden)]
 pub mod spi {
+    use std::sync::Arc;
+
     pub use crate::paint::transform_clip_shape;
     pub use crate::types::{text_buffer_for_backend, text_system, with_text_system, TextSystem};
+    use crate::{PaintCommand, RenderNode};
+
+    /// Shares immutable command storage with a backend cache without exposing
+    /// the retained tree's copy-on-write representation to applications.
+    pub fn render_node_commands(node: &RenderNode) -> Arc<Vec<PaintCommand>> {
+        Arc::clone(&node.commands)
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn shares_command_storage(left: &RenderNode, right: &RenderNode) -> bool {
+        Arc::ptr_eq(&left.commands, &right.commands)
+    }
+
+    #[cfg(feature = "test-support")]
+    pub fn shares_child_storage(left: &RenderNode, right: &RenderNode) -> bool {
+        Arc::ptr_eq(&left.children, &right.children)
+    }
 }
 pub use custom_layer::{
     CustomLayerAlphaMode, CustomLayerColorSpace, CustomLayerFrameMode, CustomLayerId,
