@@ -28,13 +28,15 @@ impl Frame {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderLimits {
     pub max_pixels: u64,
     pub max_commands: usize,
     pub max_path_elements: usize,
     pub max_clip_depth: usize,
     pub max_glyphs: usize,
+    /// Embedded font source bytes per scene, deduplicated by source identity.
+    /// Excludes externally managed sources and backend glyph caches.
     pub max_font_bytes: usize,
     pub max_images: usize,
     pub max_image_bytes: usize,
@@ -63,6 +65,7 @@ pub enum RenderError {
     SceneTooComplex,
     UnbalancedClip,
     InvalidFont,
+    GlyphResource(crate::GlyphIssue),
     UnsupportedImage,
     Backend(String),
 }
@@ -76,6 +79,7 @@ impl fmt::Display for RenderError {
             Self::SceneTooComplex => f.write_str("scene exceeds rendering budget"),
             Self::UnbalancedClip => f.write_str("unbalanced clip commands"),
             Self::UnsupportedImage => f.write_str("image drawing is unsupported by this backend"),
+            Self::GlyphResource(issue) => write!(f, "glyph resource: {issue:?}"),
             Self::InvalidFont => f.write_str("invalid or unsupported font resource"),
             Self::Backend(message) => write!(f, "render backend: {message}"),
         }

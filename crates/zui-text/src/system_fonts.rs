@@ -87,11 +87,58 @@ mod tests {
             text.layout(request()),
             Err(TextError::BudgetExceeded)
         ));
-        assert!(text.resources.is_empty());
+        assert!(text.system_resources.is_empty());
         assert_eq!(text.font_bytes, 0);
         text.limits.max_glyphs = 1;
         let layout = text.layout(request()).unwrap();
-        assert_eq!(text.resources.len(), 1);
-        assert_eq!(text.font_bytes, layout.runs[0].font.bytes().len());
+        assert_eq!(text.system_resources.len(), 1);
+        assert_eq!(text.font_bytes, 0);
+        assert!(!layout.runs[0].font.bytes().is_empty());
+    }
+    #[test]
+    #[ignore = "requires installed system fonts"]
+    fn system_export_shares_original_blob_and_face_without_pinning_unused_resources() {
+        let mut text = ParleyText::with_system_fonts(TextLimits {
+            max_font_bytes: 0,
+            ..Default::default()
+        });
+        let style = TextStyle {
+            families: text.resolve_families(&[]).unwrap(),
+            font_size: 24.0,
+            line_height: 1.2,
+            align: TextAlign::Start,
+        };
+        let shaped = text
+            .shape(&TextRequest {
+                text: "A ✨ 中文",
+                style: &style,
+                width: TextWidth::Unbounded,
+            })
+            .unwrap();
+        let exported = text.export(&shaped).unwrap();
+        let original: Vec<_> = shaped
+            .lines()
+            .flat_map(|line| line.items())
+            .filter_map(|item| {
+                let parley::PositionedLayoutItem::GlyphRun(run) = item else {
+                    return None;
+                };
+                Some(run.run().font().clone())
+            })
+            .collect();
+        assert_eq!(original.len(), exported.runs.len());
+        for (a, b) in original.iter().zip(&exported.runs) {
+            assert_eq!(a.data.data().as_ptr(), b.font.bytes().as_ptr());
+            assert_eq!(a.index, b.font.index());
+        }
+        let weak = exported.runs[0].font.downgrade();
+        let again = text.export(&shaped).unwrap();
+        assert_eq!(again.runs[0].font.id(), exported.runs[0].font.id());
+        drop(exported);
+        drop(again);
+        assert!(
+            weak.upgrade().is_none(),
+            "service must not pin exported system faces"
+        );
     }
 }

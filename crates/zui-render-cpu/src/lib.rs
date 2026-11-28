@@ -15,6 +15,7 @@ pub struct CpuRenderer {
     resources: Resources,
     limits: RenderLimits,
     fonts: zui_vello::FontCache,
+    preparer: zui_vello::ScenePreparer,
     images: images::Images,
 }
 
@@ -25,12 +26,20 @@ impl Default for CpuRenderer {
 }
 
 impl CpuRenderer {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+        self.preparer.set_glyph_error_policy(policy);
+    }
+    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+        self.preparer.stats()
+    }
+
     pub fn new(limits: RenderLimits) -> Self {
         Self {
             context: RenderContext::new(1, 1),
             resources: Resources::new(),
             limits,
             fonts: zui_vello::FontCache::default(),
+            preparer: zui_vello::ScenePreparer::default(),
             images: images::Images::default(),
         }
     }
@@ -42,8 +51,9 @@ impl CpuRenderer {
         frame: Frame,
         target: &mut PixelBuffer,
     ) -> Result<(), RenderError> {
+        let prepared = self.prepare(scene, frame)?;
         self.render_region_into(
-            scene,
+            &prepared,
             frame,
             zui_vello::damage::PixelRegion::full(frame),
             target,
@@ -51,16 +61,24 @@ impl CpuRenderer {
         )
     }
 
-    pub(crate) fn render_region_into(
+    pub(crate) fn prepare(
         &mut self,
         scene: &Scene,
+        frame: Frame,
+    ) -> Result<zui_vello::PreparedScene, RenderError> {
+        zui_vello::dimensions(frame, self.limits)?;
+        self.preparer.prepare(scene, frame.scale, self.limits)
+    }
+
+    pub(crate) fn render_region_into(
+        &mut self,
+        prepared: &zui_vello::PreparedScene,
         frame: Frame,
         region: zui_vello::damage::PixelRegion,
         target: &mut PixelBuffer,
         plan: Option<&zui_vello::damage::DamagePlan>,
     ) -> Result<(), RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
-        scene.validate(self.limits)?;
+        let scene = prepared.scene();
         if target.extent() != zui_types::Extent::new(region.width, region.height) {
             return Err(RenderError::InvalidTarget);
         }

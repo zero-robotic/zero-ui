@@ -64,11 +64,11 @@ let families = text.resolve_families(&[])?;
 
 系统发现、文件读取和平台 API 由可选 Fontique 平台适配实现，留在 `zui-text` 内。core、widgets、layout、paint 和 CPU/GPU 渲染器不参与字体发现，也不增加系统字体依赖。Linux/FreeBSD 需要 Fontconfig，构建 Linux 示例需要其开发包；macOS 通过 CoreText，Windows 通过 DirectWrite。系统字体文件不随程序复制或嵌入。
 
-实际使用的系统字体面在输出排版结果时转换为已有 `FontResource`。相同字体面复用资源 ID。系统 TTC 集合按实际使用的字体面提取为独立 SFNT 资源，保留字形 ID、可变字体数据和字体表；移除失效的数字签名并重算偏移与校验和。这样不必把集合内其他字重/语言的字体面也复制到 Scene。原始集合仍可能存在于 Fontique 的源缓存中。按需加载不改变字体选择配置，因此不递增 `font_epoch`；显式注册字体仍递增版本号。服务不提供系统字体热刷新接口；系统字体安装变化后应重新创建服务和 Tree。可用 `with_system_fonts_and_policy` 选择严格缺字策略。
+系统字体与应用注册字体统一使用 `FontSource` + `FontResource`：前者表示共享的完整字体文件/集合，后者表示源内的 face index。系统字体导出直接持有 Fontique 的原始 blob，不提取 TTC、不复制 SFNT、不改变字形编号；普通轮廓、COLR 和位图字体使用同一条资源路径。显式注册的 TTC 多个面也共享同一源。系统字体面用弱引用索引，在布局或 Scene 仍持有时复用资源 ID，释放后可回收；Fontique 的临时强缓存在整形前后清理；ZUI 独立管理可配置的系统源 LRU 缓存，使用共享弱引用后备缓存复用仍存活的源。按需加载不递增 `font_epoch`；显式注册仍递增。系统字体安装变化后应重新创建服务和 Tree。
 
 注册字体无法覆盖文字时，ParleyText 默认采用 `MissingGlyphPolicy::FontPlaceholder`：保留整形结果中的字形 0（字体自身的 `.notdef`），不改写、删除或插入替代字符。原文的字节索引、选择区、编辑历史和预编辑状态不变，避免用户输入一个缺字字符就令窗口排版失败。标记外观由字体决定；字体的字形 0 如果为空，不保证可见方框。当前固定 Noto Sans SC 的缺字标记已通过 CPU/GPU 像素验证。
 
-严格字体覆盖检查可使用 `ParleyText::new_with_policy(limits, MissingGlyphPolicy::Reject)`，普通与交互排版均返回 `TextError::MissingGlyph`。策略在服务构造时确定，不提供运行时切换，避免既有缓存与策略不一致。`TextLayout::missing_glyph_count()` 可检查结果中的缺字字形数；它不是缺失字符数或字素数。缺字容错不放宽字号、文本/字形预算、字体格式和其他错误检查，彩色 Emoji 支持仍未验收。
+严格字体覆盖检查可使用 `ParleyText::new_with_policy(limits, MissingGlyphPolicy::Reject)`，普通与交互排版均返回 `TextError::MissingGlyph`。策略在服务构造时确定，不提供运行时切换，避免既有缓存与策略不一致。`TextLayout::missing_glyph_count()` 可检查结果中的缺字字形数；它不是缺失字符数或字素数。缺字容错不放宽字号、文本/字形预算、字体格式和其他错误检查，CPU/GPU 共用 Glifo 的轮廓、COLR 路径；PNG 位图字形由共享渲染适配层通过 zui-image 解码为 ImageResource，统一进入现有 CPU 图像/GPU 纹理路径，避免 Vello GPU 不支持 Pixmap 时的 panic。macOS 系统 `✨` 的彩色像素输出有专项测试；不承诺所有平台和字体格式均支持，共享解码器同时支持 PNG、预乘 BGRA 和 1/2/4/8 位 Mask；Mask 使用文字颜色。
 
 支持统一字号、相对行高、起始/居中/末尾对齐，以及无宽度约束、指定换行宽度和最小内容宽度。不可分割的文字簇可能超过指定宽度；裁剪由控件通过 Painter 设置，不由排版强行截断。
 
@@ -83,7 +83,17 @@ let families = text.resolve_families(&[])?;
 
 字体资源使用不可复用的进程内 ID 和共享字节所有权。排版结果与 Scene 持有资源，文字服务销毁后仍能绘制。适配层保留当前场景使用的原生字体身份，避免每帧生成新的资源身份。
 
-文字服务限制显式注册及按需保留的系统字体字节数、字体面数、输入文本字节数、输出字形数和字号。系统字体按提取后实际保留的字体面字节计费，同一面只计一次；导出失败不提交新增资源和预算。Scene 限制字形总数、字体资源字节数，并检查非有限坐标及变换。按资源 ID 计费，同一资源在多个 run 中不重复计费；不同资源即使共享底层字节也可能重复计费。
+`TextLimits.max_font_bytes`（默认 64 MiB）限制显式注册的字体源累计字节；`RenderLimits.max_font_bytes`（默认 64 MiB）限制场景引用的嵌入字体源字节，按源 ID 去重，TTC 多个面不重复计费。**语义变更：共享的系统字体源不再计入这两项嵌入字体预算**，因此不需要因一个 Emoji 引用大型 OS 字体而提高它们。`FontSource::external` 仅用于可信、外部管理的不可变源，不应用于绕过上传字体限制。外部源仍占内存，这些预算不限制进程内存、系统源缓存、存活布局或渲染后端的字形缓存。
+
+`max_font_faces` 限制显式注册的面数，并限制单次导出实际使用的面数；文本、字形数和字号限制仍为硬限制，错误不会被吞掉。系统资源索引为弱引用，不累计强持有所有曾使用的字体面。正在被布局、Scene 或后端引用的源不能提前释放。注册或导出失败不提交新增资源。
+
+系统源缓存通过 `ParleyText::set_system_font_cache_limits(SystemFontCacheLimits { max_bytes, max_sources })` 配置，默认保留 64 MiB、32 个源。这是闲置资源的软保留预算：超预算时释放缓存引用，不拒绝当前布局需要的大字体。`clear_system_font_cache()` 清除保留引用；布局或 Scene 仍使用的源继续有效。`system_font_cache_stats()` 返回跟踪源、活跃源和缓存源的字节/数量；活跃与缓存可以重叠，统计不包括 Parley 内部 blob、后端缓存或进程 RSS。
+
+渲染统一执行 `Scene → PreparedScene → 脏区域计算 → 后端绘制`。资源准备由 zui-vello 负责，CPU/GPU 的局部重绘和实际绘制始终消费同一份命令及索引。普通轮廓/COLR 使用 Vello/Glifo；位图按字体面、字形、strike 和必要的 Mask 颜色缓存，只保留最近场景用到的结果。显式图片先预留图像预算，字形解码受剩余图像数量、字节及后端尺寸上限约束。位图转换为图像后的实际边界参与局部重绘；COLR 使用 clip box 或绘制图的保守边界，仅无法确定边界时回退全帧。
+
+个别位图损坏或解码图像预算不足时，默认 `GlyphErrorPolicy::Placeholder` 在原字形位置绘制不依赖字体的几何标记，继续提交新帧，原文和排版位置不变。不可变的损坏数据记入当前场景的失败缓存；预算失败在场景改变后重试，相同场景直接复用准备结果。`set_glyph_error_policy(GlyphErrorPolicy::Strict)` 可改为返回 `RenderError::GlyphResource`。`glyph_preparation_stats()` 查询最近成功准备的位图用量、标记数量与最多 64 条去重问题；框架不逐帧重复打印错误。
+
+Application、ViewApplication 和 Component 可通过 `glyph_error_policy()` 选择连接时策略，通过 `glyph_preparation_changed()` 接收成功呈现后发生变化的诊断快照。业务无需接管资源准备，也不需要修改终端文本。此策略仅处理个别位图资源失败；非法字体、非法场景、总体场景预算和设备错误仍返回原有错误，不改写平台或业务会话生命周期。
 
 这些预算不等同于进程内存上限：输出字形预算在整形后检查，系统字体枚举、Fontique 的加载/缓存、Parley 临时分配和 Vello 内部缓存仍需后续独立测量与管理。格式校验用于满足下游字形库的解析前置条件，不代表已经对所有恶意字体完成安全审计。
 
@@ -98,7 +108,7 @@ let families = text.resolve_families(&[])?;
 
 文本控件集成测试另覆盖自动高度、宽度缩小重排、固定宽高准备、padding、颜色更新跳过排版、字体 epoch 失效、失败后恢复，以及两端在 1×/2× 下与最终内容宽度排版的逐像素一致性。
 
-系统字体专项测试验证本机拉丁/中文回退、资源身份、预算与交互几何，并验证服务销毁后的 CPU 绘制。它不代表所有系统和字体组合都已验收。复杂双向文本的最小内容宽度、彩色 Emoji、富文本、字体热替换和嵌入式实机性能仍未验证。命中、光标与选择的当前范围见下节；后续继续完善编辑控件和平台交互链路。
+系统字体专项测试验证本机拉丁/中文回退、资源身份、预算与交互几何，并验证服务销毁后的 CPU 绘制。它不代表所有系统和字体组合都已验收。彩色 Emoji 已覆盖本机系统 `✨` 和固定合成 sbix/TTC 的 CPU/GPU 像素、非零 face index、不同字号与缩放、局部重绘及预算失败恢复。复杂双向文本的最小内容宽度、富文本、字体热替换和嵌入式实机性能仍未验证。命中、光标与选择的当前范围见下节；后续继续完善编辑控件和平台交互链路。
 
 
 <a id="text-design--交互排版快照"></a>
@@ -511,3 +521,10 @@ cargo test -p zui-render-check --no-default-features --features cpu,system-fonts
 ```
 
 系统字体随操作系统版本和安装环境变化，不能用来替代固定字体的逐像素基线。
+
+Emoji 专项测试同时检查 1×/2×、重复绘制、清屏后重新绘制及服务销毁后的资源存活；只绘制 `✨`，避免普通文字的像素掩盖 Emoji 未显示。CPU 包括全量与保留路径，GPU 包括全量与保留路径：
+
+```sh
+cargo test -p zui-render-check --no-default-features --features cpu,system-fonts --test system_fonts --locked -- --ignored
+cargo test -p zui-render-check --no-default-features --features gpu,system-fonts --test system_fonts --locked -- --ignored
+```

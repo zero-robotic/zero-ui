@@ -67,7 +67,7 @@
 | `zui-layout` | Taffy 适配、布局算法与缓存 | types、api |
 | `zui-text` | 文字服务实现、测量、排版与字体缓存 | types、api、paint |
 | `zui_app::clipboard`（可选） | 桌面文本剪贴板服务实现与连接生命周期 | api |
-| `zui-vello` | 渲染适配层内部共享的 Vello 命令转换 | types、paint |
+| `zui-vello` | 渲染适配层内部共享的 Vello 命令转换与位图字形转换 | types、paint、image |
 | `zui-render-cpu` | Vello CPU 适配及其资源管理 | types、paint、vello |
 | `zui-render-gpu` | Vello GPU 适配及其资源管理 | types、paint、vello |
 | `zui-opengl` | 可选桌面 OpenGL 控件、私有上下文/FBO 与图像回读适配 | types、api、paint（测试可使用 core、layout、text、render-cpu） |

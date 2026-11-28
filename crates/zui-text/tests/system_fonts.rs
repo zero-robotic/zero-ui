@@ -100,17 +100,11 @@ fn unknown_style() -> TextStyle {
 
 #[test]
 #[ignore = "requires installed system fonts"]
-fn system_fonts_obey_retained_byte_and_face_budgets() {
-    for limits in [
-        TextLimits {
-            max_font_bytes: 0,
-            ..Default::default()
-        },
-        TextLimits {
-            max_font_faces: 0,
-            ..Default::default()
-        },
-    ] {
+fn system_fonts_obey_per_layout_face_budget() {
+    for limits in [TextLimits {
+        max_font_faces: 0,
+        ..Default::default()
+    }] {
         let mut service = ParleyText::with_system_fonts(limits);
         let style = style(service.resolve_families(&[]).unwrap());
         let epoch = service.font_epoch();

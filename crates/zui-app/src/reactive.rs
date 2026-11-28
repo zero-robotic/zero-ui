@@ -19,6 +19,14 @@ use zui_types::Color;
 
 /// A component creates its state once, and describes its UI from that state.
 pub trait Component: Sized + 'static {
+    /// Selected when the window connects. Strict is useful for validation/exports.
+    fn glyph_error_policy(&self) -> zui_paint::GlyphErrorPolicy {
+        Default::default()
+    }
+    /// Telemetry after successful presentation, only when the snapshot changes.
+    /// Does not schedule another frame; use for reporting, not UI mutations.
+    fn glyph_preparation_changed(&mut self, _stats: &zui_paint::GlyphPreparationStats) {}
+
     fn view(&self) -> View;
     fn update(&mut self, event: WindowEvent, _: WindowMetrics, _: Duration) -> ViewAction {
         if event == WindowEvent::CloseRequested {
@@ -90,6 +98,13 @@ impl<M: Component> ReactiveApplication<M> {
     }
 }
 impl<M: Component> ViewApplication for ReactiveApplication<M> {
+    fn glyph_error_policy(&self) -> zui_paint::GlyphErrorPolicy {
+        self.model.glyph_error_policy()
+    }
+    fn glyph_preparation_changed(&mut self, stats: &zui_paint::GlyphPreparationStats) {
+        self.model.glyph_preparation_changed(stats);
+    }
+
     type Message = ();
     fn view(&self) -> View {
         let (view, regions) =

@@ -13,6 +13,10 @@ pub(crate) enum Presentation {
 }
 
 pub(crate) trait Presenter {
+    fn set_glyph_error_policy(&mut self, _policy: zui_paint::GlyphErrorPolicy) {}
+    fn glyph_preparation_stats(&self) -> Option<&zui_paint::GlyphPreparationStats> {
+        None
+    }
     fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, PlatformError>;
 }
 
@@ -74,6 +78,12 @@ mod cpu {
     }
 
     impl Presenter for CpuPresenter {
+        fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+            self.renderer.set_glyph_error_policy(policy);
+        }
+        fn glyph_preparation_stats(&self) -> Option<&zui_paint::GlyphPreparationStats> {
+            Some(self.renderer.glyph_preparation_stats())
+        }
         fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, PlatformError> {
             let pixels = self.renderer.render(scene, frame)?;
             self.surface.present(pixels)?;
@@ -102,6 +112,12 @@ mod gpu {
     }
 
     impl Presenter for GpuPresenter {
+        fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+            self.surface.set_glyph_error_policy(policy);
+        }
+        fn glyph_preparation_stats(&self) -> Option<&zui_paint::GlyphPreparationStats> {
+            Some(self.surface.glyph_preparation_stats())
+        }
         fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, PlatformError> {
             Ok(match self.surface.present(scene, frame)? {
                 PresentStatus::Presented => Presentation::Presented,

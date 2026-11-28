@@ -30,7 +30,7 @@ ALLOWED = {
     "zui-widgets": {"zui-types", "zui-api", "zui-paint", "zui-theme", "zui-animation"},
     "zui-core": {"zui-types", "zui-api", "zui-paint", "zui-platform", "zui-theme", "zui-animation"},
     "zui-paint": {"zui-types"},
-    "zui-vello": {"zui-types", "zui-paint"},
+    "zui-vello": {"zui-types", "zui-paint", "zui-image"},
     "zui-render-cpu": {"zui-types", "zui-paint", "zui-vello"},
     "zui-render-gpu": {"zui-types", "zui-paint", "zui-vello"},
     "zui-platform": {"zui-types", "zui-paint", "zui-input"},

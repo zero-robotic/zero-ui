@@ -32,6 +32,7 @@ fn failed_draw_returns_original_error_without_presenting() {
         application: FailingApplication,
         backend: Backend::Cpu,
         limits: Default::default(),
+        glyph_stats: Default::default(),
         window: None,
         presenter: Some(Box::new(MustNotPresent)),
         scene: Scene::new(),
@@ -66,6 +67,7 @@ fn failed_update_preserves_error_source() {
         application: FailingApplication,
         backend: Backend::Cpu,
         limits: Default::default(),
+        glyph_stats: Default::default(),
         window: None,
         presenter: Some(Box::new(MustNotPresent)),
         scene: Scene::new(),
@@ -184,6 +186,7 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
         },
         backend: Backend::Cpu,
         limits: Default::default(),
+        glyph_stats: Default::default(),
         window: Some(window.clone()),
         presenter: None,
         scene: Scene::new(),
@@ -309,6 +312,7 @@ fn animation_wakes_do_not_consume_business_timers_and_hidden_windows_stop_animat
         },
         backend: Backend::Cpu,
         limits: Default::default(),
+        glyph_stats: Default::default(),
         window: None,
         presenter: None,
         scene: Scene::new(),
@@ -420,6 +424,7 @@ fn external_wake_updates_application_without_consuming_its_timer() {
         application: App::default(),
         backend: Backend::Cpu,
         limits: Default::default(),
+        glyph_stats: Default::default(),
         window: None,
         presenter: None,
         scene: Scene::new(),
@@ -447,4 +452,72 @@ fn external_wake_updates_application_without_consuming_its_timer() {
         driver.application.0,
         [WindowEvent::ExternalWake, WindowEvent::Wake]
     );
+}
+
+#[cfg(any(feature = "cpu", feature = "gpu"))]
+#[test]
+fn glyph_diagnostics_notify_changes_and_recovery_without_repeating() {
+    #[derive(Default)]
+    struct App(Vec<usize>);
+    impl Application for App {
+        fn glyph_preparation_changed(&mut self, stats: &zui_paint::GlyphPreparationStats) {
+            self.0.push(stats.placeholder_glyphs);
+        }
+        fn update(
+            &mut self,
+            _: WindowEvent,
+            _: WindowMetrics,
+            _: Duration,
+        ) -> Result<WindowAction, ApplicationError> {
+            Ok(Default::default())
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: WindowMetrics,
+            _: Duration,
+        ) -> Result<(), ApplicationError> {
+            Ok(())
+        }
+    }
+    struct Reports {
+        count: usize,
+        stats: zui_paint::GlyphPreparationStats,
+    }
+    impl Presenter for Reports {
+        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
+            self.count += 1;
+            self.stats.placeholder_glyphs = usize::from(self.count < 3);
+            Ok(Presentation::Presented)
+        }
+        fn glyph_preparation_stats(&self) -> Option<&zui_paint::GlyphPreparationStats> {
+            Some(&self.stats)
+        }
+    }
+    let mut driver = Driver {
+        application: App::default(),
+        backend: Backend::Cpu,
+        limits: Default::default(),
+        glyph_stats: Default::default(),
+        window: None,
+        presenter: Some(Box::new(Reports {
+            count: 0,
+            stats: Default::default(),
+        })),
+        scene: Scene::new(),
+        wake: Default::default(),
+        ime: Default::default(),
+        input_available: true,
+    };
+    let metrics = WindowMetrics {
+        extent: zui_types::Extent::new(100, 100),
+        scale: 1.,
+        occluded: false,
+    };
+    for _ in 0..4 {
+        driver
+            .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
+            .unwrap();
+    }
+    assert_eq!(driver.application.0, [1, 0]);
 }

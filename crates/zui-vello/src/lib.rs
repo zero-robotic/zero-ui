@@ -7,7 +7,11 @@ use vello_common::{
     peniko::Color,
 };
 use zui_paint::{Command, Frame, Path, PathElement, RenderError, RenderLimits, Scene};
+mod color_bounds;
 pub mod damage;
+mod glyph_bitmap;
+mod prepare;
+pub use prepare::{PreparedScene, ScenePreparer};
 
 pub use glifo::{Glyph, NormalizedCoord};
 use std::{

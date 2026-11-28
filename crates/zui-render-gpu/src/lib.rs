@@ -27,6 +27,7 @@ pub struct GpuRenderer {
     renderer: vello_gpu::Renderer,
     resources: vello_gpu::Resources,
     fonts: zui_vello::FontCache,
+    preparer: zui_vello::ScenePreparer,
     images: images::Images,
     scene: vello_gpu::Scene,
     limits: RenderLimits,
@@ -36,6 +37,14 @@ pub struct GpuRenderer {
 }
 
 impl GpuRenderer {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+        self.preparer.set_glyph_error_policy(policy);
+        self.invalidate_retained();
+    }
+    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+        self.preparer.stats()
+    }
+
     pub async fn new(limits: RenderLimits) -> Result<Self, RenderError> {
         let instance = wgpu::Instance::default();
         let adapter = instance
@@ -70,6 +79,7 @@ impl GpuRenderer {
                 height: 1,
             },
         );
+        let maximum = device.limits().max_texture_dimension_2d;
         Ok(Self {
             #[cfg(feature = "profiling")]
             timing: None,
@@ -80,6 +90,7 @@ impl GpuRenderer {
             renderer,
             resources,
             fonts: zui_vello::FontCache::default(),
+            preparer: zui_vello::ScenePreparer::with_max_bitmap_dimension(maximum),
             images: images::Images::default(),
             scene: vello_gpu::Scene::new(1, 1),
             limits,
@@ -154,24 +165,34 @@ impl GpuRenderer {
     }
 
     fn prepare(&mut self, scene: &Scene, frame: Frame) -> Result<(u16, u16), RenderError> {
+        let prepared = self.prepare_scene(scene, frame)?;
         self.prepare_region(
-            scene,
+            &prepared,
             frame,
             zui_vello::damage::PixelRegion::full(frame),
             None,
         )
     }
 
-    fn prepare_region(
+    fn prepare_scene(
         &mut self,
         scene: &Scene,
+        frame: Frame,
+    ) -> Result<zui_vello::PreparedScene, RenderError> {
+        zui_vello::dimensions(frame, self.limits)?;
+        self.preparer.prepare(scene, frame.scale, self.limits)
+    }
+
+    fn prepare_region(
+        &mut self,
+        prepared: &zui_vello::PreparedScene,
         frame: Frame,
         region: zui_vello::damage::PixelRegion,
         plan: Option<&zui_vello::damage::DamagePlan>,
     ) -> Result<(u16, u16), RenderError> {
         zui_vello::dimensions(frame, self.limits)?;
         let (width, height) = (region.width as u16, region.height as u16);
-        scene.validate(self.limits)?;
+        let scene = prepared.scene();
         let maximum = self.device.limits().max_texture_dimension_2d;
         if frame.extent.width > maximum || frame.extent.height > maximum {
             return Err(RenderError::TargetTooLarge);

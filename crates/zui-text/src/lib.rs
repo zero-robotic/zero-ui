@@ -1,6 +1,7 @@
 //! Parley implementation of ZUI's portable text service.
-mod font_file;
 mod geometry;
+mod source_cache;
+pub use source_cache::{SystemFontCacheLimits, SystemFontCacheStats};
 #[cfg(feature = "system-fonts")]
 mod system_fonts;
 use parley::{
@@ -12,7 +13,7 @@ use zui_api::text::{
     InteractiveTextLayout, TextAlign, TextError, TextLayout, TextLine, TextRequest, TextService,
     TextWidth,
 };
-use zui_paint::{FontResource, Glyph, GlyphRun};
+use zui_paint::{FontResource, FontSource, Glyph, GlyphRun, WeakFontResource};
 use zui_types::Size;
 
 /// Behavior after the registered family fallback chain cannot cover a glyph.
@@ -28,7 +29,9 @@ pub enum MissingGlyphPolicy {
 
 #[derive(Clone, Copy, Debug)]
 pub struct TextLimits {
+    /// Hard limit for explicitly registered font sources. Shared OS sources are external.
     pub max_font_bytes: usize,
+    /// Registered face count and maximum distinct faces in one exported layout.
     pub max_font_faces: usize,
     pub max_text_bytes: usize,
     pub max_glyphs: usize,
@@ -50,6 +53,8 @@ pub struct ParleyText {
     fonts: FontContext,
     context: LayoutContext<()>,
     resources: BTreeMap<(u64, u32), FontResource>,
+    system_resources: BTreeMap<(u64, u32), WeakFontResource>,
+    system_sources: source_cache::SystemFontCache,
     system_fonts: bool,
     font_bytes: usize,
     epoch: u64,
@@ -62,6 +67,19 @@ impl Default for ParleyText {
     }
 }
 impl ParleyText {
+    /// Adjust the soft OS-source retention budget. Active layouts remain valid.
+    pub fn set_system_font_cache_limits(&mut self, limits: SystemFontCacheLimits) {
+        self.system_sources.set_limits(limits);
+        self.fonts.source_cache.prune(0, false);
+    }
+    pub fn system_font_cache_stats(&self) -> SystemFontCacheStats {
+        self.system_sources.stats()
+    }
+    /// Release warm cache ownership, without invalidating live text or scenes.
+    pub fn clear_system_font_cache(&mut self) {
+        self.system_sources.clear();
+        self.fonts.source_cache.prune(0, false);
+    }
     pub fn new(limits: TextLimits) -> Self {
         Self::new_with_policy(limits, MissingGlyphPolicy::default())
     }
@@ -79,12 +97,14 @@ impl ParleyText {
                 shared: false,
                 system_fonts,
             }),
-            source_cache: Default::default(),
+            source_cache: parley::fontique::SourceCache::new_shared(),
         };
         Self {
             fonts,
             context: LayoutContext::new(),
             resources: BTreeMap::new(),
+            system_resources: BTreeMap::new(),
+            system_sources: Default::default(),
             system_fonts,
             font_bytes: 0,
             epoch: u64::from(system_fonts),
@@ -120,6 +140,7 @@ impl ParleyText {
         {
             return Err(TextError::BudgetExceeded);
         }
+        let source = FontSource::new(bytes.clone()).map_err(|_| TextError::InvalidFont)?;
         let mut resources = Vec::new();
         let mut names = Vec::new();
         for (family, fonts) in registered {
@@ -131,7 +152,7 @@ impl ParleyText {
                 names.push(name);
             }
             for font in fonts {
-                let resource = FontResource::new(bytes.clone(), font.index())
+                let resource = FontResource::from_source(source.clone(), font.index())
                     .map_err(|_| TextError::InvalidFont)?;
                 resources.push(((blob_id, font.index()), resource));
             }
@@ -146,6 +167,7 @@ impl ParleyText {
 
 impl ParleyText {
     fn shape(&mut self, request: &TextRequest<'_>) -> Result<Layout<()>, TextError> {
+        self.fonts.source_cache.prune(0, false);
         let style = request.style;
         if !style.font_size.is_finite()
             || style.font_size <= 0.0
@@ -213,10 +235,11 @@ impl ParleyText {
         let mut runs = Vec::new();
         let mut lines = Vec::new();
         let mut glyph_count = 0_usize;
-        // Stage newly used system faces. A failed export must not consume our
-        // retained-resource budget or publish partially validated resources.
+        // Stage newly used system faces. Failed exports do not publish new
+        // resource identities. The lookup cache never owns system font data.
         let mut pending_resources = BTreeMap::new();
-        let mut font_bytes = self.font_bytes;
+        self.system_resources
+            .retain(|_, resource| resource.upgrade().is_some());
         for line in layout.lines() {
             lines.push(TextLine {
                 text_range: line.text_range(),
@@ -239,22 +262,32 @@ impl ParleyText {
                     .or_else(|| pending_resources.get(&key))
                 {
                     resource.clone()
+                } else if let Some(resource) = self
+                    .system_resources
+                    .get(&key)
+                    .and_then(WeakFontResource::upgrade)
+                {
+                    resource
                 } else {
                     if !self.system_fonts {
                         return Err(TextError::InvalidFont);
                     }
-                    if self.resources.len() + pending_resources.len() >= self.limits.max_font_faces
-                    {
-                        return Err(TextError::BudgetExceeded);
-                    }
-                    let bytes = font_file::standalone_face(
-                        font.data.data(),
-                        font.index,
-                        self.limits.max_font_bytes.saturating_sub(font_bytes),
-                    )?;
-                    font_bytes += bytes.len();
-                    let resource =
-                        FontResource::new(bytes, 0).map_err(|_| TextError::InvalidFont)?;
+                    // Keep the OS blob and collection index intact. Fontique and
+                    // rendering now share the same backing data, including bitmap
+                    // and color tables; exporting one glyph never copies a font.
+                    let source = self.system_sources.get(font.data.id()).or_else(|| {
+                        pending_resources
+                            .range((font.data.id(), 0)..=(font.data.id(), u32::MAX))
+                            .next()
+                            .map(|(_, resource)| resource.source().clone())
+                    });
+                    let source = match source {
+                        Some(source) => source,
+                        None => FontSource::external(Arc::new(font.data.clone()))
+                            .map_err(|_| TextError::InvalidFont)?,
+                    };
+                    let resource = FontResource::from_source(source, font.index)
+                        .map_err(|_| TextError::InvalidFont)?;
                     pending_resources.insert(key, resource.clone());
                     resource
                 };
@@ -288,8 +321,37 @@ impl ParleyText {
                 });
             }
         }
-        self.resources.extend(pending_resources);
-        self.font_bytes = font_bytes;
+        let faces: std::collections::BTreeSet<_> = runs.iter().map(|run| run.font.id()).collect();
+        if faces.len() > self.limits.max_font_faces {
+            return Err(TextError::BudgetExceeded);
+        }
+        // Only successful exports enter the warm cache. Source identities are
+        // shared across faces and updated on each successful use for LRU order.
+        for line in layout.lines() {
+            for item in line.items() {
+                if let PositionedLayoutItem::GlyphRun(positioned) = item {
+                    let font = positioned.run().font();
+                    let key = (font.data.id(), font.index);
+                    if let Some(resource) = pending_resources.get(&key) {
+                        self.system_sources
+                            .remember(font.data.id(), resource.source());
+                    } else if let Some(resource) = self
+                        .system_resources
+                        .get(&key)
+                        .and_then(WeakFontResource::upgrade)
+                    {
+                        self.system_sources
+                            .remember(font.data.id(), resource.source());
+                    }
+                }
+            }
+        }
+        self.system_sources.trim();
+        self.system_resources.extend(
+            pending_resources
+                .into_iter()
+                .map(|(key, resource)| (key, resource.downgrade())),
+        );
         // Lazy materialization does not change font selection or the epoch.
         Ok(TextLayout {
             size,
@@ -306,15 +368,20 @@ impl TextService for ParleyText {
         self.epoch
     }
     fn layout(&mut self, request: TextRequest<'_>) -> Result<TextLayout, TextError> {
-        let shaped = self.shape(&request)?;
+        let shaped = self.shape(&request);
+        self.fonts.source_cache.prune(0, false);
+        let shaped = shaped?;
         self.export(&shaped)
     }
     fn layout_interactive(
         &mut self,
         request: TextRequest<'_>,
     ) -> Result<InteractiveTextLayout, TextError> {
-        let shaped = self.shape(&request)?;
-        let layout = self.export(&shaped)?;
+        let shaped = self.shape(&request);
+        self.fonts.source_cache.prune(0, false);
+        let shaped = shaped?;
+        let result = self.export(&shaped);
+        let layout = result?;
         let geometry = Arc::new(geometry::ParleyGeometry::new(shaped, request.text));
         Ok(InteractiveTextLayout { layout, geometry })
     }

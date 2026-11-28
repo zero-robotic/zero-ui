@@ -50,6 +50,12 @@ impl Scene {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Build a scene from portable commands. Renderers still validate all limits.
+    pub fn from_commands(commands: Vec<Command>) -> Self {
+        Self {
+            commands: Arc::new(commands),
+        }
+    }
     pub fn commands(&self) -> &[Command] {
         &self.commands
     }
@@ -120,9 +126,9 @@ impl Scene {
                     glyphs = glyphs
                         .checked_add(run.glyphs.len())
                         .ok_or(RenderError::SceneTooComplex)?;
-                    if fonts.insert(run.font.id()) {
+                    if fonts.insert(run.font.source().id()) {
                         font_bytes = font_bytes
-                            .checked_add(run.font.bytes().len())
+                            .checked_add(run.font.source().budget_bytes())
                             .ok_or(RenderError::SceneTooComplex)?;
                     }
                     if glyphs > limits.max_glyphs || font_bytes > limits.max_font_bytes {

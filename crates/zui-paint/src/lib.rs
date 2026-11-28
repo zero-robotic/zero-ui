@@ -13,7 +13,10 @@ pub use path::{Path, PathElement};
 pub use scene::{Command, ImageSampling, Painter, Scene};
 pub use target::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 mod text;
-pub use text::{FontId, FontResource, Glyph, GlyphRun};
+pub use text::{
+    FontId, FontResource, FontSource, Glyph, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind,
+    GlyphPreparationStats, GlyphRun, WeakFontResource, WeakFontSource,
+};
 
 mod image;
 pub use image::{ImageError, ImageId, ImageLimits, ImageResource};

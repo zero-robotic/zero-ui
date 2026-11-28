@@ -329,7 +329,17 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
             let metrics = font.glyph_metrics(Size::new(run.font_size), LocationRef::new(&coords));
             let mut bounds: Option<Rect> = None;
             for glyph in &run.glyphs {
-                let area = if let Some(area) = metrics.bounds(GlyphId::new(glyph.id)) {
+                let area = if let Some(color) = font.color_glyphs().get(GlyphId::new(glyph.id)) {
+                    let Some(area) = crate::color_bounds::bounds(
+                        &font,
+                        &color,
+                        LocationRef::new(&coords),
+                        run.font_size,
+                    ) else {
+                        return Ok(full);
+                    };
+                    area
+                } else if let Some(area) = metrics.bounds(GlyphId::new(glyph.id)) {
                     area
                 } else {
                     let outlines = font.outline_glyphs();

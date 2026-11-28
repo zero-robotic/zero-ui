@@ -54,6 +54,14 @@ impl Backend {
 /// Scene-level application contract. `WidgetHost` assembles declarative controls
 /// through this same entry point without changing the platform event loop.
 pub trait Application {
+    /// Selected when the window connects. Strict is useful for validation/exports.
+    fn glyph_error_policy(&self) -> zui_paint::GlyphErrorPolicy {
+        Default::default()
+    }
+    /// Telemetry after successful presentation, only when the snapshot changes.
+    /// Does not schedule another frame; use for reporting, not UI mutations.
+    fn glyph_preparation_changed(&mut self, _stats: &zui_paint::GlyphPreparationStats) {}
+
     fn profiling_enabled(&self) -> bool {
         false
     }
@@ -137,6 +145,7 @@ pub fn run(
         application,
         backend,
         limits: RenderLimits::default(),
+        glyph_stats: Default::default(),
         window: None,
         presenter: None,
         scene: Scene::new(),
@@ -151,6 +160,7 @@ struct Driver<A> {
     application: A,
     backend: Backend,
     limits: RenderLimits,
+    glyph_stats: zui_paint::GlyphPreparationStats,
     window: Option<Arc<dyn NativeWindow>>,
     presenter: Option<Box<dyn Presenter>>,
     scene: Scene,
@@ -192,6 +202,10 @@ impl<A: Application> WindowHandler for Driver<A> {
             window.clone(),
             self.limits,
         )?);
+        if let Some(presenter) = &mut self.presenter {
+            presenter.set_glyph_error_policy(self.application.glyph_error_policy());
+        }
+        self.glyph_stats = Default::default();
         self.application.connected(window.as_ref());
         window.set_ime_enabled(false);
         self.ime = ime::ImeSync::default();
@@ -245,6 +259,14 @@ impl<A: Application> WindowHandler for Driver<A> {
                         return Err(error);
                     }
                 };
+                #[cfg(any(feature = "cpu", feature = "gpu"))]
+                if matches!(presentation, Presentation::Presented)
+                    && let Some(stats) = presenter.glyph_preparation_stats()
+                    && *stats != self.glyph_stats
+                {
+                    self.application.glyph_preparation_changed(stats);
+                    self.glyph_stats = stats.clone();
+                }
                 if let Some(started) = started {
                     self.application.record_presentation(started.elapsed());
                 }

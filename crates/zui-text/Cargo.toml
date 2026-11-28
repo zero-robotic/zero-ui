@@ -7,10 +7,9 @@ license.workspace = true
 
 [features]
 default = []
-system-fonts = ["parley/system", "dep:skrifa"]
+system-fonts = ["parley/system"]
 
 [dependencies]
-skrifa = { workspace = true, optional = true }
 zui-types.workspace = true
 zui-api.workspace = true
 zui-paint.workspace = true

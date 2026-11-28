@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 zui-types.workspace = true
 zui-paint.workspace = true
+zui-image.workspace = true
 vello_common.workspace = true
 glifo.workspace = true
 skrifa.workspace = true

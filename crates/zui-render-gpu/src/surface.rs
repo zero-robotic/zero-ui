@@ -68,6 +68,13 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         })
     }
 
+    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+        self.renderer.set_glyph_error_policy(policy);
+    }
+    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+        self.renderer.glyph_preparation_stats()
+    }
+
     pub fn adapter_name(&self) -> &str {
         self.renderer.adapter_name()
     }

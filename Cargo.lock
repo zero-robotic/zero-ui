@@ -4132,7 +4132,6 @@ name = "zui-text"
 version = "0.1.0"
 dependencies = [
  "parley",
- "skrifa",
  "unicode-segmentation",
  "zui-api",
  "zui-paint",
@@ -4157,6 +4156,7 @@ dependencies = [
  "glifo",
  "skrifa",
  "vello_common",
+ "zui-image",
  "zui-paint",
  "zui-types",
 ]

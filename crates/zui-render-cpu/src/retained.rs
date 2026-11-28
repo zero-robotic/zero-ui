@@ -18,6 +18,14 @@ impl Default for RetainedCpuRenderer {
 }
 
 impl RetainedCpuRenderer {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+        self.renderer.set_glyph_error_policy(policy);
+        self.invalidate();
+    }
+    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+        self.renderer.glyph_preparation_stats()
+    }
+
     pub fn new(limits: RenderLimits) -> Self {
         Self::with_damage_config(limits, DamageConfig::default())
     }
@@ -49,7 +57,8 @@ impl RetainedCpuRenderer {
     }
     fn update(&mut self, scene: &Scene, frame: Frame) -> Result<(), RenderError> {
         zui_vello::dimensions(frame, self.limits)?;
-        scene.validate(self.limits)?;
+        let prepared = self.renderer.prepare(scene, frame)?;
+        let scene = prepared.scene();
         let bytes = frame.extent.rgba_len().ok_or(RenderError::TargetTooLarge)?;
         let cache_pixels = bytes.saturating_mul(2) <= self.config.max_pixel_bytes;
         if !cache_pixels {
@@ -71,8 +80,13 @@ impl RetainedCpuRenderer {
         }
         for region in &plan.regions {
             if *region == PixelRegion::full(frame) {
-                self.renderer
-                    .render_into(scene, frame, self.pixels.as_mut().unwrap())?;
+                self.renderer.render_region_into(
+                    &prepared,
+                    frame,
+                    *region,
+                    self.pixels.as_mut().unwrap(),
+                    Some(&plan),
+                )?;
             } else {
                 let extent = zui_types::Extent::new(region.width, region.height);
                 if self
@@ -83,8 +97,13 @@ impl RetainedCpuRenderer {
                     self.scratch = Some(PixelBuffer::new(extent, self.limits)?);
                 }
                 let scratch = self.scratch.as_mut().unwrap();
-                self.renderer
-                    .render_region_into(scene, frame, *region, scratch, Some(&plan))?;
+                self.renderer.render_region_into(
+                    &prepared,
+                    frame,
+                    *region,
+                    scratch,
+                    Some(&plan),
+                )?;
                 let target = self.pixels.as_mut().unwrap();
                 let stride = target.stride();
                 for (row, source) in scratch.pixels().chunks_exact(scratch.stride()).enumerate() {

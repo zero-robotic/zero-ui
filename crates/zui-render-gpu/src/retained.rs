@@ -87,7 +87,8 @@ impl Retention {
         frame: Frame,
     ) -> Result<(), RenderError> {
         zui_vello::dimensions(frame, renderer.limits)?;
-        scene.validate(renderer.limits)?;
+        let prepared = renderer.prepare_scene(scene, frame)?;
+        let scene = prepared.scene();
         let maximum = renderer.device.limits().max_texture_dimension_2d;
         if frame.extent.width > maximum || frame.extent.height > maximum {
             return Err(RenderError::TargetTooLarge);
@@ -101,7 +102,7 @@ impl Retention {
         ensure_texture(&mut self.target, renderer, frame.extent);
         for region in &plan.regions {
             let (width, height) = renderer.prepare_region(
-                scene,
+                &prepared,
                 frame,
                 *region,
                 (*region != PixelRegion::full(frame)).then_some(&plan),
