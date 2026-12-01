@@ -847,3 +847,76 @@ fn tree_drop_target_is_visible_only_during_a_valid_drag() {
         .unwrap();
     assert!(!marked(&mut tree));
 }
+
+#[test]
+fn tabs_drag_edges_cancel_and_noop_do_not_select() {
+    let (mut text, families) = text();
+    let mut view = TabsView::themed(
+        &Theme::dark(),
+        vec![
+            TabOption::new(TabId(1), "One"),
+            TabOption::new(TabId(2), "Two"),
+            TabOption::new(TabId(3), "Three"),
+        ],
+        families,
+        Some(TabId(3)),
+        ActionId(4),
+    );
+    view.tabs[1].disabled = true;
+    view.reorderable = true;
+    view.layout.width = Dimension::Length(400.0);
+    let mut tree =
+        Tree::from_view(view.build(|_| row([]).build()).unwrap(), Default::default()).unwrap();
+    layout(&mut tree, &mut text);
+    let button = |pressed, x, y| InputEvent::PointerButton {
+        button: PointerButton::Primary,
+        pressed,
+        position: Some(Point::new(x, y)),
+    };
+    // Trailing blank header space accepts the final position.
+    tree.dispatch_input(button(true, 10.0, 15.0)).unwrap();
+    let moving = tree
+        .dispatch_input(InputEvent::PointerMoved(Point::new(390.0, 15.0)))
+        .unwrap();
+    assert!(moving.actions.is_empty());
+    let result = tree.dispatch_input(button(false, 390.0, 15.0)).unwrap();
+    assert_eq!(result.actions.len(), 1);
+    assert_eq!(
+        result.actions[0].action.payload::<TabReorderRequested>(),
+        Some(&TabReorderRequested {
+            id: TabId(1),
+            to_index: 2
+        })
+    );
+    // The model has not applied the request, so the original order remains.
+    tree.dispatch_input(button(true, 10.0, 15.0)).unwrap();
+    tree.dispatch_input(InputEvent::PointerMoved(Point::new(390.0, 15.0)))
+        .unwrap();
+    key(&mut tree, Key::Escape, false);
+    assert!(
+        tree.dispatch_input(button(false, 390.0, 15.0))
+            .unwrap()
+            .actions
+            .is_empty()
+    );
+    // Crossing the drag threshold then returning to the source is not a click.
+    tree.dispatch_input(button(true, 10.0, 15.0)).unwrap();
+    tree.dispatch_input(InputEvent::PointerMoved(Point::new(25.0, 15.0)))
+        .unwrap();
+    assert!(
+        tree.dispatch_input(button(false, 10.0, 15.0))
+            .unwrap()
+            .actions
+            .is_empty()
+    );
+    // Leaving the header cancels an ordinary reorder.
+    tree.dispatch_input(button(true, 10.0, 15.0)).unwrap();
+    tree.dispatch_input(InputEvent::PointerMoved(Point::new(390.0, 90.0)))
+        .unwrap();
+    assert!(
+        tree.dispatch_input(button(false, 390.0, 90.0))
+            .unwrap()
+            .actions
+            .is_empty()
+    );
+}

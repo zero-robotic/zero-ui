@@ -75,6 +75,7 @@ pub struct TabsView {
     /// Content-width labels grouped at the start; false restores equal-width tabs.
     pub compact: bool,
     pub closable: BTreeSet<TabId>,
+    /// Drag within the header to request a new index; the application updates `tabs`.
     pub reorderable: bool,
     pub detachable: bool,
     pub selected: Option<TabId>,
@@ -190,8 +191,22 @@ struct TabBar {
     segments: SegmentedControl,
     properties: TabBarView,
     press: Option<(TabId, Point, bool, bool)>,
+    drop_target: Option<usize>,
 }
 impl TabBar {
+    // Blank space at either end also accepts a drop. Disabled tabs cannot start
+    // a drag, but remain valid positions in the ordered collection.
+    fn reorder_target(&self, point: Point, size: Size) -> Option<usize> {
+        if point.y < 0.0 || point.y >= size.height {
+            return None;
+        }
+        let slots = self.segments.slots();
+        slots
+            .iter()
+            .position(|slot| point.x < slot.origin.x + slot.size.width)
+            .or_else(|| slots.len().checked_sub(1))
+    }
+
     fn hit(&self, point: Point, size: Size) -> Option<(TabId, usize, bool)> {
         if point.x < 0.0 || point.y < 0.0 || point.x >= size.width || point.y >= size.height {
             return None;
@@ -236,24 +251,31 @@ impl ViewSpec for TabBarView {
             segments,
             properties: self.clone(),
             press: None,
+            drop_target: None,
         }
     }
     fn update(&self, widget: &mut TabBar) -> Invalidation {
+        let had_drag = widget.press.is_some_and(|(_, _, _, moved)| moved);
         if self.segments.options != widget.properties.segments.options
             || self.segments.disabled
+            || self.reorderable != widget.properties.reorderable
+            || self.detachable != widget.properties.detachable
+            || self.closable != widget.properties.closable
             || self.segments.action != widget.properties.segments.action
         {
             widget.press = None;
+            widget.drop_target = None;
         }
         let mut result = self.segments.update(&mut widget.segments);
         if self.compact != widget.properties.compact {
             widget.segments.compact = self.compact;
             widget.press = None;
+            widget.drop_target = None;
             result = Invalidation::Layout;
         }
         let changed = self.closable != widget.properties.closable;
         widget.properties = self.clone();
-        if changed {
+        if changed || (had_drag && widget.press.is_none()) {
             result.max(Invalidation::Paint)
         } else {
             result
@@ -297,6 +319,34 @@ impl Widget for TabBar {
                 );
             }
         }
+        // Mark the source and the insertion edge without changing application state.
+        if let Some((id, _, false, true)) = self.press
+            && self.properties.reorderable
+            && let Some(from) = v.options.iter().position(|o| o.id.0 == id.0)
+        {
+            let origin = context.content_bounds.origin;
+            if let Some(slot) = self.segments.slots().get(from) {
+                painter.fill_rect(
+                    Rect::new(
+                        origin.x + slot.origin.x,
+                        origin.y + slot.size.height - 3.0,
+                        slot.size.width,
+                        3.0,
+                    ),
+                    v.style.focus_ring,
+                );
+            }
+            if let Some(to) = self.drop_target.filter(|to| *to != from)
+                && let Some(slot) = self.segments.slots().get(to)
+            {
+                let x = slot.origin.x + if to > from { slot.size.width } else { 0.0 };
+                let x = x.clamp(1.0, (context.content_bounds.size.width - 1.0).max(1.0));
+                painter.fill_rect(
+                    Rect::new(origin.x + x - 1.0, origin.y, 2.0, slot.size.height),
+                    v.style.focus_ring,
+                );
+            }
+        }
     }
     fn event(&mut self, context: EventContext, event: &WidgetEvent) -> EventResponse {
         if matches!(
@@ -304,6 +354,7 @@ impl Widget for TabBar {
             WidgetEvent::PointerCaptureLost | WidgetEvent::FocusChanged(false)
         ) {
             self.press = None;
+            self.drop_target = None;
         }
         if self.enabled() && context.phase == EventPhase::Target {
             if let WidgetEvent::Input(InputEvent::Key(k)) = event
@@ -311,11 +362,13 @@ impl Widget for TabBar {
                 && !k.repeat
             {
                 if k.key == zui_api::event::Key::Escape && self.press.take().is_some() {
+                    self.drop_target = None;
                     let mut r = self
                         .segments
                         .event(context, &WidgetEvent::PointerCaptureLost);
                     r.capture = CaptureRequest::Release;
                     r.handled = true;
+                    r.invalidation = Invalidation::Paint;
                     return r;
                 }
                 if (k.modifiers.control || k.modifiers.super_key)
@@ -362,6 +415,7 @@ impl Widget for TabBar {
                         if let Some((id, _, close)) = self.hit(point, geometry.content_bounds.size)
                         {
                             self.press = Some((id, point, close, false));
+                            self.drop_target = None;
                         }
                     }
                     WidgetEvent::Input(InputEvent::PointerMoved(_)) => {
@@ -370,12 +424,25 @@ impl Widget for TabBar {
                         {
                             *moved |= (point.x - start.x).abs() + (point.y - start.y).abs() >= 6.0;
                         }
+                        if self
+                            .press
+                            .is_some_and(|(_, _, close, moved)| !close && moved)
+                            && (self.properties.reorderable || self.properties.detachable)
+                        {
+                            self.drop_target =
+                                self.reorder_target(point, geometry.content_bounds.size);
+                            let mut r = self.segments.event(context, event);
+                            r.handled = true;
+                            r.invalidation = Invalidation::Paint;
+                            return r;
+                        }
                     }
                     WidgetEvent::Input(InputEvent::PointerButton {
                         button: PointerButton::Primary,
                         pressed: false,
                         ..
                     }) => {
+                        self.drop_target = None;
                         if let Some((id, _, close, moved)) = self.press.take() {
                             let hit = self.hit(point, geometry.content_bounds.size);
                             let action = if close && hit.is_some_and(|h| h.0 == id && h.2) {
@@ -390,8 +457,13 @@ impl Widget for TabBar {
                                     position: point,
                                 }))
                             } else if moved && self.properties.reorderable {
-                                hit.filter(|h| h.0 != id)
-                                    .map(|h| self.action(TabReorderRequested { id, to_index: h.1 }))
+                                self.reorder_target(point, geometry.content_bounds.size)
+                                    .filter(|index| {
+                                        self.properties.segments.options[*index].id.0 != id.0
+                                    })
+                                    .map(|to_index| {
+                                        self.action(TabReorderRequested { id, to_index })
+                                    })
                             } else {
                                 None
                             };
@@ -402,12 +474,16 @@ impl Widget for TabBar {
                                 r.invalidation = Invalidation::Paint;
                                 return r;
                             }
-                            if close {
+                            if close
+                                || (moved
+                                    && (self.properties.reorderable || self.properties.detachable))
+                            {
                                 let mut r = self
                                     .segments
                                     .event(context, &WidgetEvent::PointerCaptureLost);
                                 r.capture = CaptureRequest::Release;
                                 r.handled = true;
+                                r.invalidation = Invalidation::Paint;
                                 return r;
                             }
                         }
