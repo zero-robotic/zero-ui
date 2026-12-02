@@ -75,6 +75,10 @@ fn scenes() -> Vec<Scene> {
         }
         painter.glyphs(
             zui_paint::GlyphRun {
+                synthesis: zui_paint::FontSynthesis {
+                    skew: if step >= 8 { -0.25 } else { 0.0 },
+                    embolden: if step >= 9 { 0.75 } else { 0.0 },
+                },
                 font: font.clone(),
                 font_size: 18.0,
                 glyphs: vec![

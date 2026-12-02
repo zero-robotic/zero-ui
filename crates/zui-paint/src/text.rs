@@ -158,8 +158,18 @@ pub struct Glyph {
     pub y: f32,
 }
 
+/// Synthetic outline styling, expressed in portable logical units.
+/// Skew is the horizontal shear coefficient in Y-down screen coordinates.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FontSynthesis {
+    pub skew: f32,
+    /// Symmetric outline expansion in logical pixels; color/bitmap glyphs retain weight.
+    pub embolden: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlyphRun {
+    pub synthesis: FontSynthesis,
     pub font: FontResource,
     pub font_size: f32,
     pub glyphs: Vec<Glyph>,
@@ -189,6 +199,7 @@ mod tests {
         for font in [a, b] {
             scene.painter().glyphs(
                 GlyphRun {
+                    synthesis: Default::default(),
                     font,
                     font_size: 12.0,
                     glyphs: Vec::new(),

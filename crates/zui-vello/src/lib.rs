@@ -56,6 +56,13 @@ pub fn glyphs(run: &zui_paint::GlyphRun) -> impl Iterator<Item = Glyph> + Clone 
         y: glyph.y,
     })
 }
+pub fn glyph_transform(run: &zui_paint::GlyphRun) -> Affine {
+    Affine::new([1.0, 0.0, f64::from(run.synthesis.skew), 1.0, 0.0, 0.0])
+}
+pub fn font_embolden(run: &zui_paint::GlyphRun) -> glifo::FontEmbolden {
+    let amount = f64::from(run.synthesis.embolden);
+    glifo::FontEmbolden::new(kurbo::Diagonal2::new(amount, amount))
+}
 pub fn coords(run: &zui_paint::GlyphRun) -> &[NormalizedCoord] {
     &run.normalized_coords
 }

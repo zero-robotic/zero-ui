@@ -14,8 +14,8 @@ pub use scene::{Command, ImageSampling, Painter, Scene};
 pub use target::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 mod text;
 pub use text::{
-    FontId, FontResource, FontSource, Glyph, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind,
-    GlyphPreparationStats, GlyphRun, WeakFontResource, WeakFontSource,
+    FontId, FontResource, FontSource, FontSynthesis, Glyph, GlyphErrorPolicy, GlyphIssue,
+    GlyphIssueKind, GlyphPreparationStats, GlyphRun, WeakFontResource, WeakFontSource,
 };
 
 mod image;

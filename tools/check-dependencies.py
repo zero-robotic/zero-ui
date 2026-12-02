@@ -11,6 +11,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALLOWED = {
+    "rich-editor": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
     "minimal": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets", "zui-core"},
     "settings": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets", "zui-core"},
     "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-cpu"},
@@ -92,7 +93,7 @@ def main():
         ("cpu", {"wgpu", "wgpu-core", "wgpu-hal", "vello_gpu", "zui-render-gpu"}),
         ("gpu", {"vello_cpu", "zui-render-cpu"}),
     ):
-        for application in ("minimal", "settings", "zui-render-check", "zui-window-check", "widget-gallery", "dashboard"):
+        for application in ("minimal", "settings", "rich-editor", "zui-render-check", "zui-window-check", "widget-gallery", "dashboard"):
             selected = selected_dependencies(application, ["--features", feature])
             for dependency in selected & forbidden:
                 failures.append(f"{application} {feature}-only build unexpectedly depends on {dependency}")

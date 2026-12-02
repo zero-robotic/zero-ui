@@ -2175,6 +2175,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "rich-editor"
+version = "0.1.0"
+dependencies = [
+ "zui-api",
+ "zui-app",
+ "zui-layout",
+ "zui-platform",
+ "zui-text",
+ "zui-theme",
+ "zui-types",
+ "zui-widgets",
+]
+
+[[package]]
 name = "roxmltree"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3965,6 +3979,7 @@ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 name = "zui-api"
 version = "0.1.0"
 dependencies = [
+ "unicode-segmentation",
  "zui-input",
  "zui-paint",
  "zui-types",

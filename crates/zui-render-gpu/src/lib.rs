@@ -321,6 +321,8 @@ impl Canvas for GpuCanvas<'_> {
         self.0
             .glyph_run(self.1, font)
             .font_size(run.font_size)
+            .glyph_transform(zui_vello::glyph_transform(run))
+            .font_embolden(zui_vello::font_embolden(run))
             // Grid-fit small text at the renderer’s device scale.
             .hint(true)
             .normalized_coords(zui_vello::coords(run))

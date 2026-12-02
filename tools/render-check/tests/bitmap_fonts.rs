@@ -78,6 +78,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         let mut scene = Scene::new();
         scene.painter().glyphs(
             GlyphRun {
+                synthesis: Default::default(),
                 font: font.clone(),
                 font_size: size,
                 glyphs: vec![Glyph {
@@ -133,6 +134,7 @@ fn decoded_bitmap_budget_counts_unique_glyphs_and_failure_is_retryable() {
     let mut scene = Scene::new();
     scene.painter().glyphs(
         GlyphRun {
+            synthesis: Default::default(),
             font,
             font_size: 32.0,
             glyphs: (0..8)
@@ -181,6 +183,7 @@ fn moving_scene(font: &FontResource, x: Option<f32>) -> Scene {
             |p| {
                 p.glyphs(
                     GlyphRun {
+                        synthesis: Default::default(),
                         font: font.clone(),
                         font_size: 32.,
                         glyphs: vec![Glyph { id: 1, x, y: 64. }],

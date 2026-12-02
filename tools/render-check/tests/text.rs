@@ -128,6 +128,7 @@ fn font_and_glyph_budgets_and_invalid_positions_are_checked() {
     let mut scene = Scene::new();
     scene.painter().glyphs(
         GlyphRun {
+            synthesis: Default::default(),
             font,
             font_size: 20.0,
             glyphs: vec![Glyph {
@@ -151,6 +152,7 @@ fn invalid_font_does_not_modify_caller_pixels() {
     let mut scene = Scene::new();
     scene.painter().glyphs(
         GlyphRun {
+            synthesis: Default::default(),
             font,
             font_size: 20.0,
             glyphs: vec![Glyph {

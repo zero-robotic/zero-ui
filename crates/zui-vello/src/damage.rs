@@ -364,12 +364,19 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
                     };
                     area
                 };
-                let area = Rect::new(
-                    (glyph.x + area.x_min) as f64,
-                    (glyph.y - area.y_max) as f64,
-                    (glyph.x + area.x_max) as f64,
-                    (glyph.y - area.y_min) as f64,
+                let local = Rect::new(
+                    f64::from(area.x_min),
+                    -f64::from(area.y_max),
+                    f64::from(area.x_max),
+                    -f64::from(area.y_min),
+                )
+                .inflate(
+                    f64::from(run.synthesis.embolden) * 4.0,
+                    f64::from(run.synthesis.embolden) * 4.0,
                 );
+                let area = (Affine::translate((f64::from(glyph.x), f64::from(glyph.y)))
+                    * crate::glyph_transform(run))
+                .transform_rect_bbox(local);
                 bounds = Some(bounds.map_or(area, |old| old.union(area)));
             }
             (bounds.unwrap_or(Rect::ZERO), transform, 2.0)

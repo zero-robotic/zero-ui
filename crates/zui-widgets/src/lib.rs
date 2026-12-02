@@ -4,6 +4,10 @@ extern crate alloc;
 mod accordion;
 mod binding;
 pub mod edit;
+pub mod rich_edit;
+mod rich_text_input;
+pub mod rich_viewport;
+pub use rich_text_input::{RichTextInput, RichTextInputEvent, RichTextInputView};
 pub mod virtualization;
 pub use accordion::{
     AccordionChanged, AccordionError, AccordionExpansion, AccordionId, AccordionItem, AccordionView,

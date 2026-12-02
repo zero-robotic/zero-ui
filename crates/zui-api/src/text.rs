@@ -1,6 +1,14 @@
 //! Portable shaped text results shared by measurement and rendering.
+mod inline;
+mod paragraph;
+mod rich;
+pub use inline::*;
+pub use paragraph::*;
+mod transaction;
 use alloc::{string::String, sync::Arc, vec::Vec};
 use core::{fmt, ops::Range};
+pub use rich::*;
+pub use transaction::*;
 use zui_paint::{GlyphRun, Painter};
 use zui_types::{Color, Point, Rect, Size};
 
@@ -88,6 +96,8 @@ pub enum VisualDirection {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextGeometryError {
+    /// The position is valid but outside this visible-layout snapshot.
+    UnpreparedPosition,
     InvalidPosition,
     InvalidPoint,
     InvalidCaretWidth,
@@ -136,6 +146,8 @@ pub enum TextError {
     ServiceUnavailable,
     InteractionUnavailable,
     InvalidStyle,
+    InvalidSpan,
+    RichTextUnavailable,
     InvalidWidth,
     InvalidFont,
     NoFonts,
@@ -152,6 +164,12 @@ impl fmt::Display for TextError {
 impl core::error::Error for TextError {}
 
 pub trait TextService {
+    /// Rich shaping and geometry are one immutable result. Providers must not
+    /// silently discard styling when this capability is unavailable.
+    fn layout_rich(&mut self, _request: RichTextRequest<'_>) -> Result<RichTextLayout, TextError> {
+        Err(TextError::RichTextUnavailable)
+    }
+
     fn layout(&mut self, request: TextRequest<'_>) -> Result<TextLayout, TextError>;
     /// A changed epoch invalidates text measurement and paint caches owned by callers.
     /// Replacing a service for an existing tree must also change this epoch.

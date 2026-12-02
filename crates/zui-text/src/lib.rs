@@ -1,5 +1,8 @@
 //! Parley implementation of ZUI's portable text service.
 mod geometry;
+mod paragraphs;
+mod rich;
+pub use paragraphs::ParagraphCacheStats;
 mod source_cache;
 pub use source_cache::{SystemFontCacheLimits, SystemFontCacheStats};
 #[cfg(feature = "system-fonts")]
@@ -51,7 +54,7 @@ impl Default for TextLimits {
 
 pub struct ParleyText {
     fonts: FontContext,
-    context: LayoutContext<()>,
+    context: LayoutContext<usize>,
     resources: BTreeMap<(u64, u32), FontResource>,
     system_resources: BTreeMap<(u64, u32), WeakFontResource>,
     system_sources: source_cache::SystemFontCache,
@@ -60,6 +63,7 @@ pub struct ParleyText {
     epoch: u64,
     limits: TextLimits,
     missing_glyph_policy: MissingGlyphPolicy,
+    paragraph_cache: paragraphs::ParagraphCache,
 }
 impl Default for ParleyText {
     fn default() -> Self {
@@ -77,6 +81,7 @@ impl ParleyText {
     }
     /// Release warm cache ownership, without invalidating live text or scenes.
     pub fn clear_system_font_cache(&mut self) {
+        self.clear_paragraph_cache();
         self.system_sources.clear();
         self.fonts.source_cache.prune(0, false);
     }
@@ -110,6 +115,7 @@ impl ParleyText {
             epoch: u64::from(system_fonts),
             limits,
             missing_glyph_policy,
+            paragraph_cache: Default::default(),
         }
     }
     /// Registers caller-owned bytes, never discovers or reads operating-system fonts.
@@ -166,7 +172,23 @@ impl ParleyText {
 }
 
 impl ParleyText {
-    fn shape(&mut self, request: &TextRequest<'_>) -> Result<Layout<()>, TextError> {
+    fn shape(&mut self, request: &TextRequest<'_>) -> Result<Layout<usize>, TextError> {
+        self.shape_spans(request, &[])
+    }
+    fn shape_spans(
+        &mut self,
+        request: &TextRequest<'_>,
+        spans: &[zui_api::text::StyleSpan],
+    ) -> Result<Layout<usize>, TextError> {
+        self.shape_paragraph(request, spans, &Default::default(), &[])
+    }
+    fn shape_paragraph(
+        &mut self,
+        request: &TextRequest<'_>,
+        spans: &[zui_api::text::StyleSpan],
+        paragraph: &zui_api::text::ParagraphStyle,
+        objects: &[zui_api::text::InlineObject],
+    ) -> Result<Layout<usize>, TextError> {
         self.fonts.source_cache.prune(0, false);
         let style = request.style;
         if !style.font_size.is_finite()
@@ -199,6 +221,21 @@ impl ParleyText {
             .iter()
             .map(|name| FontFamilyName::Named(name.as_str().into()))
             .collect();
+        for span in spans {
+            span.style.validate()?;
+            if span
+                .style
+                .font_size
+                .is_some_and(|size| size > self.limits.max_font_size)
+            {
+                return Err(TextError::InvalidStyle);
+            }
+            for family in span.style.families.iter().flatten() {
+                if self.fonts.collection.family_id(family).is_none() {
+                    return Err(TextError::UnknownFamily(family.clone()));
+                }
+            }
+        }
         let mut builder = self
             .context
             .ranged_builder(&mut self.fonts, request.text, 1.0, true);
@@ -209,7 +246,65 @@ impl ParleyText {
         builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
             style.line_height,
         )));
-        let mut layout: Layout<()> = builder.build(request.text);
+        for (index, span) in spans.iter().enumerate() {
+            let range = span.range.clone();
+            let s = &span.style;
+            builder.push(StyleProperty::Brush(index + 1), range.clone());
+            if let Some(size) = s.font_size {
+                builder.push(StyleProperty::FontSize(size), range.clone());
+            }
+            if let Some(weight) = s.weight {
+                builder.push(
+                    StyleProperty::FontWeight(parley::FontWeight::new(f32::from(weight))),
+                    range.clone(),
+                );
+            }
+            if let Some(italic) = s.italic {
+                builder.push(
+                    StyleProperty::FontStyle(if italic {
+                        parley::FontStyle::Italic
+                    } else {
+                        parley::FontStyle::Normal
+                    }),
+                    range.clone(),
+                );
+            }
+            if let Some(families) = &s.families {
+                let names: Vec<_> = families
+                    .iter()
+                    .map(|name| FontFamilyName::Named(name.as_str().into()))
+                    .collect();
+                builder.push(
+                    StyleProperty::FontFamily(FontFamily::List(names.as_slice().into())),
+                    range.clone(),
+                );
+            }
+            if let Some(value) = s.underline {
+                builder.push(StyleProperty::Underline(value), range.clone());
+            }
+            if let Some(value) = s.strikethrough {
+                builder.push(StyleProperty::Strikethrough(value), range);
+            }
+        }
+        for (id, object) in objects.iter().enumerate() {
+            builder.push_inline_box(parley::InlineBox {
+                id: id as u64,
+                kind: parley::InlineBoxKind::InFlow,
+                index: object.byte_index,
+                width: object.size.width as f32,
+                height: object.size.height as f32,
+                baseline: Some(object.baseline),
+                vertical_align: parley::VerticalAlign::BASELINE,
+            });
+        }
+        let mut layout: Layout<usize> = builder.build(request.text);
+        layout.set_text_indent(
+            paragraph.indent,
+            parley::IndentOptions {
+                hanging: paragraph.hanging,
+                each_line: false,
+            },
+        );
         let width = match request.width {
             TextWidth::Unbounded => None,
             TextWidth::AtMost(width) => Some(width),
@@ -230,7 +325,7 @@ impl ParleyText {
         }
         Ok(layout)
     }
-    fn export(&mut self, layout: &Layout<()>) -> Result<TextLayout, TextError> {
+    fn export(&mut self, layout: &Layout<usize>) -> Result<TextLayout, TextError> {
         let size = Size::new(layout.full_width() as f64, layout.height() as f64);
         let mut runs = Vec::new();
         let mut lines = Vec::new();
@@ -251,9 +346,6 @@ impl ParleyText {
                     continue;
                 };
                 let run = positioned.run();
-                if run.synthesis().embolden() || run.synthesis().skew().is_some() {
-                    return Err(TextError::UnsupportedFontSynthesis);
-                }
                 let font = run.font();
                 let key = (font.data.id(), font.index);
                 let resource = if let Some(resource) = self
@@ -310,6 +402,14 @@ impl ParleyText {
                     });
                 }
                 runs.push(GlyphRun {
+                    synthesis: zui_paint::FontSynthesis {
+                        skew: -run.synthesis().skew().unwrap_or(0.0).to_radians().tan(),
+                        embolden: if run.synthesis().embolden() {
+                            run.font_size() / 48.0
+                        } else {
+                            0.0
+                        },
+                    },
                     font: resource,
                     font_size: run.font_size(),
                     glyphs,
@@ -364,6 +464,13 @@ impl ParleyText {
 }
 
 impl TextService for ParleyText {
+    fn layout_rich(
+        &mut self,
+        request: zui_api::text::RichTextRequest<'_>,
+    ) -> Result<zui_api::text::RichTextLayout, TextError> {
+        self.rich_paragraphs(request)
+    }
+
     fn font_epoch(&self) -> u64 {
         self.epoch
     }

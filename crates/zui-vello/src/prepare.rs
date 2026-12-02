@@ -157,6 +157,7 @@ impl ScenePreparer {
                 if !outlines.is_empty() {
                     commands.push(Command::Glyphs {
                         run: GlyphRun {
+                            synthesis: run.synthesis,
                             glyphs: std::mem::take(&mut outlines),
                             font: run.font.clone(),
                             font_size: run.font_size,
@@ -270,6 +271,7 @@ impl ScenePreparer {
                 // bearings and strike pixels only affect the painted image.
                 let placed = Affine::new(t)
                     * Affine::translate((glyph.x as f64, glyph.y as f64))
+                    * crate::glyph_transform(run)
                     * Affine::translate(outer)
                     * Affine::scale_non_uniform(
                         f64::from(run.font_size / bitmap.ppem_x),
@@ -288,6 +290,7 @@ impl ScenePreparer {
             if !outlines.is_empty() {
                 commands.push(Command::Glyphs {
                     run: GlyphRun {
+                        synthesis: run.synthesis,
                         glyphs: outlines,
                         font: run.font.clone(),
                         font_size: run.font_size,

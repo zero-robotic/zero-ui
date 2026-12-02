@@ -135,6 +135,11 @@ impl Scene {
                         return Err(RenderError::SceneTooComplex);
                     }
                     if !transform.is_finite()
+                        || !run.synthesis.skew.is_finite()
+                        || run.synthesis.skew.abs() > 4.0
+                        || !run.synthesis.embolden.is_finite()
+                        || run.synthesis.embolden < 0.0
+                        || run.synthesis.embolden > run.font_size
                         || !run.font_size.is_finite()
                         || run.font_size <= 0.0
                         || run

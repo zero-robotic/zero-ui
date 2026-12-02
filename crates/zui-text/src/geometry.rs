@@ -7,14 +7,45 @@ use zui_api::text::{
 use zui_types::{Point, Rect};
 
 pub(crate) struct ParleyGeometry {
-    layout: Layout<()>,
+    layout: Layout<usize>,
     boundaries: Vec<usize>,
+    objects: Vec<zui_api::text::PositionedObject>,
 }
 impl ParleyGeometry {
-    pub(crate) fn new(layout: Layout<()>, text: &str) -> Self {
+    pub(crate) fn new(layout: Layout<usize>, text: &str) -> Self {
         let mut boundaries: Vec<_> = text.grapheme_indices(true).map(|(i, _)| i).collect();
         boundaries.push(text.len());
-        Self { layout, boundaries }
+        Self {
+            layout,
+            boundaries,
+            objects: Vec::new(),
+        }
+    }
+    pub(crate) fn with_objects(
+        layout: Layout<usize>,
+        text: &str,
+        objects: Vec<zui_api::text::PositionedObject>,
+    ) -> Self {
+        let mut result = Self::new(layout, text);
+        result.objects = objects;
+        result
+    }
+    fn object_rightward(&self, object: &zui_api::text::PositionedObject) -> bool {
+        // Parley's in-flow box inherits the preceding logical run's bidi level.
+        self.layout
+            .lines()
+            .flat_map(|line| line.items())
+            .filter_map(|item| {
+                if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                    let range = run.run().text_range();
+                    (range.end <= object.object.byte_index)
+                        .then_some((range.end, !run.run().is_rtl()))
+                } else {
+                    None
+                }
+            })
+            .max_by_key(|(end, _)| *end)
+            .is_none_or(|(_, right)| right)
     }
     fn cursor(&self, position: TextPosition) -> Result<Cursor, Error> {
         if self.boundaries.binary_search(&position.byte_index).is_err() {
@@ -62,6 +93,18 @@ impl TextGeometry for ParleyGeometry {
         {
             return Err(Error::InvalidPoint);
         }
+        if let Some(object) = self.objects.iter().find(|o| o.rect.contains(point)) {
+            let right = point.x >= object.rect.origin.x + object.rect.size.width / 2.0;
+            let after = right == self.object_rightward(object);
+            return Ok(TextPosition {
+                byte_index: object.object.byte_index + if after { 3 } else { 0 },
+                affinity: if after {
+                    TextAffinity::Upstream
+                } else {
+                    TextAffinity::Downstream
+                },
+            });
+        }
         let cursor = Cursor::from_point(&self.layout, point.x as f32, point.y as f32);
         match self.boundaries.binary_search(&cursor.index()) {
             Ok(_) => Ok(Self::position(cursor)),
@@ -101,6 +144,21 @@ impl TextGeometry for ParleyGeometry {
         if !width.is_finite() || width < 0.0 {
             return Err(Error::InvalidCaretWidth);
         }
+        if let Some(object) = self.objects.iter().find(|o| {
+            (position.byte_index == o.object.byte_index
+                && position.affinity == TextAffinity::Downstream)
+                || (position.byte_index == o.object.byte_index + 3
+                    && position.affinity == TextAffinity::Upstream)
+        }) {
+            let after = position.byte_index == object.object.byte_index + 3;
+            let right = after == self.object_rightward(object);
+            return Ok(Rect::new(
+                object.rect.origin.x + if right { object.rect.size.width } else { 0.0 },
+                object.rect.origin.y,
+                width as f64,
+                object.rect.size.height,
+            ));
+        }
         Self::rect(self.cursor(position)?.geometry(&self.layout, width))
     }
     fn selection_rects(
@@ -109,17 +167,42 @@ impl TextGeometry for ParleyGeometry {
         focus: TextPosition,
     ) -> Result<Vec<Rect>, Error> {
         let selection = Selection::new(self.cursor(anchor)?, self.cursor(focus)?);
-        selection
+        let mut rects = selection
             .geometry(&self.layout)
             .into_iter()
             .map(|(bounds, _)| Self::rect(bounds))
-            .collect()
+            .collect::<Result<Vec<_>, _>>()?;
+        let range =
+            anchor.byte_index.min(focus.byte_index)..anchor.byte_index.max(focus.byte_index);
+        rects.extend(
+            self.objects
+                .iter()
+                .filter(|o| range.contains(&o.object.byte_index))
+                .map(|o| o.rect),
+        );
+        Ok(rects)
     }
+
     fn move_visual(
         &self,
         position: TextPosition,
         direction: VisualDirection,
     ) -> Result<TextPosition, Error> {
+        for object in &self.objects {
+            let forward = (direction == VisualDirection::Right) == self.object_rightward(object);
+            if forward && position.byte_index == object.object.byte_index {
+                return Ok(TextPosition {
+                    byte_index: position.byte_index + 3,
+                    affinity: TextAffinity::Upstream,
+                });
+            }
+            if !forward && position.byte_index == object.object.byte_index + 3 {
+                return Ok(TextPosition {
+                    byte_index: position.byte_index - 3,
+                    affinity: TextAffinity::Downstream,
+                });
+            }
+        }
         let mut cursor = self.cursor(position)?;
         // At most two affinities per byte. Bound iteration even if an upstream
         // implementation unexpectedly cycles while crossing split graphemes.

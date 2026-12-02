@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 zui-input.workspace = true
+unicode-segmentation.workspace = true
 zui-types.workspace = true
 zui-paint.workspace = true
 
