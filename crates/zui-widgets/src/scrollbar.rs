@@ -1,5 +1,6 @@
 //! Overlay scrollbar geometry. No runtime, input routing or layout dependency.
 use crate::axis::Axis;
+use zui_paint::{Painter, Path};
 use zui_types::{Color, Point, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,11 +16,11 @@ impl Default for ScrollbarStyle {
     fn default() -> Self {
         Self {
             width: 8.0,
-            min_thumb: 18.0,
-            track: Color::rgba(15, 35, 50, 220),
-            thumb: Color::rgb(90, 130, 150),
-            dragging: Color::rgb(41, 210, 230),
-            disabled: Color::rgb(65, 80, 90),
+            min_thumb: 24.0,
+            track: Color::rgba(0, 0, 0, 0),
+            thumb: Color::rgb(120, 120, 120),
+            dragging: Color::rgb(155, 155, 155),
+            disabled: Color::rgba(120, 120, 120, 80),
         }
     }
 }
@@ -77,6 +78,21 @@ pub(super) struct BarGeometry {
     pub travel: f64,
 }
 impl BarGeometry {
+    /// Keep the full hit area while painting a narrower, inset capsule.
+    pub fn paint(self, painter: &mut Painter<'_>, style: ScrollbarStyle, color: Color) {
+        painter.fill_rect(self.track, style.track);
+        let inset = (self.axis.other().length(self.thumb.size) * 0.2).min(2.0);
+        let rect = Rect::new(
+            self.thumb.origin.x + inset,
+            self.thumb.origin.y + inset,
+            (self.thumb.size.width - inset * 2.0).max(0.0),
+            (self.thumb.size.height - inset * 2.0).max(0.0),
+        );
+        if let Ok(path) = Path::rounded_rectangle(rect, rect.size.width.min(rect.size.height) / 2.0)
+        {
+            painter.fill(path, color);
+        }
+    }
     pub fn grab_fraction(self, pointer: Point) -> f64 {
         (self.axis.value(pointer) - self.axis.value(self.thumb.origin))
             / self.axis.length(self.thumb.size)

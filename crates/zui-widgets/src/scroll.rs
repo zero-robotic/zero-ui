@@ -471,7 +471,6 @@ impl Widget for Scroll {
     fn paint_foreground(&self, context: PaintContext, painter: &mut Painter<'_>) {
         for bar in self.bars(context.content_bounds).into_iter().flatten() {
             let style = self.properties.scrollbar.expect("bar has style");
-            painter.fill_rect(bar.track, style.track);
             let color = if !self.enabled() {
                 style.disabled
             } else if self.grab.is_some_and(|g| g.axis == bar.axis) {
@@ -479,7 +478,7 @@ impl Widget for Scroll {
             } else {
                 style.thumb
             };
-            painter.fill_rect(bar.thumb, color);
+            bar.paint(painter, style, color);
         }
         if self.focused
             && self.focus_visible

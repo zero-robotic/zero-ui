@@ -820,9 +820,9 @@ impl Widget for ListBox {
         if let Some(bar) = self.bar(context.content_bounds)
             && let Some(style) = self.properties.scrollbar
         {
-            painter.fill_rect(bar.track, style.track);
-            painter.fill_rect(
-                bar.thumb,
+            bar.paint(
+                painter,
+                style,
                 if !self.enabled() {
                     style.disabled
                 } else if self.grab.is_some() {

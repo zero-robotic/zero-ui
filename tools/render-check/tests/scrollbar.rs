@@ -182,6 +182,11 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
                     let py = y / scale as usize;
                     let color = if (102..110).contains(&px) && (10..110).contains(&py) {
                         if (10 + offset as usize / 2..60 + offset as usize / 2).contains(&py) {
+                            // Sample the solid capsule interior, away from antialiased edges.
+                            let start = 10 + offset as usize / 2;
+                            if !(105..107).contains(&px) || !(start + 5..start + 45).contains(&py) {
+                                continue;
+                            }
                             style().thumb
                         } else {
                             style().track

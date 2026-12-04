@@ -268,12 +268,26 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
                     let start = 10 + (offset * 0.46) as usize;
                     let expected = if (10..102).contains(&px) && (102..110).contains(&py) {
                         if (start..start + 46).contains(&px) {
+                            // Rounded thumb edges are antialiased; compare its solid interior.
+                            let (along, cross) = if py >= 102 { (px, py) } else { (py, px) };
+                            if !(105..107).contains(&cross)
+                                || !(start + 5..start + 41).contains(&along)
+                            {
+                                continue;
+                            }
                             bar().thumb
                         } else {
                             bar().track
                         }
                     } else if (102..110).contains(&px) && (10..102).contains(&py) {
                         if (start..start + 46).contains(&py) {
+                            // Rounded thumb edges are antialiased; compare its solid interior.
+                            let (along, cross) = if py >= 102 { (px, py) } else { (py, px) };
+                            if !(105..107).contains(&cross)
+                                || !(start + 5..start + 41).contains(&along)
+                            {
+                                continue;
+                            }
                             bar().thumb
                         } else {
                             bar().track
