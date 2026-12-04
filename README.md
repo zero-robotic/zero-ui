@@ -10,15 +10,13 @@
 [![Rust](https://img.shields.io/badge/Rust-1.95%2B-CE422B?logo=rust&logoColor=white)](Cargo.toml)
 [![Status](https://img.shields.io/badge/status-active%20development-4B8BBE)](docs/roadmap.md#development)
 
-[快速开始](#quick-start) · [界面预览](#preview) · [文档](docs/README.md) · [路线图](docs/roadmap.md#development) · [反馈问题](https://github.com/zero-robotic/zero-ui/issues)
+[快速开始](#quick-start) · [代码示例](#example) · [界面预览](#preview) · [文档](docs/README.md) · [路线图](docs/roadmap.md)
 
 </div>
 
----
+ZUI 是一个 Rust 自绘 GUI 框架，面向桌面工具、编辑界面与数据可视化。通过统一的 `zui` 依赖接入，使用声明式 View、属性绑定和类型化事件组织界面，按需选择 CPU 或 GPU 渲染。
 
-ZUI 是一个使用 Rust 开发的模块化 GUI 框架。应用通过 View 描述界面，运行时通过稳定 Key 保留控件状态；布局、文字、主题、平台与渲染以公共契约协作，支持标准控件、自定义绘制和数据大屏。
-
-> **开发状态**：项目处于持续开发阶段，API 可能调整。桌面示例可运行；无 GPU 嵌入式 Linux 与 MCU 是扩展方向，并非已经完成实机验收的平台。能力边界与待办见[路线图](docs/roadmap.md#development)。
+> **开发中**：API 尚未稳定。采用前请查看[支持范围](#platforms)及[待验收事项](docs/roadmap.md#acceptance)。
 
 <a id="preview"></a>
 
@@ -40,30 +38,26 @@ ZUI 是一个使用 Rust 开发的模块化 GUI 框架。应用通过 View 描�
 
 ![ZUI 指标卡、趋势图与装饰面板](assets/readme/dashboard.png)
 
-图表和大屏组件位于可选扩展包 `zui-extras`，通过 `charts` / `dashboard` feature 按需启用。实时示例使用模拟数据，不代表真实设备接入。
+通过 `zui` 的 `charts` / `dashboard` 特性按需启用。实时示例使用模拟数据。
 
 </details>
 
-[预览资源与复现命令](assets/readme/README.md)。
+以上图片由真实控件经 CPU 离屏渲染生成。见[预览资源与复现命令](assets/readme/README.md)。
 
-## 核心能力
+## 为什么使用 ZUI
 
-| 能力 | 内容 |
-| --- | --- |
-| **双渲染后端** | Vello GPU / CPU、通用绘制命令、子树命令缓存与区域重绘 |
-| **声明式运行时** | View / Key 协调、持久节点、受控动作、焦点、指针捕获与按需刷新 |
-| **布局与长列表** | Flex / Grid、叠层、双轴滚动、固定与自动行高虚拟列表 |
-| **文字与编辑** | Parley 排版、Unicode 编辑、撤销重做、IME、剪贴板与单行/多行输入 |
-| **标准控件** | 按钮、选择器、菜单、弹层、表单、树、表格、页签及主题化外观 |
-| **扩展与可视化** | 自定义 Widget、Canvas、可选 OpenGL、Sparkline、指标卡与装饰面板 |
+- **用 Rust 描述界面**：声明式 View 配合属性绑定和类型化事件，稳定 Key 保留控件状态，后台结果回到 UI 线程处理。
+- **按部署需求选择渲染**：CPU/GPU 共享布局与绘制契约，可只编译所需后端；按需刷新和区域重绘减少重复工作。
+- **组合常用桌面界面**：Flex/Grid、滚动与虚拟列表，配合表单、树、可编辑表格、菜单和可拖动排序页签。
+- **接入编辑与可视化能力**：纯文本/富文本、撤销重做、IME 桥接和剪贴板；通过 Canvas、自定义 Widget 或可选图表与大屏扩展界面。
 
-具体功能及限制见[控件指南](docs/guide.md#controls)和[图表与大屏](docs/guide.md#extras)。
+ZUI 使用自绘控件统一外观，系统窗口、输入法和剪贴板通过平台适配接入。具体接口与限制见[应用指南](docs/guide.md)。
 
 <a id="quick-start"></a>
 
 ## 快速开始
 
-需要 **Rust 1.95+** 和 Git。使用仓库提交的 `Cargo.lock`；窗口示例需要可用桌面会话，GPU 路径还需要兼容的图形适配器与驱动。平台原生依赖由所选窗口、剪贴板和渲染后端决定。桌面示例使用系统字体，中文显示需要已安装中文字体；Linux 构建还需 Fontconfig 开发包（如 `libfontconfig1-dev`）。
+准备 **Rust 1.95+**、Git 和可用桌面会话。GPU 路径需要兼容的图形驱动；中文显示需要系统中文字体。Linux 使用系统字体时还需 Fontconfig 开发包（如 `libfontconfig1-dev`），其他原生依赖取决于所选后端。
 
 ```sh
 git clone https://github.com/zero-robotic/zero-ui.git
@@ -73,204 +67,115 @@ cd zero-ui
 cargo run -p minimal --locked
 ```
 
-### 选择渲染后端
+如需软件渲染，仅编译 CPU 后端：
 
 ```sh
-# 同时编译两种后端，再在运行时选择 CPU。
-cargo run -p minimal --features cpu --locked -- cpu
-
-# 仅编译 CPU 后端，不引入 GPU 渲染依赖。
-cargo run -p minimal --no-default-features --features cpu --locked -- cpu
-
-# 仅编译 GPU 后端。
-cargo run -p minimal --no-default-features --features gpu --locked -- gpu
+cargo run -p minimal --no-default-features --features cpu --locked
 ```
 
-最小示例及 `zui` 入口默认仅编译 GPU；仅启用 CPU 时，省略后端参数会选择 CPU。两种后端同时启用时默认选择 GPU。运行参数不会裁剪编译依赖，GPU 初始化失败也不静默回退 CPU。其他示例及底层 `zui-app` 保留各自原有默认特性。
+仅启用 CPU 时自动选择 CPU，默认配置选择 GPU，初始化失败会报告错误。双后端配置及依赖裁剪见[功能开关](docs/guide.md#entry)。
 
-### 在其他项目中使用
+### 接入现有项目
 
-业务项目只需依赖统一入口（当前使用 Git，尚不以 crates.io 发布为前提）：
+业务项目只需声明一个 ZUI 依赖。下面使用 CPU、系统字体和原生纯文本剪贴板：
 
 ```toml
 [dependencies]
 zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["cpu", "system-fonts", "clipboard"] }
 ```
 
-使用 `zui::prelude::*` 导入常用契约，通过 `zui::widgets` 使用控件；`zui::desktop::Desktop` 装配默认文字、布局与可选剪贴板服务。详细特性和自定义装配见 [统一应用入口](docs/guide.md#entry)。使用本地未发布改动时，将 `git` 改为 `path = "/path/to/zui/crates/zui"`。
+默认特性为 `gpu` 和 `system-fonts`；剪贴板、图片解码接口、图表与大屏按需启用。团队使用时固定 Git revision 并提交自己的 `Cargo.lock`。
 
-### 探索示例
+`zui::desktop::Desktop` 提供默认桌面装配，控件从 `zui::widgets` 导入。完整代码可从仅依赖 `zui` 的 [minimal](examples/minimal/README.md) 开始；特性、字体注册和自定义服务见[依赖与启动](docs/guide.md#entry)。
 
-| 示例 | 启动命令 | 说明 |
-| --- | --- | --- |
-| [最小计数器](examples/minimal/README.md) | `cargo run -p minimal --locked` | 单文件入门：窗口、文本、按钮与状态更新 |
-| [设置与绑定](examples/settings/README.md) | `cargo run -p settings --locked` | 共享属性、派生状态、局部刷新与后台任务 |
-| [传统控件展厅](examples/widget-gallery/README.md) | `cargo run -p widget-gallery --locked` | 主题、表单、菜单、树、虚拟表格与控件联动 |
-| [数据大屏](examples/dashboard/README.md) | `cargo run -p dashboard --locked` | 指标、趋势、模拟采样与暂停/恢复 |
-| [OpenGL 控件](docs/guide.md#opengl) | `cargo run -p opengl --locked` | 自定义 shader 与 GL 绘制接入 |
-| [自定义 Widget](examples/custom-widget/README.md) | 阅读示例源码 | 仅依赖公共契约的自定义仪表，不是独立窗口程序 |
+<a id="example"></a>
 
-完整示例目录及阅读顺序见 [examples](examples/README.md)。新应用推荐采用 [声明式组件、属性绑定与类型化事件](docs/guide.md#state)，已有 ViewApplication 消息应用保持兼容。
+## 代码示例
 
-控件展厅、数据大屏和 OpenGL 示例可追加 `-- --smoke-ms 1600` 自动退出，也可用 `-- cpu --smoke-ms 1600` 检查 CPU 路径。OpenGL 示例即使选择 CPU 合成，仍需要原生 OpenGL 环境。
+界面由组件描述：创建阶段建立状态和事件，`view` 读取状态并返回控件。下面摘自 [minimal 计数器](examples/minimal/src/main.rs)，省略了导入、Counter 定义及窗口启动：
 
-<details>
-<summary><b>无窗口预览与更多验证入口</b></summary>
-
-```sh
-# 无窗口 CPU 渲染，输出 PNG；不要求 GPU 或桌面会话。
-cargo run -p zui-render-check --no-default-features --features cpu --locked -- cpu artifacts/desktop.png desktop-dark
-
-# GPU 离屏渲染，需要真实图形适配器。
-cargo run -p zui-render-check --no-default-features --features gpu --locked -- gpu artifacts/gpu.png
-
-# 后台图片解码与四种图片适配模式，需要桌面会话。
-cargo run -p zui-window-check --locked -- --images
+```rust,ignore
+impl Component for Counter {
+    fn view(&self) -> View {
+        let theme = Theme::desktop_dark();
+        column([
+            View::new(TextView::themed(
+                &theme,
+                format!("点击次数：{}", self.count.get()),
+                self.families.clone(),
+                TypeRole::Heading,
+            )),
+            self.increment
+                .view(|action| ButtonView::themed(&theme, "加一", self.families.clone(), action)),
+        ])
+        .style(|style| {
+            style.padding = Edges::all(24.0);
+            style.gap = Size::new(0.0, 16.0);
+        })
+        .build()
+    }
+}
 ```
 
-离屏 GPU 导出会回读像素；桌面 GPU 窗口直接呈现到表面，不采用逐帧 CPU 回读。
+`count` 是作用域属性，`increment` 是创建阶段注册的按钮事件；事件更新计数，属性读取建立的依赖触发界面刷新。`Desktop` 负责默认窗口、布局和文字服务的装配。[完整示例](examples/minimal/README.md)可直接运行，状态绑定和后台任务详见[应用状态](docs/guide.md#state)。
+
+## 更多示例
+
+在仓库根目录执行：
+
+| 示例 | 命令 | 重点 |
+| --- | --- | --- |
+| [控件展厅](examples/widget-gallery/README.md) | `cargo run -p widget-gallery --locked -- cpu` | 主题、表单、菜单、树、虚拟表格与页签 |
+| [设置界面](examples/settings/README.md) | `cargo run -p settings --locked -- cpu` | 属性绑定、局部刷新与后台任务 |
+| [富文本编辑](examples/rich-editor/README.md) | `cargo run -p rich-editor --locked -- cpu` | 富文本编辑与应用自有 Markdown 模型 |
+| [数据大屏](examples/dashboard/README.md) | `cargo run -p dashboard --locked -- cpu` | 指标卡、趋势图与模拟采样 |
+| [OpenGL](examples/opengl/README.md) | `cargo run -p opengl --locked -- cpu` | 自定义 shader，仍需要原生 GL 环境 |
+
+这些命令选择 CPU 运行；仅编译 CPU 时还需使用对应示例的 feature 配置。更多参数及自定义控件示例见[示例目录](examples/README.md)。
+
+<details>
+<summary><b>没有桌面会话？生成离屏预览</b></summary>
+
+```sh
+cargo run -p zui-render-check --no-default-features --features cpu --locked -- cpu artifacts/desktop.png desktop-dark
+```
+
+输出 PNG，不需要 GPU 或桌面会话；静态预览不验证窗口交互。
 
 </details>
 
-## 架构与文档
+<a id="platforms"></a>
 
-### 模块分层
+## 支持范围
 
-```mermaid
-flowchart TB
-    Application["应用与示例<br/>Model · View · Message"]
-
-    subgraph UI["界面与装配"]
-        App["zui-app<br/>WidgetHost · 窗口驱动 · 后端选择"]
-        Widgets["zui-widgets<br/>标准控件 · 编辑 · 虚拟化"]
-        Extras["zui-extras<br/>可选图表与大屏"]
-    end
-
-    subgraph Runtime["运行时与服务实现"]
-        Core["zui-core<br/>节点树 · 协调 · 事件 · 失效"]
-        Layout["zui-layout<br/>Taffy 布局适配"]
-        Text["zui-text<br/>Parley 文字适配"]
-        Window["zui-backend-winit<br/>窗口 · 输入 · 软件呈现"]
-    end
-
-    subgraph Render["渲染适配"]
-        GPU["zui-render-gpu<br/>Vello GPU"]
-        CPU["zui-render-cpu<br/>Vello CPU"]
-        Vello["zui-vello<br/>共享命令转换"]
-    end
-
-    subgraph Contracts["公共契约与基础能力"]
-        API["zui-api<br/>Widget · View · 布局与文字契约"]
-        Platform["zui-platform<br/>窗口与显示契约"]
-        Paint["zui-paint<br/>Scene · Painter · 绘制资源"]
-        Theme["zui-theme<br/>主题变量"]
-        Input["zui-input<br/>输入值类型"]
-        Types["zui-types<br/>几何 · 颜色 · 标识符"]
-    end
-
-    Application --> App & Widgets & Extras & Layout & Text
-    Extras -->|dashboard| Widgets
-    App --> Core & Window & GPU & CPU & Platform
-    Core --> API & Paint
-    Widgets --> API & Theme
-    Layout --> API
-    Text --> API & Paint
-    Window --> Platform
-    GPU & CPU --> Vello
-    Vello --> Paint
-    API --> Paint & Input
-    Platform --> Paint & Input
-    Paint & Theme & Input --> Types
-
-    classDef entry fill:#1e3a5f,color:#fff,stroke:#60a5fa
-    classDef ui fill:#143b32,color:#fff,stroke:#34d399
-    classDef service fill:#30304d,color:#fff,stroke:#a78bfa
-    classDef render fill:#493416,color:#fff,stroke:#fbbf24
-    classDef contract fill:#26313d,color:#fff,stroke:#94a3b8
-    class Application entry
-    class App,Widgets,Extras ui
-    class Core,Layout,Text,Window service
-    class GPU,CPU,Vello render
-    class API,Platform,Paint,Theme,Input,Types contract
-```
-
-实线表示主要静态依赖，省略部分直接基础依赖及测试依赖；feature 控制的后端不要求同时启用。应用创建布局和文字服务，再通过公共契约注入 WidgetHost，核心不直接依赖 Taffy 或 Parley 适配。
-
-| 可选能力 | 接入位置 |
+| 环境 | 当前状态 |
 | --- | --- |
-| `zui-image` | 将编码图片解码为 `zui-paint` 公共资源，可启用后台解码 |
-| `zui-opengl` | 通过公共 Widget / Paint 契约接入原生 OpenGL，不让核心识别 GL 控件 |
-| `zui-app::clipboard` | 由装配层注入剪贴板服务，保持编辑逻辑与平台实现分离 |
+| macOS | 有桌面运行与开发验证记录，完整交互验收仍在推进 |
+| Windows / Linux | 桌面后端路径已接入，跨屏 DPI、IME 和平台差异需继续实机验收 |
+| 无窗口 CPU 渲染 | 可生成 PNG，用于静态预览和像素回归 |
+| 无 GPU 嵌入式 Linux | 需补齐设备显示、输入与性能验收 |
+| MCU | 部分库可进行 `no_std + alloc` 编译检查，完整固件与受限后端待实现 |
 
-### 一次界面更新
+当前以桌面为主要使用入口。原生系统菜单/文件对话框、完整无障碍和触摸手势等仍在[路线图](docs/roadmap.md#development)中；编译通过或离屏绘制不等于平台交互全部验收。
 
-```mermaid
-flowchart LR
-    InputEvent["平台输入 / 定时唤醒"] --> Runtime["Host 与核心分发"]
-    Runtime --> Action["控件动作"]
-    Action --> Model["应用消息与模型更新"]
-    Model --> View["View 协调与失效处理"]
-    View --> Prepare["按需布局与文字准备"]
-    Prepare --> Scene["Scene 绘制描述"]
-    Scene --> Renderer["GPU / CPU 渲染"]
-    Renderer --> Present["窗口呈现"]
-```
-
-此图表示运行流程，不是 crate 依赖；局部悬停或动画等更新也可直接请求失效，无需修改业务模型。**下层不识别上层控件或业务类型，渲染器不读取控件树，无变化时不持续重绘。** 完整约束见[模块边界](docs/internals.md#architecture)。
-
-### 文档导航
+## 文档
 
 | 用途 | 入口 |
 | --- | --- |
-| 应用接入、状态、布局与控件 | [应用开发指南](docs/guide.md) |
-| 模块依赖、运行时、渲染与平台 | [内部机制与工程约束](docs/internals.md) |
-| 未完成能力与真实环境验收 | [路线图与验收](docs/roadmap.md) |
+| 接入应用、使用状态、布局和控件 | [应用开发指南](docs/guide.md) |
+| 开发控件、修改运行时、适配渲染与平台 | [内部机制与工程约束](docs/internals.md) |
+| 了解未完成能力和待验收范围 | [路线图与验收](docs/roadmap.md) |
 
-按主题查找见[文档索引](docs/README.md)。
+按主题查找见[文档索引](docs/README.md)，完整参数与错误类型查源码 rustdoc。
 
-## 支持范围与路线图
+## 参与贡献
 
-- **桌面**：窗口后端固定使用 winit 0.31.0-beta.4 预发布版，包含 Windows 跨 DPI 拖动修复，详见[跨显示器处理与验收](docs/internals.md#platform)。macOS 有开发验证记录，Windows/Linux 的完整交互与设备验收仍需补齐，不将编译通过视为全部支持完成。
-- **无 GPU 环境**：提供 CPU 软件渲染与无窗口预览；嵌入式 Linux 的显示、输入和实机性能仍需单独适配验证。
-- **MCU**：部分核心库可进行 `no_std + alloc` 裸机编译检查；完整固件、受限文字/布局/渲染后端和显示驱动尚未交付。
+提交改动前阅读[模块依赖规则](docs/internals.md#architecture)，并按改动范围执行[检查与专项回归](docs/internals.md#validation)。真实 GPU、原生输入法、跨屏 DPI 和嵌入式设备需分别验证。
 
-后续重点包括无障碍、触摸与惯性滚动、数据控件增强、原生平台能力及嵌入式适配。详见[路线图](docs/roadmap.md#development)，不在首页重复维护逐项状态。
+通过 [Issues](https://github.com/zero-robotic/zero-ui/issues) 报告问题时，请附操作系统、Rust 版本、渲染后端、启动命令及最小复现；界面问题可附截图或日志。欢迎通过 Pull Request 提交改进。
 
-## 开发与贡献
+## 致谢与许可
 
-欢迎通过 [Issues](https://github.com/zero-robotic/zero-ui/issues) 报告问题或讨论需求，通过 Pull Request 提交改进。较大改动请先说明使用场景、模块归属与兼容性影响。
+ZUI 基于 [Vello](https://github.com/linebender/vello)、[Parley](https://github.com/linebender/parley)、[Taffy](https://github.com/DioxusLabs/taffy) 和 [winit](https://github.com/rust-windowing/winit) 构建渲染、文字、布局与窗口适配。
 
-报告问题时建议附上：操作系统、Rust 版本、GPU/CPU 后端、启动命令、最小复现及截图或日志。提交代码前阅读[模块边界](docs/internals.md#architecture)，优先补充受影响模块的回归测试。
-
-```sh
-cargo fmt --all --check
-python3 tools/check-dependencies.py
-cargo test --workspace --all-features --locked
-cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-```
-
-<details>
-<summary><b>真实 GPU 与裸机目标检查</b></summary>
-
-常规测试不自动执行标记为忽略的真实 GPU 用例；有可用 GPU 时单独运行：
-
-```sh
-cargo test -p zui-render-check --all-features --locked -- --ignored --nocapture
-```
-
-MCU 编译边界检查：
-
-```sh
-rustup target add thumbv7em-none-eabihf
-python3 tools/check-mcu.py
-```
-
-GPU 初始化失败算失败，不跳过或回退。裸机库编译不等于固件可启动或满足硬件内存预算。
-
-</details>
-
-## 技术基础与许可
-
-ZUI 使用 [Vello](https://github.com/linebender/vello)、[Parley](https://github.com/linebender/parley)、[Taffy](https://github.com/DioxusLabs/taffy) 和 [winit](https://github.com/rust-windowing/winit) 等开源项目构建渲染、文字、布局与窗口适配。
-
-工作区的许可元数据声明为 `MIT OR Apache-2.0`，见 [Cargo.toml](Cargo.toml)。示例与测试使用的 Noto Sans SC 字体遵循独立的 SIL Open Font License 1.1，见[字体来源与许可](assets/fonts/README.md)。
+工作区声明 `MIT OR Apache-2.0`，见 [Cargo.toml](Cargo.toml)。示例与测试中的 Noto Sans SC 字体使用独立的 SIL Open Font License 1.1，见[字体来源与许可](assets/fonts/README.md)。
