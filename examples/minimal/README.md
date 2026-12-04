@@ -17,9 +17,9 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 4. 事件处理器修改属性；`ReactiveApplication` 追踪读取并自动通知宿主刷新，不需要手动消息映射或重建标记。
 5. `Component` 默认处理窗口关闭；需要额外窗口行为时覆盖 `update`。
 
-状态与事件只创建一次，视图可以重复构建。完整机制与当前实施边界见 [应用状态与绑定](../../docs/state.md)。
+状态与事件只创建一次，视图可以重复构建。完整机制与当前实施边界见 [应用状态与绑定](../../docs/guide.md#state)。
 
-本示例（含测试）只直接依赖 `zui`。系统字体由 `zui/system-fonts` 可选能力提供；没有中文字体的系统需先安装中文字体。复制到独立项目时按[统一应用入口](../../docs/application-entry.md)配置单个依赖。默认仅 GPU；CPU-only 构建省略运行参数也会选择 CPU。
+本示例（含测试）只直接依赖 `zui`。系统字体由 `zui/system-fonts` 可选能力提供；没有中文字体的系统需先安装中文字体。复制到独立项目时按[统一应用入口](../../docs/guide.md#entry)配置单个依赖。默认仅 GPU；CPU-only 构建省略运行参数也会选择 CPU。
 
 无需窗口的回归测试：
 

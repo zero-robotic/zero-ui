@@ -8,9 +8,9 @@
 
 [![CI](https://github.com/zero-robotic/zero-ui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zero-robotic/zero-ui/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-1.95%2B-CE422B?logo=rust&logoColor=white)](Cargo.toml)
-[![Status](https://img.shields.io/badge/status-active%20development-4B8BBE)](docs/implementation-plan.md)
+[![Status](https://img.shields.io/badge/status-active%20development-4B8BBE)](docs/roadmap.md#development)
 
-[快速开始](#quick-start) · [界面预览](#preview) · [文档](docs/README.md) · [路线图](docs/implementation-plan.md) · [反馈问题](https://github.com/zero-robotic/zero-ui/issues)
+[快速开始](#quick-start) · [界面预览](#preview) · [文档](docs/README.md) · [路线图](docs/roadmap.md#development) · [反馈问题](https://github.com/zero-robotic/zero-ui/issues)
 
 </div>
 
@@ -18,7 +18,7 @@
 
 ZUI 是一个使用 Rust 开发的模块化 GUI 框架。应用通过 View 描述界面，运行时通过稳定 Key 保留控件状态；布局、文字、主题、平台与渲染以公共契约协作，支持标准控件、自定义绘制和数据大屏。
 
-> **开发状态**：项目处于持续开发阶段，API 可能调整。桌面示例可运行；无 GPU 嵌入式 Linux 与 MCU 是扩展方向，并非已经完成实机验收的平台。能力边界与待办见[实施计划](docs/implementation-plan.md)。
+> **开发状态**：项目处于持续开发阶段，API 可能调整。桌面示例可运行；无 GPU 嵌入式 Linux 与 MCU 是扩展方向，并非已经完成实机验收的平台。能力边界与待办见[路线图](docs/roadmap.md#development)。
 
 <a id="preview"></a>
 
@@ -57,7 +57,7 @@ ZUI 是一个使用 Rust 开发的模块化 GUI 框架。应用通过 View 描�
 | **标准控件** | 按钮、选择器、菜单、弹层、表单、树、表格、页签及主题化外观 |
 | **扩展与可视化** | 自定义 Widget、Canvas、可选 OpenGL、Sparkline、指标卡与装饰面板 |
 
-具体功能及限制分别见[基础控件](docs/basic-controls.md)、[复合控件](docs/advanced-widgets.md)和[图表与大屏](docs/visualization.md)。
+具体功能及限制见[控件指南](docs/guide.md#controls)和[图表与大屏](docs/guide.md#extras)。
 
 <a id="quick-start"></a>
 
@@ -97,7 +97,7 @@ cargo run -p minimal --no-default-features --features gpu --locked -- gpu
 zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["cpu", "system-fonts", "clipboard"] }
 ```
 
-使用 `zui::prelude::*` 导入常用契约，通过 `zui::widgets` 使用控件；`zui::desktop::Desktop` 装配默认文字、布局与可选剪贴板服务。详细特性和自定义装配见 [统一应用入口](docs/application-entry.md)。使用本地未发布改动时，将 `git` 改为 `path = "/path/to/zui/crates/zui"`。
+使用 `zui::prelude::*` 导入常用契约，通过 `zui::widgets` 使用控件；`zui::desktop::Desktop` 装配默认文字、布局与可选剪贴板服务。详细特性和自定义装配见 [统一应用入口](docs/guide.md#entry)。使用本地未发布改动时，将 `git` 改为 `path = "/path/to/zui/crates/zui"`。
 
 ### 探索示例
 
@@ -107,10 +107,10 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 | [设置与绑定](examples/settings/README.md) | `cargo run -p settings --locked` | 共享属性、派生状态、局部刷新与后台任务 |
 | [传统控件展厅](examples/widget-gallery/README.md) | `cargo run -p widget-gallery --locked` | 主题、表单、菜单、树、虚拟表格与控件联动 |
 | [数据大屏](examples/dashboard/README.md) | `cargo run -p dashboard --locked` | 指标、趋势、模拟采样与暂停/恢复 |
-| [OpenGL 控件](docs/rendering.md#opengl-view) | `cargo run -p opengl --locked` | 自定义 shader 与 GL 绘制接入 |
+| [OpenGL 控件](docs/guide.md#opengl) | `cargo run -p opengl --locked` | 自定义 shader 与 GL 绘制接入 |
 | [自定义 Widget](examples/custom-widget/README.md) | 阅读示例源码 | 仅依赖公共契约的自定义仪表，不是独立窗口程序 |
 
-完整示例目录及阅读顺序见 [examples](examples/README.md)。新应用推荐采用 [声明式组件、属性绑定与类型化事件](docs/state.md)，已有 ViewApplication 消息应用保持兼容。
+完整示例目录及阅读顺序见 [examples](examples/README.md)。新应用推荐采用 [声明式组件、属性绑定与类型化事件](docs/guide.md#state)，已有 ViewApplication 消息应用保持兼容。
 
 控件展厅、数据大屏和 OpenGL 示例可追加 `-- --smoke-ms 1600` 自动退出，也可用 `-- cpu --smoke-ms 1600` 检查 CPU 路径。OpenGL 示例即使选择 CPU 合成，仍需要原生 OpenGL 环境。
 
@@ -216,31 +216,31 @@ flowchart LR
     Renderer --> Present["窗口呈现"]
 ```
 
-此图表示运行流程，不是 crate 依赖；局部悬停或动画等更新也可直接请求失效，无需修改业务模型。**下层不识别上层控件或业务类型，渲染器不读取控件树，无变化时不持续重绘。** 完整约束见[模块边界](docs/module-boundaries.md)。
+此图表示运行流程，不是 crate 依赖；局部悬停或动画等更新也可直接请求失效，无需修改业务模型。**下层不识别上层控件或业务类型，渲染器不读取控件树，无变化时不持续重绘。** 完整约束见[模块边界](docs/internals.md#architecture)。
 
 ### 文档导航
 
-| 你想做什么 | 从这里开始 |
+| 用途 | 入口 |
 | --- | --- |
-| 了解整体设计 | [总体架构](docs/architecture.md) · [文档索引](docs/README.md) |
-| 编写应用和界面 | [应用装配](docs/platform.md) · [布局与虚拟化](docs/layout.md) · [主题与外观](docs/appearance.md) |
-| 开发控件 | [运行时契约](docs/runtime.md) · [文字与编辑](docs/text.md) · [绘制与资源](docs/rendering.md) |
-| 开发图表或大屏 | [可选扩展组件](docs/visualization.md) |
-| 评估嵌入式或 MCU | [可移植性边界](docs/platform.md#mcu-portability) · [未完成事项](docs/implementation-plan.md) |
+| 应用接入、状态、布局与控件 | [应用开发指南](docs/guide.md) |
+| 模块依赖、运行时、渲染与平台 | [内部机制与工程约束](docs/internals.md) |
+| 未完成能力与真实环境验收 | [路线图与验收](docs/roadmap.md) |
+
+按主题查找见[文档索引](docs/README.md)。
 
 ## 支持范围与路线图
 
-- **桌面**：窗口后端固定使用 winit 0.31.0-beta.4 预发布版，包含 Windows 跨 DPI 拖动修复，详见[跨显示器处理与验收](docs/platform.md#跨显示器与渲染尺寸限制)。macOS 有开发验证记录，Windows/Linux 的完整交互与设备验收仍需补齐，不将编译通过视为全部支持完成。
+- **桌面**：窗口后端固定使用 winit 0.31.0-beta.4 预发布版，包含 Windows 跨 DPI 拖动修复，详见[跨显示器处理与验收](docs/internals.md#platform)。macOS 有开发验证记录，Windows/Linux 的完整交互与设备验收仍需补齐，不将编译通过视为全部支持完成。
 - **无 GPU 环境**：提供 CPU 软件渲染与无窗口预览；嵌入式 Linux 的显示、输入和实机性能仍需单独适配验证。
 - **MCU**：部分核心库可进行 `no_std + alloc` 裸机编译检查；完整固件、受限文字/布局/渲染后端和显示驱动尚未交付。
 
-后续重点包括无障碍、触摸与惯性滚动、数据控件增强、原生平台能力及嵌入式适配。详见[实施计划](docs/implementation-plan.md)，不在首页重复维护逐项状态。
+后续重点包括无障碍、触摸与惯性滚动、数据控件增强、原生平台能力及嵌入式适配。详见[路线图](docs/roadmap.md#development)，不在首页重复维护逐项状态。
 
 ## 开发与贡献
 
 欢迎通过 [Issues](https://github.com/zero-robotic/zero-ui/issues) 报告问题或讨论需求，通过 Pull Request 提交改进。较大改动请先说明使用场景、模块归属与兼容性影响。
 
-报告问题时建议附上：操作系统、Rust 版本、GPU/CPU 后端、启动命令、最小复现及截图或日志。提交代码前阅读[模块边界](docs/module-boundaries.md)，优先补充受影响模块的回归测试。
+报告问题时建议附上：操作系统、Rust 版本、GPU/CPU 后端、启动命令、最小复现及截图或日志。提交代码前阅读[模块边界](docs/internals.md#architecture)，优先补充受影响模块的回归测试。
 
 ```sh
 cargo fmt --all --check

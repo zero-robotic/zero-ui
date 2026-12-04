@@ -1,30 +1,17 @@
-# 文档索引
+# ZUI 文档
 
-按架构职责组织文档。接口与机制查专题文档，跨层规则查模块边界，未完成能力与验收范围查实施计划。
+| 我想做什么 | 阅读入口 |
+| --- | --- |
+| 开发应用、使用控件 | [应用开发指南](guide.md) |
+| 实现控件、修改框架或适配平台 | [内部机制与工程约束](internals.md) |
+| 判断未完成能力及验收范围 | [路线图与验收](roadmap.md) |
 
-| 层次 | 文档 | 内容 |
-| --- | --- | --- |
-| 总体架构与控件设计 | [总体架构与控件设计](architecture.md) | 设计目标、整体分层与控件扩展原则 |
-| 应用接入 | [统一应用入口](application-entry.md) | 单依赖接入、feature 裁剪与默认桌面装配 |
-| 应用状态与绑定 | [应用状态与绑定](state.md) | 作用域、属性、派生状态与类型化事件 |
-| 核心运行时 | [核心运行时：节点、事件与调度](runtime.md) | View/Key、节点协调、事件、焦点、动画与坐标 |
-| 布局、滚动与虚拟化 | [布局、滚动与虚拟化](layout.md) | 布局适配、容器、滚动、尺寸索引与虚拟列表 |
-| 文字服务、编辑与输入集成 | [文字服务、编辑与输入集成](text.md) | 排版、编辑状态、输入框、IME 与剪贴板契约/适配 |
-| 主题、统一外观与图标 | [主题、统一外观与图标](appearance.md) | 主题变量、状态优先级、公共外观、桌面样式与图标 |
-| 基础交互与数值控件 | [基础交互与数值控件](basic-controls.md) | 按钮、选择、开关、滑块、步进与进度 |
-| 列表、页签与折叠容器 | [列表、页签与折叠容器](navigation.md) | ListBox、Tabs、Disclosure 与 Accordion |
-| 复合控件、菜单与弹层 | [复合控件、菜单与弹层](advanced-widgets.md) | 表格、树、表单、选择器、菜单、弹层与窗口装饰边界 |
-| 绘制契约、资源与渲染适配 | [绘制契约、资源与渲染适配](rendering.md) | 后端选型、区域缓存、Canvas、图片与可选 OpenGL |
-| 可选扩展 | [可选扩展：图表与大屏](visualization.md) | zui-extras 功能开关、图表、指标卡与大屏 |
-| 应用装配、平台与可移植性 | [应用装配、平台与可移植性](platform.md) | WidgetHost、窗口生命周期、跨屏 DPI、后端升级与 MCU 边界 |
-| 跨层约束 | [模块分层与依赖约束](module-boundaries.md) | 依赖方向、状态所有权与服务注入 |
-| 实施计划 | [未完成事项与实施约束](implementation-plan.md) | 待实现、待验收与验收门槛 |
+## 常用主题
 
-## 阅读顺序
+- 应用：[依赖与启动](guide.md#entry) · [状态与后台任务](guide.md#state) · [宿主与窗口](guide.md#host)
+- 界面：[布局滚动](guide.md#layout) · [虚拟列表](guide.md#virtual-list) · [控件](guide.md#controls) · [主题图标](guide.md#appearance)
+- 内容：[纯文本与草稿](guide.md#text-input) · [富文本](guide.md#rich-text) · [图片与绘制](guide.md#graphics) · [图表大屏](guide.md#extras)
+- 内部：[模块依赖](internals.md#architecture) · [节点身份](internals.md#runtime) · [事件与焦点](internals.md#events) · [渲染缓存](internals.md#rendering) · [平台](internals.md#platform)
+- 验证：[示例](guide.md#examples) · [专项检查](internals.md#validation) · [待验收](roadmap.md#acceptance)
 
-- 应用开发：统一应用入口 → 平台装配 → 布局 → 控件 → 主题与外观。
-- 自定义控件：模块边界 → 核心运行时 → 绘制与文字契约。
-- 后端适配：模块边界 → 渲染 → 平台与可移植性。
-- 图表与大屏：可选扩展 → 布局和渲染 → 实施计划。
-
-合并不改变 crate 边界：同一专题涉及多个层时，契约、控件实现和平台适配仍遵守各自模块职责。
+完整参数与错误类型查源码 rustdoc，可运行程序见 [examples](../examples/README.md)。文档维护遵循：用法写指南，契约写内部机制，待办写路线图；同一事实只维护一处，其余使用链接。能力与验证状态变化时同步更新对应入口。

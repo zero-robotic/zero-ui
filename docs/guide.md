@@ -1,0 +1,501 @@
+# 应用开发指南
+
+[文档索引](README.md) · [内部机制](internals.md) · [路线图](roadmap.md)
+
+本文说明应用接入和关键交互规则。完整参数查源码中的 rustdoc，运行示例查 [examples](../examples/README.md)。代码片段省略了业务模型及错误处理，不是独立程序。
+
+## 导航
+
+- [依赖与启动](#entry)
+- [状态、事件与后台任务](#state)
+- [布局与滚动](#layout)
+- [虚拟列表](#virtual-list)
+- [控件选择与交互](#controls)
+- [纯文本与草稿](#text-input)
+- [富文本编辑](#rich-text)
+- [主题与图标](#appearance)
+- [图片与自定义绘制](#graphics)
+- [图表与大屏](#extras)
+- [宿主、焦点与窗口](#host)
+- [运行与验证入口](#examples)
+
+<a id="entry"></a>
+
+## 统一应用入口
+
+`zui` 面向业务项目，重导出已有 crate 的公开接口并提供默认桌面装配。它不复制类型或控件实现；底层 crate 不依赖 `zui`，自定义平台和服务仍可独立使用底层接口。
+
+### 引入
+
+```toml
+[dependencies]
+zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["cpu", "system-fonts", "clipboard"] }
+```
+
+本地开发可将 `git` 换为 `path = "/path/to/zui/crates/zui"`。Git 使用方应在团队中固定 revision 并提交 Cargo.lock。默认特性只有 `gpu` 和 `system-fonts`，不同时编译两种渲染器。
+
+| 特性 | 能力 |
+| --- | --- |
+| `desktop` | winit 窗口、应用宿主、Taffy 布局与 Parley 文字；不选择渲染器 |
+| `cpu` | desktop 与 CPU 渲染/软件呈现 |
+| `gpu` | desktop 与 GPU 渲染 |
+| `system-fonts` | desktop 与系统字体发现；关闭时自行注册字体 |
+| `clipboard` | desktop 与原生纯文本剪贴板；Desktop.host 自动注入 |
+| `clipboard-wayland` | clipboard 与 Wayland data-control 支持 |
+| `image` | 公开 `zui::image` 图片解码接口 |
+| `charts` | 公开 `zui::extras` 图表能力 |
+| `dashboard` | charts 与大屏组合控件 |
+
+无默认特性、也未选择 desktop 时，只有公共契约、核心、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。仅开启 desktop 或 system-fonts 不足以呈现窗口，运行应用还需启用 cpu 或 gpu。
+
+CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注意 Cargo 特性会在同一依赖图中合并：其他依赖若开启 GPU，单处 `default-features = false` 无法关闭它。image 关闭只隐藏入口的图片解码 API；渲染器目前仍通过 zui-vello 引入 zui-image，用于位图字形处理，因此不能声称关闭 image 就消除 PNG 依赖。
+
+### 使用
+
+```rust,ignore
+use zui::prelude::*;
+use zui::app::reactive::ReactiveApplication;
+use zui::widgets::{ButtonView, TextView, column};
+
+let mut desktop = Desktop::default();
+let families = desktop.text_mut().resolve_families(&[])?; // system-fonts
+let model = ReactiveApplication::new(|scope, events| {
+    Counter::create(scope, events, families) // 业务组件
+});
+desktop.run(WindowConfig::default(), Backend::default(), model)?;
+```
+
+完整可运行组件见 `examples/minimal`，其生产和测试依赖都只有 `zui`。Desktop 持有自己的文字服务，没有全局字体或隐式服务查找。关闭系统字体时通过 `desktop.text_mut().register_font(...)` 注册字体。`with_limits` 设置树预算，`host` 返回公开 WidgetHost，允许继续配置；需替换布局或文字引擎时直接使用 `zui::app::WidgetHost::new`。
+
+常用入口：`zui::api`、`types`、`paint`、`platform`、`core`、`theme`、`widgets`；desktop 下提供 `app`、`layout`、`text`。小型 prelude 只包含 View、ActionId、常用几何/样式值、WindowConfig，以及 desktop 下的应用契约和 Desktop。控件及响应式状态显式从各模块导入，避免大型通配符导出。
+
+<a id="state"></a>
+
+## 应用状态与绑定
+
+推荐应用范式是声明式 View、有明确作用域的类型化状态、属性绑定与类型化事件。`zui-app::reactive` 适配现有 `ViewApplication` / `WidgetHost`，继续使用保留式控件树、原有布局与渲染管线。旧应用的 `map_action` / `message` 不需要迁移。
+
+### 从最小应用开始
+
+`ReactiveApplication::new` 调用一次创建闭包，传入 `Scope` 与 `Events<Model>`。组件实现 `Component::view` 描述界面；窗口关闭已有默认处理。状态和事件在创建阶段建立，视图构建只读取与描述。
+
+```rust,ignore
+let count = scope.property(0_u64);
+let increment = events.on(|model: &mut Counter, _: &ButtonActivated| {
+    model.count.set(model.count.get() + 1).unwrap();
+    ViewAction::default()
+});
+```
+
+在 `view` 中读取 `count.get()` 即登记依赖。`increment.view(|action| ButtonView::themed(..., action))` 用类型化事件构造按钮；不需要自行分配 ActionId、匹配不透明载荷或发送重建消息。完整可运行代码见 [minimal](../examples/minimal/README.md)。
+
+### 状态归属和访问权限
+
+- 控件持有 hover、光标、选择区、IME 和临时编辑草稿等内部状态。
+- 页面或组件作用域持有共享选择、设置草稿和筛选条件。
+- 业务模型持有持久化数据、权限与领域规则，使用事件或后台完成回调提交结果。
+- `Computed<T>` 表达纯派生值，如按钮可用性和显示文本，不执行文件保存、网络请求等操作。
+
+`Scope::property` 返回可写 `Property<T>`；`read_only()` 返回没有写接口的 `Read<T>`。可用 `Scope::named_property` 给诊断命名，名称不参与身份和绑定。属性句柄的克隆共享同一个值，不复制业务状态。相等写入不产生变更。
+
+作用域控制写权限，组件字段持有值句柄。作用域结束后属性仍能读取最后值，写入返回 `WriteError::Disposed`；作用域注册的事件和后台结果也失效。`ScopeToken` 是弱生命周期能力，不延长组件寿命。
+
+状态归属独立于布局父子关系。移动、隐藏或重新挂载控件不会重建仍由页面持有的属性。若希望关闭子页面即清理状态，应让子页面持有自己的 `Scope`，而不是把所有状态留在应用根作用域。
+
+### 控件共享值
+
+```rust,ignore
+let size = scope.property(18.0);
+let slider = events.binding::<SliderView>(&size);
+let number = events.binding::<NumberInputView>(&size);
+
+// 在 view 中：
+slider.view(|value, action| SliderView::themed(&theme, range, value, action));
+number.view(|value, action| NumberInputView::themed(&theme, value, range, families, action));
+```
+
+绑定的属性是初始值和后续值的唯一来源。控件请求经既有动作队列写入属性，下一次准备视图时读回。没有“控件 A 监听 B，B 再写 A”的双向回调环。
+
+公共契约 `ActionView` 描述主要动作类型，`ValueView` 描述可控值和哪些动作请求修改它。当前按钮、滑块、数值输入、复选框、开关、切换按钮、单选组与文本输入已接入相应契约。第三方控件也能自行实现这些契约，核心无需注册或识别其类型。带显式构建错误的 Stepper，以及复合控件的弹层和多个动作，继续使用原有公开构建/动作接口，不隐藏它们的错误处理。
+
+数值输入中的 `-` 等未完成/无效文本留在控件内部，只有合法提交改变属性。文本输入的 Changed 更新绑定，Submitted / Rejected 不被误当作新值。若提交需要触发业务操作，可注册类型化事件处理器并明确区分动作。
+
+### 派生状态和更新边界
+
+`Read::map` 或 `Computed::new` 创建只读派生值。依赖由每次读取发现，支持条件分支；派生值当前按读取求值，不缓存计算结果。递归计算检测到环时给出诊断，避免无限递归。框架禁止派生计算和视图观察期间写入属性；用户闭包中的任意外部副作用仍需由调用方避免。
+
+属性更新立即可读；合并的是刷新工作，而非事务。所有控件动作在输入传播结束后按顺序处理，业务事件不会合并。普通 Rust 字段不会自动被观察：可以继续返回 `ViewAction::rebuild()`，或把需要自动刷新的界面数据通过属性暴露。外部业务模型可以将快照写入属性，不需要把整个业务层改写为响应式对象。
+
+### 组件区域和自动局部刷新
+
+`Region::new` / `Region::named` 创建独立观察区域，捕获所需属性和事件句柄；在父组件中放置 `region.view()`。
+
+- 单个区域变化、父视图自身没有变化时，框架定位区域并调用既有子树协调接口。
+- 父区域变化覆盖子区域；多个独立分支变化时保守重建根视图。
+- 业务不需要持有 NodeId 或选择更新节点。
+- 已隐藏的区域不参与刷新；重新挂载时读取最新状态。
+
+区域的根样式和 key 必须写在区域构建闭包内部，不能在 `region.view()` 返回后额外修改，否则下一次局部更新无法复现那些修改。同一区域实例只能挂载一次；嵌套区域应有不同的根节点。普通小页面不必拆分区域。
+
+上层使用通用 `ViewMarker` 与保留树建立关联，并验证缓存节点仍携带该标记；标记不改变 Key 匹配、布局和控件行为。控件自身的瞬时状态仍遵循原有 Key 规则，跨父节点移动不保证保留光标等内部状态；页面属性不会因此丢失。
+
+### 事件生命周期
+
+`Events::on` 注册类型化处理器，框架在执行时提供短期的 `&mut Model`，不需要长期捕获业务对象的可变借用。保留返回的 `Event<T>`；最后一个克隆释放时自动解绑。`Events::scoped(&child_scope)` 将注册关联到子页面，作用域结束即释放处理器，即使外部还留有旧事件句柄。
+
+`Events` 可克隆并用于动态创建子组件。事件 ID 在同一个应用内不复用，避免旧动作误命中新订阅。回调执行期间不持有注册表借用，因此处理器可以安全地创建或销毁子组件及其订阅。
+
+### 后台结果与外部唤醒
+
+`ReactiveApplication::with_tasks` 在创建时额外提供 `Tasks<Model>`：
+
+```rust,ignore
+tasks.spawn(
+    move || service.save(snapshot),
+    |model, result| {
+        model.apply_save_result(result);
+        ViewAction::default()
+    },
+)?;
+```
+
+工作闭包只接收拥有所有权的数据快照。完成闭包在 UI 线程取得 `&mut Model`，可以写属性并触发正常刷新。`Tasks::spawn` 是阻塞任务的便捷入口；已有异步执行器可使用 `Tasks::sender()` 和 `TaskSender::post`，无需框架依赖特定执行器。
+
+结果队列容量为 256，发送是非阻塞的，返回 Disposed / Full / Closed。成功发送后若作用域已结束，UI 仍会丢弃结果；销毁作用域不强制终止已经运行的工作线程。业务错误应作为 Result 值传回，任务 panic 由 JoinHandle 报告，应用按需要保留并检查句柄。这不是持久化消息队列。
+
+桌面后端实现下层平台契约 `EventWaker`，将外部唤醒交给 `WindowEvent::ExternalWake`，独立于业务定时器和动画。平台不携带或解释任务结果。窗口未连接时结果可排队，重连会唤醒处理；不提供 EventWaker 的自定义平台须主动驱动事件来处理结果。单独在窗口循环之外调用 Property::set 不会唤醒平台，跨线程必须通过结果队列。
+
+<a id="layout"></a>
+
+## 布局与滚动
+
+从 `zui::widgets` 导入容器，从 `zui::api::layout` 导入布局值。容器输出普通 `View`，动态子项必须使用稳定业务 Key；Key 只在同一父节点内维持身份。
+
+| 入口 | 用途 |
+| --- | --- |
+| `Container::new(child)` / `empty()` | 单子项盒子或背景占位 |
+| `row(children)` / `column(children)` | 横向/纵向 Flex；可配置伸缩和换行 |
+| `grid(columns, children)` | Grid 自动放置与固定、百分比、auto、fr 轨道 |
+| `stack(children)` | 同一内容区域叠放，后面的子项在前景 |
+| `ScrollView::vertical` / `horizontal` / `both` | 有限视口中的普通滚动内容 |
+
+```rust,ignore
+use zui::api::layout::{Dimension, Edges};
+use zui::widgets::{ScrollView, column};
+
+let content = column(items).build();
+let list = ScrollView::vertical(content)
+    .keyed("devices")
+    .style(|s| {
+        s.width = Dimension::Percent(1.0);
+        s.height = Dimension::Length(240.0);
+        s.padding = Edges::all(12.0);
+    })
+    .build();
+```
+
+### 尺寸和对齐
+
+尺寸为逻辑单位、border-box。`Length` 固定尺寸；`Percent` 相对于包含块，不能在父尺寸不确定时按屏幕尺寸计算；`Auto` 由内容与布局规则决定。`grow` 分配剩余主轴空间，不保证等宽；`shrink` 控制收缩。固定视口中的弹性子项必要时设置 `min_width/min_height = Length(0.0)`，允许小于内容自然尺寸。
+
+`MinContent/MaxContent` 可用于 width、height、basis，不能用于 min/max 尺寸。Flex 的 `align` 控制交叉轴、`justify` 控制主轴；Stack 的 `align` 控制垂直、`justify_items` 控制水平，子项通过 `align_self/justify_self` 覆盖。Stack 自动尺寸取子层最大贡献，不累加高度；不接受非零 gap、wrap 或显式轨道。
+
+构造器管理布局 kind；`style` 修改其他属性。`background/radius/border` 配置容器表面；圆角不会自动裁剪子内容。`clipped(true)` 约束绘制和命中。普通容器表面不命中，透明颜色也不会让其他可命中的控件自动穿透。Stack 本身不提供模态、Portal 或弹层关闭行为。
+
+### 滚动与滚动条
+
+滚动轴必须有有限视口约束；完全自动尺寸会随内容增长，不一定产生滚动范围。纵向内容按视口宽度换行，横向/双向可采用自然宽度。普通滚动只改变偏移和绘制，内容/视口变化后夹取到有效范围。
+
+滚轮、方向键、PageUp/PageDown、Home/End、轨道翻页和滑块拖动共享滚动状态。实际移动时消费滚动；边界未移动时可冒泡到外层，不分配同一事件的剩余位移。`scrollbar(None)` 隐藏滚动条但保留其他滚动方式；覆盖式滚动条不占布局空间，应给内容留出适当内边距。滑块使用细圆角外观，输入命中与绘制几何保持一致。
+
+<a id="virtual-list"></a>
+
+## 虚拟列表
+
+普通 ListBox/ScrollView 仍持有全部内容。大量行使用 `VirtualListView`，只创建可见项和预加载项；行工厂必须可重复调用、无 I/O 副作用，并返回有稳定业务 Key 的 View。
+
+| 模式 | 适用情况 | 更新规则 |
+| --- | --- | --- |
+| `new(count, row_height, factory)` | 统一行高 | 固定索引不分配逐行尺寸数组 |
+| `variable(Rc<[f64]>, factory)` | 已知逐行高度 | 普通重建 clone 原 Rc；新数组触发 O(N) 索引重建 |
+| `measured(count, estimate, data_revision, factory)` | 高度由内容决定 | 未测量行使用估值，可见行由实际布局修正 |
+
+`overscan` 是每侧额外行数，默认 2；`max_realized` 默认 512，超限在调用工厂前拒绝。`index_limits` 控制索引资源，不能代替树节点、文本及应用数据预算。零视口不创建行。
+
+自动模式在宽度、字体 epoch、count、估值、gap 或 `data_revision` 变化时重建高度缓存。内容、字号、行样式、排序或业务身份变化时，应用须增加 `data_revision`。估值应接近实际高度，避免触发行数预算或布局收敛上限。
+
+`preserve_visible_anchor` 保持首个可见逻辑索引及项内偏移，自动模式默认开启。它不识别业务 Key：排序、过滤、插入或删除时由应用重新定位，不能沿用旧索引锚点。
+
+`scroll_to(offset, revision)` 与 `scroll_to_index(index, alignment, revision)` 支持像素/索引跳转；相同请求不会在普通重建时反复拉回位置。对齐支持 Start、Center、End、Nearest。跳转与获取焦点是两个步骤，先完成布局，再按业务 Key 查找新节点，不能保存旧 NodeId。
+
+`on_navigate(ActionId)` 可生成 `VirtualListNavigate`，由应用完成“确认目标业务行 → 更新索引定位 → 布局后在 `take_focus_request` 选择首/末可聚焦后代”。未启用时仅遍历已挂载树；`navigable_rows(Rc<[usize]>)` 声明可聚焦行，索引须严格递增、无重复且在范围内；重排或禁用状态变化时同步更新。虚拟 DataGrid 不会自动装配这条跨行链路。
+
+离屏行回收会清理焦点、捕获和组合输入；业务值放模型，编辑草稿使用 [TextInputDraft](#text-input)。`compact_index(max_scratch_bytes)` 显式压缩恢复默认估值的索引路径，不淘汰仍有效的测量；在维护时调用并触发布局，不能每次滚动都压缩。
+
+<a id="controls"></a>
+
+## 控件选择与交互
+
+除文本编辑器外，受控控件通常只报告操作意图：应用接受后更新模型，再重建描述；不回写则显示原值。动作绑定或禁用状态变化应取消未完成手势。常用构造入口是 `XxxView::themed`，具体事件、错误及样式字段查对应 rustdoc。
+
+### 基础控件
+
+| 控件 | 关键行为 |
+| --- | --- |
+| Button / ToggleButton | Button 发出激活；Toggle 发出切换请求。鼠标在原目标内释放激活，Space 松开激活，Enter 首次按下激活；Escape/失焦取消 |
+| CheckBox | 受控勾选及混合态；应用解释业务含义 |
+| RadioGroup | 稳定选项 ID、受控单选；禁用项跳过 |
+| Switch | 受控布尔值，动画不改变业务确认规则 |
+| SegmentedControl | 单选分段组；零间距共享外框，活动项承载键盘导航 |
+| Slider | 水平有限数值范围；拖动连续提出值，应用回写；范围/绑定变化取消旧手势 |
+| NumberInput | 非法数字草稿留在控件；Enter 校验，Escape/失焦恢复确认值；Up/Down 请求步进 |
+| Stepper | 组合增减按钮与范围检查，构建错误须显式处理 |
+| Progress | 确定进度与不确定动画；不确定动画按宿主时间调度 |
+
+禁用通常阻止交互，不代表透明穿透。数值必须有限并满足各控件范围约束；不要把控件校验当作业务权限校验。
+
+### 列表、页签与折叠
+
+| 控件 | 状态与生命周期 |
+| --- | --- |
+| ListBox | `selected` 单选；`multi_selection` 受控多选；`activation_only` 只在确认时提交，与多选互斥 |
+| Tabs | 稳定 TabId，仅挂载选中页；重排保留同页身份，切页卸载旧页 |
+| Disclosure | `expanded` 由应用确认，收起卸载内容；disabled 只禁止标题，不禁用内容 |
+| Accordion | Single/Multiple 展开策略，均允许全收起；稳定 AccordionId，重排保留仍挂载内容 |
+
+ListBox 占一个 Tab 停靠点，方向键、分页和字符前缀定位移动活动项。字符搜索按单次事件进行 Unicode 小写前缀匹配，不做拼音、累积搜索或 IME 搜索。多选支持 Ctrl/Command 切换、Shift 范围、Ctrl/Command+A；过滤或折叠隐藏的已选数据由应用维护。所有行和排版驻留，海量数据应使用虚拟列表。
+
+Tabs 默认紧凑横向布局，`compact=false` 等宽。`closable` 显示关闭按钮并支持 Ctrl/Command+W；`reorderable` 启用同栏拖动排序及 Ctrl/Command+Shift+左右键。应用处理 `TabCloseRequested/TabReorderRequested` 后更新顺序和选择。`detachable` 仅产生拖出请求，不创建独立窗口。关闭当前页需选择有效替代项或 None；持久页面数据和草稿由应用保存。
+
+Accordion 标题支持上下/Home/End 导航，导航只移动焦点，Space/Enter 切换展开；内容中的按键不参与标题导航。所有标题仍构建，适合有限数量的设置分组。
+
+### 树、表格与表单
+
+| 控件 | 用法与限制 |
+| --- | --- |
+| TreeView | 应用持有 expanded/selected；支持加载状态、多选、普通树移动请求和固定行高虚拟树 |
+| TableView | 只读文本表格、行选择与排序请求；排序由应用执行 |
+| DataGridView | 文本编辑、校验、列宽请求、固定表头、虚拟行及自定义单元格 |
+| SplitterView / SplitPaneView | 同一实现的两个名称；两栏比例、拖动和键盘调整，不是停靠系统 |
+| Form/FormField | 标签、帮助、必填标记及错误展示；应用负责校验与提交 |
+| GroupBox / Separator | 分组边框、横向或纵向分隔线 |
+| Toolbar / StatusBar | 组合任意 View，不注册系统菜单或全局快捷键 |
+
+TreeView 的 Unloaded/Failed 分支展开时发出加载请求，应用应先置 Loading 再异步回写。普通树拖放语义是“移入目标节点”，应用负责权限和结构更新；虚拟树不支持拖放组合。`build_virtual` 仅减少可见节点，仍保留完整输入及展平数据。
+
+DataGrid 默认文本编辑器在 Enter 发出 `CellEdited`，失焦不自动提交；应用回写 rows 或设置 cell_errors。`cell_factory` 可返回任意 View，自定义编辑器自行发出应用事件。`drafts` 按 CellAddress 保存稳定 TextInputDraft；`virtual_rows` 的 revision 在内容、顺序、字体或错误提示变化时递增。表头与正文共享横向滚动，冻结列、范围选择等见路线图。
+
+### 下拉、菜单与弹层
+
+Select 是非编辑选择，ComboBox 是独立可编辑控件。ComboBox 的 query、selection 和打开状态由应用控制；支持子串搜索、`allow_custom` 自由文本及多选，过滤不删除隐藏选项的选择。Tab 从输入框进入候选列表，全选只作用于匹配项；远程搜索由应用提供结果。
+
+Popup 挂载在视口大小的覆盖层 Stack 中，Anchor 使用该覆盖层的局部逻辑坐标。通过 `map_action_with_tree` 和 `Tree::presented_bounds(source)` 获取已提交的场景边界，再换算到覆盖层。滚动、布局或窗口变化后应用须更新锚点；示例会在尺寸/DPI 变化时关闭并在重开时重取边界。
+
+交互 Popup 建立焦点作用域：Tab 不越界，外部指针点击被消费，移除后恢复仍可用的旧焦点。Escape/外部点击发送关闭请求；`close_on_outside=false` 只禁用外部点击关闭。被动 Popup 不占焦点，内容应为非交互控件。
+
+Dialog/MessageBox 在同一窗口内复用 Popup。`show_title` 与 `show_close_button` 独立配置；关闭按钮发送关闭请求而非确认结果。正文滚动，标题和操作区固定；隐藏按钮不等于禁止 Escape 取消。Tooltip 默认延迟显示，不命中也不占焦点。
+
+Menu/MenuBar/ContextMenu 由应用维护 open_path 并执行命令。菜单快捷键需应用主动解析；分隔项、禁用项不激活。`MenuBehavior` 默认悬停延迟 180ms、朝向子菜单容错 350ms、键盘后指针抖动阈值 4 逻辑像素；点击/键盘立即打开。共享焦点作用域及有期限的悬停切换不等于原生系统菜单。
+
+### 日期、文件、颜色与通知
+
+| 控件 | 应用责任 |
+| --- | --- |
+| Calendar / DatePicker / DateRangePicker | 提供月份、日期及范围；Date 为 1–9999 公历年，不含时区或系统当前日期 |
+| TimePicker | 严格 HH:MM:SS，Enter 确认，非法输入保留草稿；不含时区或闰秒 |
+| FilePicker | 提供目录与条目，处理打开/保存/进入目录请求；控件不读写磁盘，不是原生文件对话框 |
+| ColorPicker | RGBA8、十六进制、HSV 平面/色相条；不是系统屏幕取色器 |
+| Notification / Toast | 应用拥有通知队列；Toast 默认 3 秒自动隐藏，id/revision 不变不会重启计时 |
+| Breadcrumb / Pagination | 应用处理导航和查询；分页从 1 开始，页码窗口有界 |
+
+HSV 与 RGBA 事件可同时出现，避免重复业务副作用；保存 `HsvChanged.hsv` 可在饱和度/亮度为零时保留色相。文件扩展名过滤和名称检查不能替代路径规范化、权限检查及覆盖确认。
+
+<a id="text-input"></a>
+
+## 纯文本与编辑草稿
+
+TextView 展示文字，字体由文字服务解析；TextInputView 用于单行，TextAreaView 复用同一编辑引擎并允许多行。单行拒绝换行、Tab 和控制字符，不自动删去粘贴中的非法字符。TextArea 的 Enter 插入换行，Tab 保留焦点遍历；超大文档分块能力见路线图。
+
+### 本地编辑与外部回写
+
+TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通过“不回写模型”拒绝的请求。
+
+| 外部更新 | 编辑状态 |
+| --- | --- |
+| text 与上次描述相同 | 保留本地草稿、选区和历史 |
+| text 改成当前本地文本 | 视为确认，保留历史 |
+| text 改成其他内容 | 替换缓冲，光标置末尾并清空历史 |
+| revision 或编辑预算改变 | 强制开始新编辑状态 |
+
+`Submitted` 表示单行 Enter 提交，`Rejected` 报告过滤、预算或几何错误。`read_only` 保留选择和复制，`disabled` 禁止聚焦编辑。placeholder 不进入文本值；invalid 只标记校验态；password 按字素掩码并禁止复制/剪切，但模型、历史与内存仍保留原文。
+
+导航/删除遵循 Unicode 字素；Shift 扩展选择，Ctrl/Super 支持全选、剪贴板和撤销。词级操作使用统一 Control 绑定，尚未实现平台化快捷键。双向文字的光标位置与 affinity 由布局快照提供，不能只按字节加减实现视觉移动。
+
+### 草稿回收和内存
+
+应用按业务记录及字段保存 `TextInputDraft`，通过 `with_draft` 绑定。卸载移交已提交文本、选区、历史和滚动；重新挂载按相同外部同步协议恢复。每个句柄只允许一个活动编辑器，重复绑定返回 DraftInUse。
+
+草稿不保留焦点、捕获、拖选、IME 预编辑或排版缓存。`clear` 丢弃空闲内容；`release_history` 仅释放空闲撤销/重做，保留文本和选择。活动状态应通过控件读取编辑内存，不能把草稿返回 DraftInUse 当作零占用。
+
+`TextInputDraftCache<K>` 提供有界登记和显式维护。满额新 Key 返回 EntryLimit，不自动驱逐；`maintain(bytes, HistoryOnly)` 先清理最久未访问的空闲历史，可能无法达标。只有显式选择 DiscardIdleDrafts 才继续丢弃文本/选区，可能丢失未同步到业务模型的编辑。维护不释放登记名额；`remove` 仅移除空闲项。
+
+这些预算仅覆盖所声明载荷，活动编辑器、Key、分配器、模型副本、文字及渲染缓存另计。维护应由应用在明确时机执行，不放在每帧绘制或行工厂内。
+
+### 输入法与剪贴板
+
+预编辑是独立显示快照，不修改已提交值或历史；Commit 作为一次撤销单元。失焦、禁用、只读或外部替换会结束旧会话。候选位置随实际布局、滚动及 DPI 桥接更新；真实平台验收状态见[路线图](roadmap.md#acceptance)。
+
+启用 `zui/clipboard` 后 Desktop 注入原生纯文本剪贴板；自定义宿主可用 `with_clipboard`。未配置返回 Unavailable。剪切先复制成功再删除；粘贴先完整校验再一次性替换；失败不改变编辑状态。Wayland 支持还取决于合成器。默认 OS 适配不提供富文本 HTML/MIME。
+
+<a id="rich-text"></a>
+
+## 富文本编辑
+
+富文本数据和事务契约位于 `zui-api::text`，排版由 `zui-text` 实现，编辑会话和控件由 `zui-widgets` 提供。通过统一入口使用时，分别对应 `zui::api::text`、`zui::text` 和 `zui::widgets`。Markdown 解析、隐藏语法标记、源码映射和导入导出策略属于应用。
+
+`RichText` 是不可变交换快照，应用仍可持有 rope、AST 等自身模型。样式区间使用 UTF-8 字节范围并校验字符边界，导航和删除遵守扩展字素边界；选区位置携带 affinity。`SpanStyle` 支持字重、斜体、字号、字体、前景/背景色、下划线和删除线。样式片段参与同一段落整形、换行和基线计算；绘制、命中、光标、选区和 IME 查询共享最终布局。不支持富文本的 TextService 明确报错，不静默退化。
+
+纯文本 `TextInput` 的 revision 重置协议保持原有语义；富文本使用下面的版本确认协议，两者不能混用。
+
+### 数据与编辑会话
+
+- `zui-api::text::{RichText, SpanStyle, RichEdit, RichSelection, PositionMap}`：不可变快照校验、顺序非重叠样式区间、原子替换与完整样式覆盖。样式空隙继承基础样式。格式事务的位置映射为恒等映射。
+- `TextService::layout_rich`：富文本能力为显式扩展；Parley 实现统一整形后导出字形颜色、背景和装饰线，并保留同一布局的几何。
+- `zui_widgets::rich_edit::RichEditor`：公开编辑会话；`transact` 原子提交多操作，每步范围相对于上一步结果，返回顺序位置映射。`insert`、`paste`、`format`、`delete` 和 `undo/redo` 共用事务路径。
+- `EditRequest` 包含 base_version/version、操作、位置映射、选区与结果快照。应用按请求顺序更新自己的模型，再 `acknowledge(version, snapshot)`；可以合并确认到较新请求，但不能把修改后的快照冒充确认。需要拒绝/变换编辑时，明确 `replace_external` 开始新会话。目前未实现跨外部替换保留历史的重基协议。
+- 预编辑只改变 `display_document/display_selection`，不改变已提交文档与历史；确认旧请求不会清除较新本地内容或预编辑。`commit_preedit` 是单独撤销单位，失败保留预编辑。正常格式、导航及文档事务在组合期间返回 Composing，不会暗中中断输入法。
+- 自定义控件可直接使用 `navigate`、`selection_at`、`set_selection`、`delete_range`、`transact` 修正显示位置或变换操作，无需访问 TextInput 私有实现。Markdown 源码映射仍由应用实现。
+- 历史当前保留有界快照，待确认队列也受数量和负载上限约束；达到上限返回 BudgetExceeded 并保持原状态。布局缓存和可见区域处理见下文；有界快照历史不等于 rope 存储，超大文档应用仍可自管存储。
+
+### 富文本控件接入
+
+`RichTextInputView` 已接入公共 RichEditor，普通输入框保留原行为。应用收到 `RichTextInputEvent::Edit` 后回写 `document` 和 `version`；只有切换文档或明确拒绝/替换时才改变 `session`。`State` 事件可同步工具栏的选区、当前样式、组合状态、版本与撤销能力；错误通过 `Rejected` 和控件的 `sync_error` 查询暴露。
+
+控件提供拖动/Shift 选择、方向键/单词/行导航、Ctrl/Cmd+A/C/X/V/Z、粗体/斜体命令、滚动和预编辑。测量与最终 prepare 使用相同文字服务；绘制、命中、选区与候选位置查询同一份准备结果。候选区域固定在视口有效边界内，滚动使光标暂时离开视口也不会把 IME 目标变成空值。样式背景先绘制，选区再覆盖其上，最后绘制字形和装饰。
+
+### 扩展剪贴板
+
+`Clipboard::read_format/write_formats` 支持 MIME 数据交换，默认实现保留 UTF-8 纯文本。`RichClipboardCodec` 由应用实现格式优先级、导入和导出，`RichTextInputView::clipboard_codec` 接入 Ctrl/Cmd+C/X/V。复制总是附带纯文本备选，粘贴检查负载预算后作为一个撤销单元；剪切必须复制成功才删除。桌面默认剪贴板适配仍只接受纯文本；需要原生 HTML/MIME 时应用注入支持这些格式的 Clipboard 服务，
+
+### 段落样式与排版复用
+
+`RichText::with_paragraphs` 接受每个 LF 段落的 `ParagraphStyle`（含末尾空段）；支持对齐、行高、段前后间距、首行/悬挂缩进。`RichEdit::Paragraph` 修改选区涉及的整段并返回覆盖段落的变更范围；位置映射保持恒等。插入换行继承所在段落的样式，删除分隔符后保留前段样式；完整文档替换使用传入文档属性，保证撤销请求在应用重放后与会话快照相同。
+
+排版和缓存机制见[文字服务](internals.md#text)；CRLF 不暴露中间光标，末尾换行保留可编辑空段。
+
+`layout_rich` 返回全文最终布局；长文档编辑使用下文的 RichViewport，仅布局可见区域。
+
+### 原子行内图片
+
+`InlineObject` 包含 UTF-8 字节位置、共享 ImageResource、逻辑尺寸和距顶部的基线。`RichText::with_objects` 要求位置递增、唯一且指向独立的 U+FFFC 字素，校验尺寸和基线；U+FFFC 占三字节，前后是唯一可编辑边界。未关联对象的 U+FFFC 仍作为普通文字处理。图片资源共享所有权，编辑预算计入对象元数据，图像像素预算由图像/绘制服务管理。
+
+图片与字形共享布局和几何，选区包含对象矩形，标准控件在选中图片上绘制边框。
+
+替换、切片、复制、粘贴、删除和历史均携带对象元数据并更新字节位置。图片为单一字素，因此 Backspace/Delete 不会拆分；不接受把组合附加符连接到占位符而破坏其原子边界的快照，失败保持原状态。Markdown 图片语法与图片文件加载仍由应用负责。
+
+### 可见段落布局与滚动锚点
+
+`zui-widgets::rich_viewport::RichViewport` 通过公共 `TextService` 实现可复用的可见区域布局，已接入 `RichTextInput`。它保留段落高度索引，仅准备可见段落、预取邻段以及选区端点邻段；离屏段落的字形和几何释放，高度在首次测量前为估值。返回快照仅包含已准备段落，离屏位置的光标查询返回 `UnpreparedPosition`。全文 `layout_rich` 仍可供导出或短文本调用。
+
+内容变化保留相同前后段的布局，宽度/字体变化使段落布局失效。重排以视口顶部的文本位置和行内偏移恢复滚动；前方编辑先映射文本锚点，再更新高度索引。CRLF 在局部排版中去除分隔回车，同时保留全文位置。滚动触发布局准备，候选区域与绘制继续引用同一结果。
+
+### 应用独立源码模型示例
+
+`examples/rich-editor` 是独立 workspace 应用，使用标准 `RichTextInputView`，未复制 TextInput 内部逻辑。应用侧 `MarkdownModel` 保存源码、显示快照、版本及带 affinity 的 UTF-8 源码映射；逐条重放 `EditRequest.edits` 并与请求快照核对后正常确认，不通过修改 session 来回写。
+
+编辑区支持富文本输入，下面展示应用生成的源码及选区位置。解析/序列化明确限定为非嵌套粗体、斜体和行内代码的示范，非 CommonMark 实现；不支持的组合属性仍保存在 rich snapshot，具体限制见[示例 README](../examples/rich-editor/README.md)。生产项目应使用自身 AST 和保真序列化策略。
+
+<a id="appearance"></a>
+
+## 主题与图标
+
+主题提供语义配色、字号、间距和 `ControlMetrics`；字体族由应用提供。`themed` 在构建描述时解析主题，修改主题后需重建描述；仅改颜色通常只重绘，字号或尺寸变化需布局。主题不扫描字体或跟随系统设置。
+
+统一交互配色优先级是禁用 > 按下 > 悬停 > 正常，选中态在该配色内独立处理。键盘焦点提示独立于填充，鼠标获得焦点不额外显示普通控件焦点环；输入框优先显示校验错误边框，其次显示实际编辑焦点。
+
+`Icon` 使用共享的 24×24 单色矢量路径；`Icon::custom(path, stroke_width)` 支持填充或描边。Button/ListItem 有独立图标槽位；图标尺寸和颜色由控件样式决定。不依赖图标字体，不包含 SVG 解析或多色图标。
+
+<a id="graphics"></a>
+
+## 图片与自定义绘制
+
+### Image 与 PNG
+
+`ImageView::new(resource)` 默认 Contain、居中、Bilinear；其他 fit 模式为 Cover、Fill、None。资源像素尺寸作为固有逻辑尺寸，DPI 由渲染帧统一处理。显式布局尺寸、padding 和首选宽高比控制盒子；纯像素替换与尺寸变化应分别触发绘制/布局。
+
+启用 `zui/image` 后使用 `zui::image::decode_png(bytes, DecodeLimits)`；文件和网络读取由应用负责。解码限制必须在创建资源前执行，`ImageLimits` 本身不能限制此前的解码分配。像素格式及资源身份见[内部机制](internals.md#resources)。
+
+需要后台解码时显式依赖 `zui-image` 并启用 `worker`，使用 PngDecodeWorker 的 `try_submit/try_receive`。容量包含排队、执行中和未取回结果；满载立即返回 Full。按请求 ID 丢弃过期结果，仍须取回以释放名额。worker 不唤醒窗口，应用安排有限轮询或通知；Drop 不等待当前解码结束。容量不等于总内存预算。
+
+### Canvas 与自定义 Widget
+
+CanvasView 接收自然尺寸及 `(context, painter)` 回调，适合被动网格、刻度和装饰。坐标为节点局部坐标，使用 `content_bounds` 扣除 padding；默认裁剪内容，零尺寸不调用回调。Canvas 不命中、不聚焦；绘制回调不得执行 I/O 或修改业务状态。
+
+绘制可使用公共 Path、图片和已排版字形；圆、椭圆及圆角矩形由公共路径构造器提供。需要输入、动画或生命周期时实现 ViewSpec/Widget，参考[自定义控件示例](../examples/custom-widget)。内部协议见[运行时](internals.md#runtime)。
+
+<a id="opengl"></a>
+
+### OpenGlView
+
+单独依赖 `zui-opengl`，普通控件与默认 zui 入口不增加 GL 依赖。Windows/macOS 创建独立上下文和 FBO，再同步回读为 ImageResource；CPU/GPU 渲染器都可显示，但 GPU 路径需要重新上传，不是零拷贝。
+
+在初次显示和 ScaleChanged 时同步 `scale_factor` 并重建。`request_redraw()` 更新 revision，仍需应用触发重建；`frame_interval` 请求连续帧，不保证目标 FPS。`visible=false` 暂停绘制/输入；父级裁剪不会自动设置该标志。
+
+GL 回调固定在宿主线程，macOS 必须主线程。initialize/resize/render/destroy 中上下文可用，input 只改 CPU 状态；不要切换上下文、删除框架 FBO 或跨线程使用对象。destroy 必须容忍部分初始化失败。错误释放会话并显示 fallback_color，修改 revision 才重试。
+
+默认 Opaque 强制 alpha=255；Straight 转预乘，Premultiplied 要求 RGB≤alpha。图像回读自动翻转行序，业务输出 sRGB 编码字节并自行设置混合/深度等 GL 状态。单采样目标；业务 MSAA 需 resolve 到框架 FBO。自管 Tree 时顺序为 layout → advance_animations → scene。
+
+<a id="extras"></a>
+
+## 图表与大屏
+
+`charts` 启用 `zui::extras::charts`，`dashboard` 同时启用 charts 和大屏组合。采样、网络、格式化与刷新频率归应用，扩展组件不自行建立线程或持续帧循环。
+
+| 组件 | 数据与行为 |
+| --- | --- |
+| Sparkline | 等间隔不可变样本，None 保留槽位并断线；最多 65,536 槽位，超量由应用显式降采样 |
+| SparklineHistory | 固定容量环形历史；满额淘汰最旧槽位，snapshot 供界面读取，旧快照仍有效 |
+| MetricCard | 标题、数值、单位、变化说明均为应用格式化字符串，可组合趋势图；不计算同比环比 |
+| DashboardPanel | 切角装饰面板与内容布局；装饰不等同于多边形内容裁剪 |
+
+Sparkline 的 range=None 使用有效样本极值；常量序列居中，空数据不绘制。指定范围须有限且递增，超界值饱和到边界；面积填充到底部，不是数值零线。绘图每次按样本全量构造路径；环形历史有界不代表快照、缓存和整个进程内存有界。
+
+MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展示文字，不只靠颜色。完整多系列图表、坐标轴和大屏效果体系属于路线图。
+
+<a id="host"></a>
+
+## 宿主、焦点与窗口
+
+普通应用优先使用 Desktop；替换布局/文字服务时使用 `WidgetHost::new(model, layout, text, limits)`，构造前完成字体注册。`ViewApplication` 的 view 描述 UI，map_action/message 处理业务动作，update 处理窗口及未消费输入。
+
+改变描述后返回 `ViewAction::rebuild()`，退出返回 exit，定时工作设置 window.wake_at。仅请求窗口重绘不会自动重建 View。不要将 NodeId 存为长期业务身份。
+
+`take_focus_request(&Tree)` 在重建和布局成功后消费一次性焦点意图，返回 Focus 或 Clear；None 保持原焦点。先按业务 Key 查找当前且可用的后代；焦点请求可自动滚入，但滚入失败不回滚已变化的焦点。
+
+WindowConfig 的 decorations、close/minimize/maximize_button 和 resizable 是原生能力请求，平台显示可能不同。隐藏关闭按钮不能阻止系统退出请求。自绘标题栏通过 NativeWindow 的 drag_window/set_minimized/set_maximized 操作；拖动须由鼠标按下触发，不支持的后端明确返回错误。
+
+<a id="examples"></a>
+
+## 运行与验证入口
+
+在仓库根目录运行；外部业务项目应使用自己的包名。完整参数见各示例 README。
+
+```sh
+cargo run -p minimal --no-default-features --features cpu
+cargo run -p settings -- cpu
+cargo run -p widget-gallery -- cpu
+cargo run -p rich-editor -- cpu
+cargo doc -p zui --no-deps --open
+```
+
+| 想查看 | 入口 |
+| --- | --- |
+| 单依赖接入 | [minimal](../examples/minimal/README.md) |
+| 状态绑定、后台任务 | [settings](../examples/settings/README.md) |
+| 传统控件与交互 | [widget-gallery](../examples/widget-gallery) |
+| 应用自有 Markdown 模型 | [rich-editor](../examples/rich-editor/README.md) |
+| 自定义 Widget | [custom-widget](../examples/custom-widget) |
+| 大屏组合 | [dashboard](../examples/dashboard) |
+| 离屏绘制、原生窗口专项 | [render-check](../tools/render-check)、[window-check](../tools/window-check) |
+
+修改框架后的检查入口集中在[内部机制](internals.md#validation)，未完成能力和真实环境验收集中在[路线图](roadmap.md)。
