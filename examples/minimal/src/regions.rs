@@ -1,8 +1,8 @@
 //! Cross-layer tests use only public APIs, keeping core independent of widgets.
 use super::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
-use zui_app::{ViewApplication, ViewUpdate, reactive::Region};
-use zui_platform::{WindowEvent, WindowMetrics};
+use zui::app::{ViewApplication, ViewUpdate, reactive::Region};
+use zui::platform::{WindowEvent, WindowMetrics};
 
 struct Page {
     values: [Property<u64>; 2],
@@ -65,7 +65,7 @@ fn app() -> ReactiveApplication<Page> {
         }
     })
 }
-fn flush(app: &ReactiveApplication<Page>, tree: &mut zui_core::Tree) -> bool {
+fn flush(app: &ReactiveApplication<Page>, tree: &mut zui::core::Tree) -> bool {
     match app.view_update(tree) {
         ViewUpdate::Root(view) => {
             tree.reconcile(view).unwrap();
@@ -80,7 +80,7 @@ fn flush(app: &ReactiveApplication<Page>, tree: &mut zui_core::Tree) -> bool {
 #[test]
 fn one_region_updates_without_building_parent_or_sibling() {
     let app = app();
-    let mut tree = zui_core::Tree::from_view(app.view(), Default::default()).unwrap();
+    let mut tree = zui::core::Tree::from_view(app.view(), Default::default()).unwrap();
     app.component().values[0].set(10).unwrap();
     assert!(app.view_is_dirty());
     assert!(flush(&app, &mut tree));
@@ -100,7 +100,7 @@ fn one_region_updates_without_building_parent_or_sibling() {
 #[test]
 fn moving_hiding_and_remounting_regions_preserves_page_state() {
     let app = app();
-    let mut tree = zui_core::Tree::from_view(app.view(), Default::default()).unwrap();
+    let mut tree = zui::core::Tree::from_view(app.view(), Default::default()).unwrap();
     app.component().values[0].set(42).unwrap();
     app.component().moved.set(true).unwrap();
     assert!(!flush(&app, &mut tree));
@@ -120,11 +120,11 @@ fn moving_hiding_and_remounting_regions_preserves_page_state() {
 #[test]
 fn explicit_rebuild_is_not_lost_when_a_region_is_also_dirty() {
     let mut app = app();
-    let mut tree = zui_core::Tree::from_view(app.view(), Default::default()).unwrap();
+    let mut tree = zui::core::Tree::from_view(app.view(), Default::default()).unwrap();
     app.update(
         WindowEvent::Wake,
         WindowMetrics {
-            extent: zui_types::Extent::new(100, 100),
+            extent: zui::types::Extent::new(100, 100),
             scale: 1.0,
             occluded: false,
         },
@@ -182,7 +182,7 @@ fn nested_region_reads_do_not_subscribe_parent_and_parent_updates_cover_children
             counts,
         }
     });
-    let mut tree = zui_core::Tree::from_view(app.view(), Default::default()).unwrap();
+    let mut tree = zui::core::Tree::from_view(app.view(), Default::default()).unwrap();
     app.component().value.set(2).unwrap();
     let ViewUpdate::Subtree { root, view } = app.view_update(&tree) else {
         panic!("child should update independently")

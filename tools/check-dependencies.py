@@ -12,7 +12,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALLOWED = {
     "rich-editor": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
-    "minimal": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets", "zui-core"},
+    "minimal": {"zui"},
+    "zui": {"zui-api", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
     "settings": {"zui-app", "zui-api", "zui-types", "zui-platform", "zui-layout", "zui-text", "zui-theme", "zui-widgets", "zui-core"},
     "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-cpu"},
     "opengl": {"zui-opengl", "zui-app", "zui-api", "zui-types", "zui-platform", "zui-paint", "zui-layout", "zui-text", "zui-theme", "zui-widgets", "zui-render-cpu"},
@@ -93,7 +94,7 @@ def main():
         ("cpu", {"wgpu", "wgpu-core", "wgpu-hal", "vello_gpu", "zui-render-gpu"}),
         ("gpu", {"vello_cpu", "zui-render-cpu"}),
     ):
-        for application in ("minimal", "settings", "rich-editor", "zui-render-check", "zui-window-check", "widget-gallery", "dashboard"):
+        for application in ("zui", "minimal", "settings", "rich-editor", "zui-render-check", "zui-window-check", "widget-gallery", "dashboard"):
             selected = selected_dependencies(application, ["--features", feature])
             for dependency in selected & forbidden:
                 failures.append(f"{application} {feature}-only build unexpectedly depends on {dependency}")
@@ -115,6 +116,21 @@ def main():
         selected = selected_dependencies("zui-app", features)
         if ("arboard" in selected) != clipboard_expected:
             failures.append(f"zui-app {features or 'empty'} has unexpected clipboard dependencies")
+    # The facade without desktop must not pull windowing, shaping or renderers.
+    selected = selected_dependencies("zui")
+    for dependency in selected & {"zui-app", "winit", "zui-layout", "zui-text", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
+        failures.append(f"zui without features unexpectedly depends on {dependency}")
+    for features, expected in ((["--features", "cpu"], False), (["--features", "cpu,clipboard"], True)):
+        selected = selected_dependencies("zui", features)
+        if ("arboard" in selected) != expected:
+            failures.append(f"zui {features} has unexpected clipboard dependencies")
+    default_tree = subprocess.check_output([
+        "cargo", "tree", "--offline", "--locked", "-p", "zui",
+        "--edges", "normal,build", "--prefix", "none", "--format", "{p}",
+    ], cwd=ROOT, text=True)
+    default_names = {line.split()[0] for line in default_tree.splitlines() if line.strip()}
+    for dependency in default_names & {"zui-render-cpu", "vello_cpu", "arboard", "zui-extras"}:
+        failures.append(f"zui defaults unexpectedly depend on {dependency}")
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1

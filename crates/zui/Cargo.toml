@@ -1,0 +1,35 @@
+[package]
+name = "zui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = ["gpu", "system-fonts"]
+desktop = ["dep:zui-app", "dep:zui-layout", "dep:zui-text"]
+cpu = ["desktop", "zui-app/cpu"]
+gpu = ["desktop", "zui-app/gpu"]
+system-fonts = ["desktop", "zui-text/system-fonts"]
+clipboard = ["desktop", "zui-app/clipboard"]
+clipboard-wayland = ["clipboard", "zui-app/clipboard-wayland"]
+image = ["dep:zui-image"]
+charts = ["dep:zui-extras", "zui-extras/charts"]
+dashboard = ["charts", "zui-extras/dashboard"]
+
+[dependencies]
+zui-api.workspace = true
+zui-types.workspace = true
+zui-paint.workspace = true
+zui-platform.workspace = true
+zui-core.workspace = true
+zui-widgets.workspace = true
+zui-theme.workspace = true
+zui-app = { workspace = true, optional = true }
+zui-layout = { workspace = true, optional = true }
+zui-text = { workspace = true, optional = true }
+zui-image = { workspace = true, optional = true }
+zui-extras = { workspace = true, optional = true }
+
+[lints]
+workspace = true

@@ -369,15 +369,16 @@ fn animation_wakes_do_not_consume_business_timers_and_hidden_windows_stop_animat
     assert_eq!(driver.application.animation_calls, 1);
 }
 #[test]
-fn backend_defaults_to_gpu_without_consuming_options() {
-    assert_eq!(crate::Backend::default(), crate::Backend::Gpu);
+fn backend_defaults_to_enabled_renderer_without_consuming_options() {
+    #[cfg(all(feature = "cpu", not(feature = "gpu")))]
+    let backend = crate::Backend::Cpu;
+    #[cfg(any(feature = "gpu", not(feature = "cpu")))]
+    let backend = crate::Backend::Gpu;
+    assert_eq!(crate::Backend::default(), backend);
     for arguments in [vec![], vec!["--smoke-ms", "1600"], vec!["--widgets"]] {
         let expected: Vec<String> = arguments.into_iter().map(String::from).collect();
         let mut args = expected.clone().into_iter().peekable();
-        assert_eq!(
-            crate::Backend::from_args(&mut args),
-            Ok(crate::Backend::Gpu)
-        );
+        assert_eq!(crate::Backend::from_args(&mut args), Ok(backend));
         assert_eq!(args.collect::<Vec<_>>(), expected);
     }
 }

@@ -1,15 +1,11 @@
 //! Smallest interactive example: scoped state, declarative view, typed event.
 use std::error::Error;
-use zui_api::{layout::Edges, view::View};
-use zui_app::{
-    Backend, ViewAction, WidgetHost,
+use zui::app::{
     reactive::{Component, Event, Events, ReactiveApplication},
     state::{Property, Scope},
 };
-use zui_platform::WindowConfig;
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
-use zui_widgets::{ButtonActivated, ButtonView, TextView, column};
+use zui::prelude::*;
+use zui::widgets::{ButtonActivated, ButtonView, TextView, column};
 
 struct Counter {
     count: Property<u64>,
@@ -58,23 +54,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(arg) = args.next() {
         return Err(format!("unknown argument: {arg}; expected optional cpu or gpu").into());
     }
-    // Resolve the system sans-serif family; shaping supplies script fallback.
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
-    let families = text.resolve_families(&[])?;
-    let host = WidgetHost::new(
-        ReactiveApplication::new(|scope, events| Counter::create(scope, events, families)),
-        zui_layout::TaffyLayout::default(),
-        text,
-        Default::default(),
-    )?;
-    zui_app::run(
+    let mut desktop = Desktop::default();
+    let families = desktop.text_mut().resolve_families(&[])?;
+    let model = ReactiveApplication::new(|scope, events| Counter::create(scope, events, families));
+    desktop.run(
         WindowConfig {
             title: "ZUI · 最小计数器".into(),
             size: Size::new(360.0, 180.0),
             ..Default::default()
         },
         backend,
-        host,
+        model,
     )?;
     Ok(())
 }

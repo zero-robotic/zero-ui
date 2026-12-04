@@ -76,8 +76,8 @@ cargo run -p minimal --locked
 ### 选择渲染后端
 
 ```sh
-# 使用默认构建，运行时显式选择 CPU。
-cargo run -p minimal --locked -- cpu
+# 同时编译两种后端，再在运行时选择 CPU。
+cargo run -p minimal --features cpu --locked -- cpu
 
 # 仅编译 CPU 后端，不引入 GPU 渲染依赖。
 cargo run -p minimal --no-default-features --features cpu --locked -- cpu
@@ -86,7 +86,18 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 cargo run -p minimal --no-default-features --features gpu --locked -- gpu
 ```
 
-**省略后端参数时选择 GPU。** 默认构建包含 GPU 与 CPU；指定 `cpu` 只改变运行方式，不会裁剪已经编译的 GPU 依赖。GPU 初始化失败会报错，不静默回退 CPU。
+最小示例及 `zui` 入口默认仅编译 GPU；仅启用 CPU 时，省略后端参数会选择 CPU。两种后端同时启用时默认选择 GPU。运行参数不会裁剪编译依赖，GPU 初始化失败也不静默回退 CPU。其他示例及底层 `zui-app` 保留各自原有默认特性。
+
+### 在其他项目中使用
+
+业务项目只需依赖统一入口（当前使用 Git，尚不以 crates.io 发布为前提）：
+
+```toml
+[dependencies]
+zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["cpu", "system-fonts", "clipboard"] }
+```
+
+使用 `zui::prelude::*` 导入常用契约，通过 `zui::widgets` 使用控件；`zui::desktop::Desktop` 装配默认文字、布局与可选剪贴板服务。详细特性和自定义装配见 [统一应用入口](docs/application-entry.md)。使用本地未发布改动时，将 `git` 改为 `path = "/path/to/zui/crates/zui"`。
 
 ### 探索示例
 

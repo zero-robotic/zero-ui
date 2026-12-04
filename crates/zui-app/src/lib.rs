@@ -24,11 +24,20 @@ use zui_platform::{
 };
 use zui_types::Color;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
     Cpu,
-    #[default]
     Gpu,
+}
+
+impl Default for Backend {
+    fn default() -> Self {
+        if cfg!(feature = "gpu") || !cfg!(feature = "cpu") {
+            Self::Gpu
+        } else {
+            Self::Cpu
+        }
+    }
 }
 
 impl Backend {

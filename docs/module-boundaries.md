@@ -79,7 +79,9 @@
 | `zui-extras::charts` | 数据映射、图表和仪表控件（内部模块） | types、api、paint、theme |
 | `zui-extras::dashboard` | 大屏组合、面板及装饰控件 | types、api、paint、theme、animation、widgets、charts |
 | `zui-app` | 服务装配、启动、选择后端与配置 | 上述模块，具体实现按需启用 |
-| `zui` | 面向应用的公开入口与重导出 | app 与需要公开的底层模块 |
+| `zui` | 面向应用的公开入口、重导出及默认桌面装配 | app、api、core、types、paint、platform、theme、widgets；layout、text、image、extras 按 feature 启用 |
+
+统一入口已落地，特性和使用方式见[统一应用入口](application-entry.md)。业务应用可只依赖 `zui`；下层仍不得依赖入口。
 
 核心仅依赖布局和文字服务契约，不直接依赖 `zui-layout`、`zui-text` 的具体实现；默认实现也由装配层创建并注入。核心不得依赖标准控件、图表、大屏或具体平台/渲染后端；这些都由装配层选择。
 
