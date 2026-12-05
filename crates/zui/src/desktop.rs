@@ -1,15 +1,28 @@
 //! Explicit default desktop assembly, without global services.
-use crate::{
-    app::{self, ViewApplication, WidgetHost},
-    core::{TreeError, TreeLimits},
-    layout::TaffyLayout,
-    text::ParleyText,
-};
+use std::sync::Arc;
+use zui_api::text::TextError;
+use zui_app::{Application, ViewApplication, ViewContext, WidgetHost};
+pub use zui_core::{TreeError, TreeLimits};
+use zui_layout::TaffyLayout;
+use zui_text::ParleyText;
 
-pub type DesktopHost<M> = WidgetHost<M, TaffyLayout, ParleyText>;
+/// A desktop application ready for a custom driver or offscreen rendering.
+pub trait DesktopHost<M>: Application {
+    fn model(&self) -> &M;
+    fn view_context(&self) -> ViewContext<'_>;
+}
 
-/// Owns the text service until it is moved into a host. Register fonts through
-/// `text_mut` when system font discovery is disabled.
+impl<M: ViewApplication> DesktopHost<M> for WidgetHost<M, TaffyLayout, ParleyText> {
+    fn model(&self) -> &M {
+        WidgetHost::model(self)
+    }
+
+    fn view_context(&self) -> ViewContext<'_> {
+        WidgetHost::view_context(self)
+    }
+}
+
+/// Owns the text service until it is moved into a host.
 pub struct Desktop {
     text: ParleyText,
     limits: TreeLimits,
@@ -27,26 +40,34 @@ impl Default for Desktop {
     }
 }
 impl Desktop {
-    pub fn text_mut(&mut self) -> &mut ParleyText {
-        &mut self.text
+    /// Registers bundled fonts and returns the family names usable in text styles.
+    pub fn register_font(&mut self, bytes: Arc<[u8]>) -> Result<Vec<String>, TextError> {
+        self.text.register_font(bytes)
     }
+
+    /// Resolves a preferred system font stack and appends platform fallbacks.
+    #[cfg(feature = "system-fonts")]
+    pub fn resolve_families(&mut self, preferred: &[&str]) -> Result<Vec<String>, TextError> {
+        self.text.resolve_families(preferred)
+    }
+
     pub fn with_limits(mut self, limits: TreeLimits) -> Self {
         self.limits = limits;
         self
     }
     /// Uses the standard layout service and, if enabled, the native clipboard.
-    pub fn host<M: ViewApplication>(self, model: M) -> Result<DesktopHost<M>, TreeError> {
+    pub fn host<M: ViewApplication>(self, model: M) -> Result<impl DesktopHost<M>, TreeError> {
         let host = WidgetHost::new(model, TaffyLayout::default(), self.text, self.limits)?;
         #[cfg(feature = "clipboard")]
-        let host = host.with_clipboard(app::clipboard::NativeClipboard::default());
+        let host = host.with_clipboard(zui_app::clipboard::NativeClipboard::default());
         Ok(host)
     }
     pub fn run<M: ViewApplication>(
         self,
         config: crate::platform::WindowConfig,
-        backend: app::Backend,
+        backend: zui_app::Backend,
         model: M,
     ) -> Result<crate::platform::RunReport, Box<dyn std::error::Error>> {
-        Ok(app::run(config, backend, self.host(model)?)?)
+        Ok(zui_app::run(config, backend, self.host(model)?)?)
     }
 }

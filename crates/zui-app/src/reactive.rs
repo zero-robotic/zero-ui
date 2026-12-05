@@ -4,7 +4,7 @@ mod events;
 mod tasks;
 pub use tasks::{PostError, TaskSender, Tasks};
 mod region;
-use crate::{ViewAction, ViewApplication, ViewUpdate};
+use crate::{ViewAction, ViewApplication, ViewContext, ViewUpdate};
 pub use events::{Binding, Event, Events};
 pub use region::{Region, RegionChanges};
 use std::{
@@ -116,13 +116,13 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
     fn view_is_dirty(&self) -> bool {
         self.observer.borrow().is_dirty() || region::is_dirty(&self.regions.borrow())
     }
-    fn view_update(&self, tree: &zui_core::Tree) -> ViewUpdate {
+    fn view_update(&self, tree: &ViewContext<'_>) -> ViewUpdate {
         let mut dirty = Vec::new();
         region::dirty(&self.regions.borrow(), &mut dirty);
         if !self.force_root.get()
             && !self.observer.borrow().is_dirty()
             && dirty.len() == 1
-            && let Some(root) = region::locate(tree, &dirty[0])
+            && let Some(root) = region::locate(tree.tree, &dirty[0])
         {
             let view = dirty[0].render();
             region::validate_mounts(&self.regions.borrow());
@@ -132,7 +132,7 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
         // changes conservatively rebuild the root using the existing contract.
         ViewUpdate::Root(self.view())
     }
-    fn action(&mut self, event: &ActionEvent, _: &zui_core::Tree) -> ViewAction {
+    fn action(&mut self, event: &ActionEvent, _: &ViewContext<'_>) -> ViewAction {
         let response = self.events.dispatch(&mut self.model, event);
         self.force_root
             .set(self.force_root.get() || response.rebuild);

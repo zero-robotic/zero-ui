@@ -154,7 +154,7 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
         fn view(&self) -> View {
             column([self.child(), column([]).build().keyed(2_u64)]).build()
         }
-        fn view_update(&self, tree: &zui_core::Tree) -> zui_app::ViewUpdate {
+        fn view_update(&self, tree: &zui_app::ViewContext<'_>) -> zui_app::ViewUpdate {
             if self.scoped {
                 zui_app::ViewUpdate::Subtree {
                     root: tree.children(tree.root()).unwrap()[0],

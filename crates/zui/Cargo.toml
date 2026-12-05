@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 default = ["gpu", "system-fonts"]
-desktop = ["dep:zui-app", "dep:zui-layout", "dep:zui-text"]
+desktop = ["dep:zui-app", "dep:zui-core", "dep:zui-layout", "dep:zui-text"]
 cpu = ["desktop", "zui-app/cpu"]
 gpu = ["desktop", "zui-app/gpu"]
 system-fonts = ["desktop", "zui-text/system-fonts"]
@@ -22,7 +22,7 @@ zui-api.workspace = true
 zui-types.workspace = true
 zui-paint.workspace = true
 zui-platform.workspace = true
-zui-core.workspace = true
+zui-core = { workspace = true, optional = true }
 zui-widgets.workspace = true
 zui-theme.workspace = true
 zui-app = { workspace = true, optional = true }

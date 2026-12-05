@@ -454,7 +454,7 @@ fn widget_deadline_survives_redraw_and_delivers_once_in_either_event_order() {
             }
             ViewAction::default()
         }
-        fn action(&mut self, _: &ActionEvent, _: &zui_core::Tree) -> ViewAction {
+        fn action(&mut self, _: &ActionEvent, _: &ViewContext<'_>) -> ViewAction {
             self.actions += 1;
             ViewAction {
                 rebuild: true,

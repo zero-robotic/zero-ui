@@ -46,7 +46,7 @@ impl Model {
 }
 impl ViewApplication for Model {
     type Message = ();
-    fn view_update(&self, tree: &zui_core::Tree) -> zui_app::ViewUpdate {
+    fn view_update(&self, tree: &zui_app::ViewContext<'_>) -> zui_app::ViewUpdate {
         if self.kind == "local_text_scoped" {
             let grid = tree.children(tree.root()).unwrap()[0];
             let root = tree.children(grid).unwrap()[0];

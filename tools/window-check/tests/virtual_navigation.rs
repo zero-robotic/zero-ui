@@ -105,7 +105,7 @@ impl ViewApplication for Model {
         self.messages += 1;
         ViewAction::rebuild()
     }
-    fn take_focus_request(&mut self, tree: &Tree) -> Option<ViewFocusRequest> {
+    fn take_focus_request(&mut self, tree: &zui_app::ViewContext<'_>) -> Option<ViewFocusRequest> {
         let reverse = self.pending?;
         let list = child(tree, tree.root(), Key::from("list"))?;
         let slot = child(tree, list, Key::Number(self.index as u64))?;
@@ -118,7 +118,7 @@ impl ViewApplication for Model {
         ViewAction::default()
     }
 }
-fn child(tree: &Tree, parent: NodeId, key: Key) -> Option<NodeId> {
+fn child(tree: &zui_app::ViewContext<'_>, parent: NodeId, key: Key) -> Option<NodeId> {
     tree.children(parent)
         .ok()?
         .iter()
@@ -199,7 +199,7 @@ fn tab_realizes_missing_rows_in_both_directions_preserving_in_row_order_and_exit
         tab(&mut host, false);
         assert_eq!(key(&host), Key::from("b"));
         assert_eq!(host.model().messages, count);
-        let list = child(host.tree(), host.tree().root(), Key::from("list")).unwrap();
+        let list = child(&host.view_context(), host.tree().root(), Key::from("list")).unwrap();
         assert_eq!(host.tree().children(list).unwrap().len(), 1);
     }
     tab(&mut host, false);
@@ -254,8 +254,8 @@ fn reverse_entry_from_outside_realizes_logical_last_row_in_every_size_mode() {
         let mut host = host_mode(1000, true, mode);
         tab(&mut host, true);
         assert_eq!(key(&host), Key::from("after"));
-        let list = child(host.tree(), host.tree().root(), Key::from("list")).unwrap();
-        assert!(child(host.tree(), list, Key::Number(999)).is_none());
+        let list = child(&host.view_context(), host.tree().root(), Key::from("list")).unwrap();
+        assert!(child(&host.view_context(), list, Key::Number(999)).is_none());
         tab(&mut host, true);
         assert_eq!(host.model().index, 999);
         assert_eq!(key(&host), Key::from("b"));

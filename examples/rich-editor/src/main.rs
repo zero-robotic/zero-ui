@@ -18,12 +18,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let mut desktop = Desktop::default();
-    let families = desktop.text_mut().resolve_families(&[])?;
+    let families = desktop.resolve_families(&[])?;
     let model = MarkdownModel::parse("普通中文 **粗体文字**、*斜体文字* 和 `inline code`。\n跨段落选择、粘贴和撤销。Emoji 👩‍💻 与组合字符 é。\n请在此输入中文，并尝试缩窄窗口、滚动和撤销。").map_err(|e| format!("{e:?}"))?;
-    let code_families =
-        desktop
-            .text_mut()
-            .resolve_families(&["Menlo", "Consolas", "DejaVu Sans Mono"])?;
+    let code_families = desktop.resolve_families(&["Menlo", "Consolas", "DejaVu Sans Mono"])?;
     let spans = model
         .document
         .spans()

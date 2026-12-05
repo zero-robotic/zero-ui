@@ -1,5 +1,8 @@
 //! Declarative application assembly, independent of concrete controls and services.
-use crate::{Application, ApplicationError, RefreshMetrics, RefreshPhase, refresh::Profiler};
+use crate::{
+    Application, ApplicationError, RefreshMetrics, RefreshPhase, ViewContext, refresh::Profiler,
+    view_context,
+};
 use std::time::Duration;
 use zui_api::{
     action::ActionEvent, layout::LayoutEngine, text::TextService, view::View, widget::Invalidation,
@@ -64,7 +67,7 @@ pub trait ViewApplication {
         false
     }
     /// Invoked after propagation. Default preserves the existing message API.
-    fn action(&mut self, event: &ActionEvent, tree: &Tree) -> ViewAction {
+    fn action(&mut self, event: &ActionEvent, tree: &ViewContext<'_>) -> ViewAction {
         if let Some(message) = self.map_action_with_tree(event, tree) {
             self.message(message)
         } else {
@@ -74,7 +77,7 @@ pub trait ViewApplication {
     /// Resolve scope against the current tree after all pending model updates.
     /// Include every changed property; choose Root if scope is uncertain. The
     /// default preserves existing behavior. Missing/stale subtree IDs are errors.
-    fn view_update(&self, _tree: &Tree) -> ViewUpdate {
+    fn view_update(&self, _tree: &ViewContext<'_>) -> ViewUpdate {
         ViewUpdate::Root(self.view())
     }
     /// Called after reconciliation and successful layout, before input/drawing.
@@ -83,7 +86,7 @@ pub trait ViewApplication {
     /// do not change View-affecting model state here. Missing virtual rows may be
     /// retried by retaining intent, but this hook does not schedule another frame.
     /// An invalid request fails preparation; consumed intent is not restored.
-    fn take_focus_request(&mut self, _tree: &Tree) -> Option<ViewFocusRequest> {
+    fn take_focus_request(&mut self, _tree: &ViewContext<'_>) -> Option<ViewFocusRequest> {
         None
     }
     fn map_action(&self, _action: &ActionEvent) -> Option<Self::Message> {
@@ -91,7 +94,11 @@ pub trait ViewApplication {
     }
     /// Read committed source geometry when mapping actions (e.g. overlay anchors).
     /// The tree stays read-only; controls and core never know the application.
-    fn map_action_with_tree(&self, action: &ActionEvent, _tree: &Tree) -> Option<Self::Message> {
+    fn map_action_with_tree(
+        &self,
+        action: &ActionEvent,
+        _tree: &ViewContext<'_>,
+    ) -> Option<Self::Message> {
         self.map_action(action)
     }
     fn message(&mut self, _message: Self::Message) -> ViewAction {
@@ -162,11 +169,14 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
+    pub fn view_context(&self) -> ViewContext<'_> {
+        view_context(&self.tree)
+    }
     fn prepare(&mut self, metrics: WindowMetrics) -> Result<(), TreeError> {
         self.rebuild |= self.model.view_is_dirty();
         if self.rebuild {
             let started = self.profiler.start();
-            let update = self.model.view_update(&self.tree);
+            let update = self.model.view_update(&self.view_context());
             self.profiler.finish(RefreshPhase::View, started);
             let started = self.profiler.start();
             let result = match update {
@@ -183,7 +193,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         }
         let result = (|| {
             self.prepare_layout(metrics)?;
-            if let Some(request) = self.model.take_focus_request(&self.tree) {
+            if let Some(request) = self.model.take_focus_request(&view_context(&self.tree)) {
                 self.tree.request_focus(match request {
                     ViewFocusRequest::Focus(id) => Some(id),
                     ViewFocusRequest::Clear => None,
@@ -242,7 +252,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     }
     fn dispatch_actions(&mut self, events: Vec<ActionEvent>, action: &mut WindowAction) {
         for event in events {
-            let response = self.model.action(&event, &self.tree);
+            let response = self.model.action(&event, &view_context(&self.tree));
             self.apply(response, action);
         }
     }

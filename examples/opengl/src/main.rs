@@ -147,7 +147,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let mut desktop = zui::desktop::Desktop::default();
-    let families = desktop.text_mut().resolve_families(&[])?;
+    let families = desktop.resolve_families(&[])?;
     let error = Rc::new(RefCell::new(None));
     let capture = error.clone();
     let mut gl = OpenGlView::new(Size::new(640.0, 300.0), triangle::Triangle::default)

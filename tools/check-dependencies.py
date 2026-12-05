@@ -46,6 +46,12 @@ ALLOWED = {
 }
 
 
+DEV_ONLY = {
+    name: {"zui-app", "zui-core", "zui-layout", "zui-text"}
+    for name in ("minimal", "widgets")
+}
+
+
 def selected_dependencies(package, features=()):
     tree = subprocess.check_output([
         "cargo", "tree", "--offline", "--locked", "-p", package,
@@ -68,8 +74,13 @@ def main():
             failures.append(f"{name}: missing dependency policy")
         edges = {d["name"] for d in package["dependencies"] if d["name"] in packages}
         graph[name] = edges
-        for dependency in edges - ALLOWED.get(name, set()):
-            failures.append(f"forbidden edge: {name} -> {dependency}")
+        for dependency in package["dependencies"]:
+            target = dependency["name"]
+            if target not in edges or target in ALLOWED.get(name, set()):
+                continue
+            if dependency["kind"] == "dev" and target in DEV_ONLY.get(name, set()):
+                continue
+            failures.append(f"forbidden edge: {name} -> {target}")
     visiting, done = set(), set()
 
     def visit(name):
@@ -116,7 +127,7 @@ def main():
             failures.append(f"zui-app {features or 'empty'} has unexpected clipboard dependencies")
     # The facade without desktop must not pull windowing, shaping or renderers.
     selected = selected_dependencies("zui")
-    for dependency in selected & {"zui-app", "winit", "zui-layout", "zui-text", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
+    for dependency in selected & {"zui-app", "zui-core", "winit", "zui-layout", "zui-text", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
         failures.append(f"zui without features unexpectedly depends on {dependency}")
     for features, expected in ((["--features", "cpu"], False), (["--features", "cpu,clipboard"], True)):
         selected = selected_dependencies("zui", features)

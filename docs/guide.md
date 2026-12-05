@@ -46,7 +46,7 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 | `charts` | 公开 `zui::extras` 图表能力 |
 | `dashboard` | charts 与大屏组合控件 |
 
-无默认特性、也未选择 desktop 时，只有公共契约、核心、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。仅开启 desktop 或 system-fonts 不足以呈现窗口，运行应用还需启用 cpu 或 gpu。
+无默认特性、也未选择 desktop 时，只有公共契约、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。仅开启 desktop 或 system-fonts 不足以呈现窗口，运行应用还需启用 cpu 或 gpu。
 
 CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注意 Cargo 特性会在同一依赖图中合并：其他依赖若开启 GPU，单处 `default-features = false` 无法关闭它。image 关闭只隐藏入口的图片解码 API；渲染器目前仍通过 zui-vello 引入 zui-image，用于位图字形处理，因此不能声称关闭 image 就消除 PNG 依赖。
 
@@ -58,16 +58,16 @@ use zui::app::reactive::ReactiveApplication;
 use zui::widgets::{ButtonView, TextView, column};
 
 let mut desktop = Desktop::default();
-let families = desktop.text_mut().resolve_families(&[])?; // system-fonts
+let families = desktop.resolve_families(&[])?; // system-fonts
 let model = ReactiveApplication::new(|scope, events| {
     Counter::create(scope, events, families) // 业务组件
 });
 desktop.run(WindowConfig::default(), Backend::default(), model)?;
 ```
 
-完整可运行组件见 `examples/minimal`，其生产和测试依赖都只有 `zui`。Desktop 持有自己的文字服务，没有全局字体或隐式服务查找。关闭系统字体时通过 `desktop.text_mut().register_font(...)` 注册字体。`with_limits` 设置树预算，`host` 返回公开 WidgetHost，允许继续配置；需替换布局或文字引擎时直接使用 `zui::app::WidgetHost::new`。
+完整可运行组件见 `examples/minimal`，应用代码只依赖 `zui`。Desktop 持有自己的文字服务。关闭系统字体时可用 `desktop.register_font(...)` 注册字体，使用 `with_limits` 设置树预算。`host` 返回 `DesktopHost`，支持自定义驱动、离屏绘制和只读界面查询。
 
-常用入口：`zui::api`、`types`、`paint`、`platform`、`core`、`theme`、`widgets`；desktop 下提供 `app`、`layout`、`text`。小型 prelude 只包含 View、ActionId、常用几何/样式值、WindowConfig，以及 desktop 下的应用契约和 Desktop。控件及响应式状态显式从各模块导入，避免大型通配符导出。
+常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui-app` 的 `WidgetHost` 和 `zui-core` 的 `Tree`。
 
 <a id="state"></a>
 
@@ -351,7 +351,7 @@ TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通�
 
 ## 富文本编辑
 
-富文本数据和事务契约位于 `zui-api::text`，排版由 `zui-text` 实现，编辑会话和控件由 `zui-widgets` 提供。通过统一入口使用时，分别对应 `zui::api::text`、`zui::text` 和 `zui::widgets`。Markdown 解析、隐藏语法标记、源码映射和导入导出策略属于应用。
+富文本数据和事务契约位于 `zui-api::text`，排版由 `zui-text` 实现，编辑会话和控件由 `zui-widgets` 提供。应用通过 `zui::api::text` 和 `zui::widgets` 使用这些契约和控件，默认排版由 Desktop 装配。Markdown 解析、隐藏语法标记、源码映射和导入导出策略属于应用。
 
 `RichText` 是不可变交换快照，应用仍可持有 rope、AST 等自身模型。样式区间使用 UTF-8 字节范围并校验字符边界，导航和删除遵守扩展字素边界；选区位置携带 affinity。`SpanStyle` 支持字重、斜体、字号、字体、前景/背景色、下划线和删除线。样式片段参与同一段落整形、换行和基线计算；绘制、命中、光标、选区和 IME 查询共享最终布局。不支持富文本的 TextService 明确报错，不静默退化。
 

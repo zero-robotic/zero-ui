@@ -6,7 +6,7 @@ use zui_api::{
     widget::{Invalidation, PaintContext, TextInputState, Widget},
 };
 use zui_app::{Application, ViewAction, ViewApplication, ViewFocusRequest, WidgetHost};
-use zui_core::{Tree, TreeError};
+use zui_core::TreeError;
 use zui_paint::{Painter, Scene};
 use zui_platform::{WindowAction, WindowEvent, WindowMetrics};
 use zui_types::{Extent, NodeId, Rect};
@@ -77,11 +77,11 @@ impl ViewApplication for Model {
         })
         .build()
     }
-    fn take_focus_request(&mut self, tree: &Tree) -> Option<ViewFocusRequest> {
+    fn take_focus_request(&mut self, tree: &zui_app::ViewContext<'_>) -> Option<ViewFocusRequest> {
         if !self.pending {
             return None;
         }
-        assert_ne!(tree.invalidation(), Invalidation::Layout);
+        assert!(tree.layout_box(tree.root()).is_ok());
         let request = if self.invalid {
             ViewFocusRequest::Focus(NodeId(u64::MAX))
         } else if self.clear {

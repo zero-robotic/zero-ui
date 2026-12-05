@@ -27,7 +27,7 @@ pub fn run(
     page: Page,
 ) -> Result<RunReport, Box<dyn Error>> {
     let mut desktop = zui::desktop::Desktop::default();
-    let families = desktop.text_mut().resolve_families(&[])?;
+    let families = desktop.resolve_families(&[])?;
     let mut model = Demo::new(families.clone(), smoke);
     if page == Page::Bindings {
         model.bindings =
@@ -118,7 +118,7 @@ impl ViewApplication for Demo {
     fn view_is_dirty(&self) -> bool {
         self.page == Page::Bindings && self.bindings.view_is_dirty()
     }
-    fn view_update(&self, tree: &zui::core::Tree) -> ViewUpdate {
+    fn view_update(&self, tree: &zui::app::ViewContext<'_>) -> ViewUpdate {
         if self.page == Page::Bindings
             && !self.force_root.get()
             && let update @ ViewUpdate::Subtree { .. } = self.bindings.view_update(tree)
@@ -127,7 +127,7 @@ impl ViewApplication for Demo {
         }
         ViewUpdate::Root(self.view())
     }
-    fn action(&mut self, event: &ActionEvent, tree: &zui::core::Tree) -> ViewAction {
+    fn action(&mut self, event: &ActionEvent, tree: &zui::app::ViewContext<'_>) -> ViewAction {
         if self.page == Page::Bindings {
             let mut node = Some(event.source);
             while let Some(id) = node {
@@ -185,7 +185,11 @@ impl ViewApplication for Demo {
                 .or_else(|| self.extras.map_action(event).map(Message::Extra)),
         }
     }
-    fn map_action_with_tree(&self, event: &ActionEvent, tree: &zui::core::Tree) -> Option<Message> {
+    fn map_action_with_tree(
+        &self,
+        event: &ActionEvent,
+        tree: &zui::app::ViewContext<'_>,
+    ) -> Option<Message> {
         let select = event.action.id == ActionId(100)
             && event.action.payload::<zui::widgets::SelectEvent>()
                 == Some(&zui::widgets::SelectEvent::Open);

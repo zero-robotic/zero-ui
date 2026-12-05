@@ -1,24 +1,150 @@
-//! Application-facing facade. Low-level crates remain usable independently.
+//! Application and custom widget interfaces for ZUI.
 //! Defaults to GPU and system fonts; use `default-features = false` for CPU-only apps.
-pub use zui_api as api;
+//!
+//! Runtime and adapter crates are separate integration dependencies. They are
+//! not part of the application facade.
+//!
+//! ```compile_fail
+//! use zui::core::Tree;
+//! ```
+//!
+//! ```compile_fail
+//! use zui::layout::TaffyLayout;
+//! ```
+//!
+//! ```compile_fail
+//! use zui::text::ParleyText;
+//! ```
+//!
+//! ```compile_fail
+//! use zui::widgets::virtualization;
+//! ```
+
+/// Portable contracts for composing views and writing custom widgets.
+pub mod api {
+    pub mod action {
+        pub use zui_api::action::{ActionEvent, ActionId, ActionView, ValueView, WidgetAction};
+    }
+    pub mod clipboard {
+        pub use zui_api::clipboard::{Clipboard, ClipboardData, ClipboardError};
+    }
+    pub mod event {
+        pub use zui_api::event::{
+            CaptureRequest, EventContext, EventGeometry, EventPhase, EventResponse, EventServices,
+            FocusEntry, FocusNavigation, FocusNavigationResponse, FocusRequest, InputEvent, Key,
+            KeyInput, Modifiers, PointerButton, ScrollDelta, TouchPhase, WidgetEvent,
+        };
+    }
+    pub mod layout {
+        pub use zui_api::layout::{
+            Align, AvailableSpace, Dimension, Edges, Justify, LayoutBox, LayoutError, LayoutKind,
+            LayoutStyle, MeasureInput, NodeId, Overflow, Track,
+        };
+    }
+    pub mod text {
+        pub use zui_api::text::{
+            InlineObject, InteractiveTextLayout, ParagraphStyle, PositionMap, PositionedObject,
+            RichChange, RichEdit, RichSelection, RichText, RichTextLayout, RichTextRequest,
+            SpanStyle, StyleSpan, TextAffinity, TextAlign, TextDecoration, TextError, TextGeometry,
+            TextGeometryError, TextLayout, TextLine, TextPosition, TextRequest, TextService,
+            TextStyle, TextWidth, VisualDirection,
+        };
+    }
+    pub mod view {
+        pub use zui_api::view::{Key, View, ViewSpec};
+    }
+    pub mod widget {
+        pub use zui_api::widget::{
+            AnimationUpdate, ChildLayout, ChildViewport, Invalidation, LayoutTag, Lifecycle,
+            MeasureContext, PaintContext, PrepareContext, TextInputState, Widget,
+        };
+    }
+}
+
+/// Application lifecycle, model updates and reactive state.
+///
+/// ```compile_fail
+/// use zui::app::WidgetHost;
+/// ```
+///
+/// ```compile_fail
+/// fn raw_tree(context: &zui::app::ViewContext<'_>) {
+///     let _ = context.tree;
+/// }
+/// ```
 #[cfg(feature = "desktop")]
-pub use zui_app as app;
-pub use zui_core as core;
+pub mod app {
+    pub use zui_app::{
+        Application, ApplicationError, Backend, ViewAction, ViewApplication, ViewContext,
+        ViewFocusRequest, ViewUpdate, run,
+    };
+    pub mod reactive {
+        pub use zui_app::reactive::{
+            Binding, Component, Event, Events, PostError, ReactiveApplication, RefreshDiagnostics,
+            Region, RegionChanges, TaskSender, Tasks,
+        };
+    }
+    pub mod state {
+        pub use zui_app::state::{
+            Computed, Disposal, Property, Read, Scope, ScopeToken, StateChange, WriteError,
+        };
+    }
+}
+
 #[cfg(feature = "charts")]
-pub use zui_extras as extras;
+pub mod extras {
+    pub mod charts {
+        pub use zui_extras::charts::{
+            ChartRange, HistoryError, InvalidChartRange, MAX_SPARKLINE_SAMPLES, SeriesError,
+            SparklineHistory, SparklineSeries, SparklineStyle, SparklineView,
+        };
+    }
+    #[cfg(feature = "dashboard")]
+    pub mod dashboard {
+        pub use zui_extras::dashboard::{
+            DashboardPanelView, MetricCardStyle, MetricCardView, MetricChange, MetricTone,
+            PanelStyle,
+        };
+    }
+}
+
 #[cfg(feature = "image")]
-pub use zui_image as image;
-#[cfg(feature = "desktop")]
-pub use zui_layout as layout;
-pub use zui_paint as paint;
-pub use zui_platform as platform;
-#[cfg(feature = "desktop")]
-pub use zui_text as text;
-pub use zui_theme as theme;
-pub use zui_types as types;
-pub use zui_widgets as widgets;
+pub mod image {
+    pub use zui_image::{DecodeError, DecodeLimits, decode_png};
+}
+
+/// Custom drawing, image resources and offscreen frame contracts.
+pub mod paint {
+    pub use zui_paint::{
+        FontResource, FontSynthesis, Frame, Glyph, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind,
+        GlyphPreparationStats, GlyphRun, ImageError, ImageId, ImageLimits, ImageResource,
+        ImageSampling, OffscreenRenderer, Painter, Path, PathElement, PixelBuffer, RenderError,
+        RenderLimits, Scene,
+    };
+}
+
+/// Window configuration and events exposed to applications.
+pub mod platform {
+    pub use zui_platform::{
+        EventWaker, ImeRequest, ImeSessionId, InputEvent, Key, KeyInput, Modifiers, NativeWindow,
+        PlatformError, PointerButton, RunReport, ScrollDelta, TouchPhase, WindowAction,
+        WindowConfig, WindowEvent, WindowMetrics,
+    };
+}
+
+pub mod theme {
+    pub use zui_theme::{
+        ColorRole, ControlMetrics, Space, Theme, ThemeError, TypeRole, Typography,
+    };
+}
+
+pub mod types {
+    pub use zui_types::{Affine, Color, Extent, NodeId, Point, Rect, Size};
+}
+
 #[cfg(feature = "desktop")]
 pub mod desktop;
+pub mod widgets;
 
 /// Common view, geometry and application contracts; controls stay in `widgets`.
 pub mod prelude {

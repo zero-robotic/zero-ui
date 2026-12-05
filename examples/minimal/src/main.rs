@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("unknown argument: {arg}; expected optional cpu or gpu").into());
     }
     let mut desktop = Desktop::default();
-    let families = desktop.text_mut().resolve_families(&[])?;
+    let families = desktop.resolve_families(&[])?;
     let model = ReactiveApplication::new(|scope, events| Counter::create(scope, events, families));
     desktop.run(
         WindowConfig {

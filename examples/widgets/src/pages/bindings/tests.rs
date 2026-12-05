@@ -1,11 +1,12 @@
 use super::*;
 use std::sync::Arc;
 use zui::app::reactive::ReactiveApplication;
-use zui::app::{Application, ViewApplication, WidgetHost};
+use zui::app::{Application, ViewApplication};
 use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
+use zui_app::WidgetHost;
 
 type Host =
-    WidgetHost<ReactiveApplication<Settings>, zui::layout::TaffyLayout, zui::text::ParleyText>;
+    WidgetHost<ReactiveApplication<Settings>, zui_layout::TaffyLayout, zui_text::ParleyText>;
 fn metrics() -> WindowMetrics {
     WindowMetrics {
         extent: zui::types::Extent::new(640, 500),
@@ -14,7 +15,7 @@ fn metrics() -> WindowMetrics {
     }
 }
 fn host() -> Host {
-    let mut text = zui::text::ParleyText::default();
+    let mut text = zui_text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -25,7 +26,7 @@ fn host() -> Host {
     });
     WidgetHost::new(
         app,
-        zui::layout::TaffyLayout::default(),
+        zui_layout::TaffyLayout::default(),
         text,
         Default::default(),
     )
