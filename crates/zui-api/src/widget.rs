@@ -132,6 +132,8 @@ pub trait Widget: Any {
     fn animate(&mut self, _elapsed: Duration) -> AnimationUpdate {
         AnimationUpdate::default()
     }
+    /// Advances the widget in a host frame or timer update. Widgets that
+    /// emit timed actions report their wake deadline through this same callback.
     fn animate_with_actions(
         &mut self,
         elapsed: Duration,

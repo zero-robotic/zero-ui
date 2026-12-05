@@ -368,6 +368,152 @@ fn animation_wakes_do_not_consume_business_timers_and_hidden_windows_stop_animat
     assert_eq!(driver.application.business_wakes, 1);
     assert_eq!(driver.application.animation_calls, 1);
 }
+
+#[test]
+fn widget_deadline_survives_redraw_and_delivers_once_in_either_event_order() {
+    use zui_api::{
+        action::{ActionEvent, ActionId, WidgetAction},
+        layout::{LayoutBox, LayoutEngine, LayoutError, LayoutTree},
+        text::{TextError, TextLayout, TextRequest, TextService},
+        view::{View, ViewSpec},
+        widget::{AnimationUpdate, Invalidation, PaintContext, Widget},
+    };
+    use zui_types::{Extent, NodeId, Rect, Size};
+
+    const DEADLINE: Duration = Duration::from_secs(1);
+    const BUSINESS_WAKE: Duration = Duration::from_secs(2);
+
+    struct Services;
+    impl LayoutEngine for Services {
+        fn compute(
+            &mut self,
+            tree: &mut dyn LayoutTree,
+            root: NodeId,
+            size: Size,
+        ) -> Result<(), LayoutError> {
+            tree.set_layout(
+                root,
+                LayoutBox::new(Rect::new(0.0, 0.0, size.width, size.height)),
+            );
+            Ok(())
+        }
+    }
+    impl TextService for Services {
+        fn layout(&mut self, _: TextRequest<'_>) -> Result<TextLayout, TextError> {
+            Err(TextError::ServiceUnavailable)
+        }
+        fn font_epoch(&self) -> u64 {
+            0
+        }
+    }
+    struct Timer(bool);
+    impl Widget for Timer {
+        fn paint(&self, _: PaintContext, _: &mut zui_paint::Painter<'_>) {}
+        fn animate_with_actions(
+            &mut self,
+            elapsed: Duration,
+            actions: &mut Vec<WidgetAction>,
+        ) -> AnimationUpdate {
+            if self.0 && elapsed >= DEADLINE {
+                self.0 = false;
+                actions.push(WidgetAction::new(ActionId(1), ()));
+            }
+            AnimationUpdate {
+                next_frame: self.0.then_some(DEADLINE),
+                ..Default::default()
+            }
+        }
+    }
+    struct TimerView;
+    impl ViewSpec for TimerView {
+        type Widget = Timer;
+        fn build(&self) -> Timer {
+            Timer(true)
+        }
+        fn update(&self, _: &mut Timer) -> Invalidation {
+            Invalidation::None
+        }
+    }
+    #[derive(Default)]
+    struct Model {
+        actions: usize,
+        business_wakes: usize,
+    }
+    impl ViewApplication for Model {
+        type Message = ();
+        fn view(&self) -> View {
+            View::new(TimerView)
+        }
+        fn update(&mut self, event: WindowEvent, _: WindowMetrics, _: Duration) -> ViewAction {
+            if event == WindowEvent::Wake {
+                self.business_wakes += 1;
+            }
+            // Exercise first-frame discovery after a pending reconciliation.
+            if event == WindowEvent::Resumed {
+                return ViewAction::rebuild();
+            }
+            ViewAction::default()
+        }
+        fn action(&mut self, _: &ActionEvent, _: &zui_core::Tree) -> ViewAction {
+            self.actions += 1;
+            ViewAction {
+                rebuild: true,
+                window: WindowAction {
+                    wake_at: Some(BUSINESS_WAKE),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+    let metrics = WindowMetrics {
+        extent: Extent::new(100, 100),
+        scale: 1.0,
+        occluded: false,
+    };
+    for events in [
+        [WindowEvent::Wake, WindowEvent::RedrawRequested],
+        [WindowEvent::RedrawRequested, WindowEvent::Wake],
+    ] {
+        let mut driver = Driver {
+            application: WidgetHost::new(Model::default(), Services, Services, Default::default())
+                .unwrap(),
+            backend: Backend::Cpu,
+            limits: Default::default(),
+            glyph_stats: Default::default(),
+            window: None,
+            presenter: None,
+            scene: Scene::new(),
+            wake: Default::default(),
+            ime: Default::default(),
+            input_available: true,
+        };
+        driver
+            .event(WindowEvent::Resumed, metrics, Duration::ZERO)
+            .unwrap();
+        for elapsed in [Duration::ZERO, Duration::from_millis(500)] {
+            let frame = driver
+                .event(WindowEvent::RedrawRequested, metrics, elapsed)
+                .unwrap();
+            assert_eq!(frame.wake_at, Some(DEADLINE));
+            assert!(!frame.redraw);
+            assert_eq!(driver.application.model().actions, 0);
+        }
+        let due = driver.event(events[0].clone(), metrics, DEADLINE).unwrap();
+        assert!(due.redraw);
+        assert_eq!(due.wake_at, Some(BUSINESS_WAKE));
+        let subsequent = driver.event(events[1].clone(), metrics, DEADLINE).unwrap();
+        assert!(!subsequent.redraw);
+        assert_eq!(subsequent.wake_at, Some(BUSINESS_WAKE));
+        assert_eq!(driver.application.model().actions, 1);
+        assert_eq!(driver.application.model().business_wakes, 0);
+        let business = driver
+            .event(WindowEvent::Wake, metrics, BUSINESS_WAKE)
+            .unwrap();
+        assert_eq!(business.wake_at, None);
+        assert_eq!(driver.application.model().actions, 1);
+        assert_eq!(driver.application.model().business_wakes, 1);
+    }
+}
 #[test]
 fn backend_defaults_to_enabled_renderer_without_consuming_options() {
     #[cfg(all(feature = "cpu", not(feature = "gpu")))]

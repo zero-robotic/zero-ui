@@ -133,12 +133,25 @@ pub trait Application {
         metrics: WindowMetrics,
         elapsed: Duration,
     ) -> Result<WindowAction, ApplicationError>;
+    /// Builds a scene. Drivers should use `draw_frame` to receive window actions
+    /// produced while preparing a frame.
     fn draw(
         &mut self,
         scene: &mut Scene,
         metrics: WindowMetrics,
         elapsed: Duration,
     ) -> Result<(), ApplicationError>;
+    /// Builds a frame and returns any window actions generated during preparation.
+    /// A redraw in the result requests another frame.
+    fn draw_frame(
+        &mut self,
+        scene: &mut Scene,
+        metrics: WindowMetrics,
+        elapsed: Duration,
+    ) -> Result<WindowAction, ApplicationError> {
+        self.draw(scene, metrics, elapsed)?;
+        Ok(WindowAction::default())
+    }
     fn background(&self) -> Color {
         Color::BLACK
     }
@@ -242,9 +255,20 @@ impl<A: Application> WindowHandler for Driver<A> {
                 });
             }
             self.scene.clear();
-            if let Err(error) = self.application.draw(&mut self.scene, metrics, elapsed) {
+            let action = match self
+                .application
+                .draw_frame(&mut self.scene, metrics, elapsed)
+            {
+                Ok(action) => action,
+                Err(error) => {
+                    self.sync_ime(false)?;
+                    return Err(PlatformError::Handler(error));
+                }
+            };
+            if action.exit {
                 self.sync_ime(false)?;
-                return Err(PlatformError::Handler(error));
+                self.sync_animation(false);
+                return Ok(self.wake.application_action(action));
             }
             self.sync_ime(true)?;
             self.sync_animation(true);
@@ -290,10 +314,7 @@ impl<A: Application> WindowHandler for Driver<A> {
                     }
                 }
             }
-            return Ok(WindowAction {
-                wake_at: self.wake.next(),
-                ..Default::default()
-            });
+            return Ok(self.wake.application_action(action));
         }
         let (notify, retry, animation) = if event == WindowEvent::Wake {
             self.wake.take_due(elapsed)

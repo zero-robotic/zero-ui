@@ -99,13 +99,14 @@ fn main() {
             });
             let view = target.create_view(&Default::default());
             let mut scene = Scene::new();
-            host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
+            host.draw_frame(&mut scene, metrics, Duration::ZERO)
+                .unwrap();
             for iteration in 0..samples + 30 {
                 let elapsed = Duration::from_millis(iteration as u64 * 16);
                 let events = events(kind);
                 let begin = Instant::now();
                 host.update_batch(events, metrics, elapsed).unwrap();
-                host.draw(&mut scene, metrics, elapsed).unwrap();
+                host.draw_frame(&mut scene, metrics, elapsed).unwrap();
                 renderer.render_to_view(&scene, frame, &view).unwrap();
                 let submitted = Instant::now();
                 renderer

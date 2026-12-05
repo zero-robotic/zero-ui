@@ -466,26 +466,6 @@ impl Widget for MenuPopup {
         }
         update
     }
-    fn animate(&mut self, elapsed: Duration) -> AnimationUpdate {
-        let mut update = AnimationUpdate::default();
-        for level in &mut self.levels {
-            if let Some(pending) = &mut level.pending {
-                let start = *pending.since.get_or_insert(elapsed);
-                if let Some(due) = start.checked_add(pending.delay) {
-                    let deadline = if due > elapsed {
-                        Some(due)
-                    } else {
-                        elapsed.checked_add(Duration::from_nanos(1))
-                    };
-                    if let Some(deadline) = deadline {
-                        update.next_frame =
-                            Some(update.next_frame.map_or(deadline, |old| old.min(deadline)));
-                    }
-                }
-            }
-        }
-        update
-    }
     fn event(&mut self, context: EventContext, event: &WidgetEvent) -> EventResponse {
         if context.phase != EventPhase::Target && context.phase != EventPhase::Direct {
             return EventResponse::default();

@@ -72,7 +72,7 @@ fn wakes_preserve_model_updates_merge_deadlines_and_stop_on_exit() {
     assert_eq!(result.wake_at, Some(Duration::from_secs(97)));
     assert_eq!(
         host.refresh_metrics().phase(RefreshPhase::Animation).calls,
-        1
+        0
     );
     assert_eq!(host.refresh_metrics().rebuild_requests, 3);
     assert_eq!(host.refresh_metrics().coalesced_rebuilds, 2);
@@ -102,7 +102,7 @@ fn input_barriers_commit_geometry_and_preserve_every_input() {
     assert_eq!(host.refresh_metrics().phase(RefreshPhase::Input).calls, 2);
     assert_eq!(
         host.refresh_metrics().phase(RefreshPhase::Animation).calls,
-        3
+        2
     );
     let before = host.refresh_metrics().phase(RefreshPhase::Animation).calls;
     host.update_batch([], metrics(), Duration::ZERO).unwrap();

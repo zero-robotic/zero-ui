@@ -219,19 +219,22 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         elapsed: Duration,
         action: &mut WindowAction,
     ) -> Result<bool, TreeError> {
-        self.next_frame = None;
         if !metrics.drawable() {
+            self.next_frame = None;
+            return Ok(false);
+        }
+        // A pending reconciliation may change or remove timer owners. Leave
+        // the deadline intact until we can advance the committed tree.
+        if self.rebuild || action.exit {
             return Ok(false);
         }
         let started = self.profiler.start();
         let mut actions = Vec::new();
-        let result = if self.rebuild {
-            self.tree.advance_animations(elapsed)
-        } else {
-            self.tree
-                .advance_animations_with_actions(elapsed, &mut actions)
-        };
+        let result = self
+            .tree
+            .advance_animations_with_actions(elapsed, &mut actions);
         self.profiler.finish(RefreshPhase::Animation, started);
+        self.next_frame = None;
         let update = result?;
         self.next_frame = update.next_frame;
         self.dispatch_actions(actions, action);
@@ -242,6 +245,15 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             let response = self.model.action(&event, &self.tree);
             self.apply(response, action);
         }
+    }
+    fn build_scene(&mut self, scene: &mut Scene, metrics: WindowMetrics) -> Result<(), TreeError> {
+        self.refresh_ime(metrics)?;
+        // Publish only after reconciliation, layout and preparation succeed.
+        let started = self.profiler.start();
+        let result = self.tree.scene();
+        self.profiler.finish(RefreshPhase::Scene, started);
+        *scene = result?;
+        Ok(())
     }
     fn refresh_ime(&mut self, metrics: WindowMetrics) -> Result<(), TreeError> {
         if !metrics.drawable()
@@ -456,7 +468,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         &mut self,
         scene: &mut Scene,
         metrics: WindowMetrics,
-        elapsed: Duration,
+        _: Duration,
     ) -> Result<(), ApplicationError> {
         if !metrics.drawable() {
             self.ime = None;
@@ -464,22 +476,31 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
             return Ok(());
         }
         self.prepare(metrics)?;
-        let started = self.profiler.start();
-        let result = self.tree.advance_animations(elapsed);
-        self.profiler.finish(RefreshPhase::Animation, started);
-        let update = result?;
-        self.next_frame = update.next_frame;
-        if self.tree.invalidation() == Invalidation::Layout {
+        Ok(self.build_scene(scene, metrics)?)
+    }
+    fn draw_frame(
+        &mut self,
+        scene: &mut Scene,
+        metrics: WindowMetrics,
+        elapsed: Duration,
+    ) -> Result<WindowAction, ApplicationError> {
+        let mut action = WindowAction::default();
+        if !metrics.drawable() {
+            self.draw(scene, metrics, elapsed)?;
+            return Ok(action);
+        }
+        self.prepare(metrics)?;
+        self.advance(metrics, elapsed, &mut action)?;
+        if action.exit {
+            return Ok(action);
+        }
+        // Actions can rebuild the view. Their redraw request also ensures that
+        // any newly mounted timers are discovered on the next frame.
+        if self.rebuild || self.tree.invalidation() == Invalidation::Layout {
             self.prepare(metrics)?;
         }
-        self.refresh_ime(metrics)?;
-        // Replace the caller's scene only after reconciliation, layout, and
-        // preparation all succeed. The driver will not present on an error.
-        let started = self.profiler.start();
-        let result = self.tree.scene();
-        self.profiler.finish(RefreshPhase::Scene, started);
-        *scene = result?;
-        Ok(())
+        self.build_scene(scene, metrics)?;
+        Ok(action)
     }
     fn background(&self) -> Color {
         self.model.background()

@@ -81,6 +81,7 @@ fn stationary_hover_deadline_reaches_model_without_losing_window_intents() {
     .unwrap();
     assert_eq!(host.animation_deadline(), Some(delay));
     host.draw(&mut scene, metrics, delay).unwrap();
+    assert_eq!(host.animation_deadline(), Some(delay));
     assert_eq!(host.model().opened, 0);
     let action = host.animate_action(metrics, delay).unwrap();
     assert!(action.exit && action.redraw);

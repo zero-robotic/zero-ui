@@ -77,7 +77,8 @@ fn main() {
         };
         let mut renderer = zui_render_cpu::RetainedCpuRenderer::default();
         let mut scene = zui_paint::Scene::new();
-        host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
+        host.draw_frame(&mut scene, metrics, Duration::ZERO)
+            .unwrap();
         let mut totals = Vec::new();
         let (mut update, mut draw, mut cpu) = (0.0, 0.0, 0.0);
         let mut checksum = 0u64;
@@ -91,7 +92,7 @@ fn main() {
             let begin = Instant::now();
             host.update_batch(events, metrics, elapsed).unwrap();
             let after_update = Instant::now();
-            host.draw(&mut scene, metrics, elapsed).unwrap();
+            host.draw_frame(&mut scene, metrics, elapsed).unwrap();
             let after_draw = Instant::now();
             let pixels = renderer.render(&scene, frame).unwrap();
             let end = Instant::now();
