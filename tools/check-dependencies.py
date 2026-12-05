@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALLOWED = {
     "rich-editor": {"zui"},
     "minimal": {"zui"},
-    "zui": {"zui-api", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
+    "zui": {"zui-api", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
     "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-cpu"},
     "opengl": {"zui", "zui-opengl", "zui-render-cpu"},
     "widgets": {"zui"},

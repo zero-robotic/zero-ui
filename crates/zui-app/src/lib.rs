@@ -13,6 +13,7 @@ mod tests;
 mod wake;
 mod widget;
 pub use widget::{ViewAction, ViewApplication, ViewFocusRequest, ViewUpdate, WidgetHost};
+pub use zui_core::{TreeError, TreeLimits};
 pub use zui_state as state;
 
 pub type ApplicationError = Box<dyn std::error::Error + Send + Sync>;
@@ -90,13 +91,7 @@ pub trait Application {
     {
         let mut merged = WindowAction::default();
         for event in events {
-            let action = self.update(event, metrics, elapsed)?;
-            merged.redraw |= action.redraw;
-            merged.exit |= action.exit;
-            merged.wake_at = match (merged.wake_at, action.wake_at) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            };
+            merged.merge(self.update(event, metrics, elapsed)?);
             if merged.exit {
                 break;
             }
@@ -337,14 +332,7 @@ impl<A: Application> WindowHandler for Driver<A> {
         action.redraw |= retry;
         if animation && metrics.drawable() && !action.exit {
             match self.application.animate_action(metrics, elapsed) {
-                Ok(animated) => {
-                    action.redraw |= animated.redraw;
-                    action.exit |= animated.exit;
-                    action.wake_at = match (action.wake_at, animated.wake_at) {
-                        (Some(first), Some(second)) => Some(first.min(second)),
-                        (first, second) => first.or(second),
-                    };
-                }
+                Ok(animated) => action.merge(animated),
                 Err(error) => {
                     self.sync_ime(false)?;
                     return Err(PlatformError::Handler(error));

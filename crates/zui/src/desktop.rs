@@ -2,7 +2,7 @@
 use std::sync::Arc;
 use zui_api::text::TextError;
 use zui_app::{Application, ViewApplication, ViewContext, WidgetHost};
-pub use zui_core::{TreeError, TreeLimits};
+pub use zui_app::{TreeError, TreeLimits};
 use zui_layout::TaffyLayout;
 use zui_text::ParleyText;
 

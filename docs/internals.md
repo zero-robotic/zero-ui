@@ -60,7 +60,7 @@ ZUI 采用声明式 View、保留式控件树、单向业务数据流、共享 T
 | `zui-extras::charts` | 数据映射、图表和仪表控件（内部模块） | types、api、paint、theme |
 | `zui-extras::dashboard` | 大屏组合、面板及装饰控件 | types、api、paint、theme、widgets、charts |
 | `zui-app` | 服务装配、启动、选择后端与配置 | api、core、state、types、paint、platform、backend-winit、render-cpu、render-gpu |
-| `zui` | 面向应用的公开入口、重导出及默认桌面装配 | app、api、core、types、paint、platform、theme、widgets；layout、text、image、extras 按 feature 启用 |
+| `zui` | 面向应用的公开入口、重导出及默认桌面装配 | api、types、paint、platform、theme、widgets；app、layout、text、image、extras 按 feature 启用 |
 
 `zui_widgets::edit`、`virtualization` 与 `zui_app::clipboard` 是内部模块职责，不需要重新拆成独立 crate。charts/dashboard 在 zui-extras 内按需启用。控件内部的公共外观层只解析视觉状态和绘制表面，不持有值、焦点或捕获。
 

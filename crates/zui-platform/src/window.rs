@@ -119,6 +119,17 @@ pub struct WindowAction {
 }
 
 impl WindowAction {
+    /// Combines requests and keeps the earliest requested wake.
+    #[inline]
+    pub fn merge(&mut self, other: Self) {
+        self.redraw |= other.redraw;
+        self.exit |= other.exit;
+        self.wake_at = match (self.wake_at, other.wake_at) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+
     pub fn redraw() -> Self {
         Self {
             redraw: true,

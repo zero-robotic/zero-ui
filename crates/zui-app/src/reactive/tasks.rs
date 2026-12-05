@@ -194,12 +194,7 @@ impl<M: 'static> Mailbox<M> {
 }
 pub(super) fn merge(target: &mut ViewAction, action: ViewAction) {
     target.rebuild |= action.rebuild;
-    target.window.redraw |= action.window.redraw;
-    target.window.exit |= action.window.exit;
-    target.window.wake_at = match (target.window.wake_at, action.window.wake_at) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    };
+    target.window.merge(action.window);
 }
 
 #[cfg(test)]

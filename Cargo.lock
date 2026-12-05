@@ -3925,7 +3925,6 @@ version = "0.1.0"
 dependencies = [
  "zui-api",
  "zui-app",
- "zui-core",
  "zui-extras",
  "zui-image",
  "zui-layout",

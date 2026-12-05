@@ -228,15 +228,15 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         metrics: WindowMetrics,
         elapsed: Duration,
         action: &mut WindowAction,
-    ) -> Result<bool, TreeError> {
+    ) -> Result<(), TreeError> {
         if !metrics.drawable() {
             self.next_frame = None;
-            return Ok(false);
+            return Ok(());
         }
         // A pending reconciliation may change or remove timer owners. Leave
         // the deadline intact until we can advance the committed tree.
         if self.rebuild || action.exit {
-            return Ok(false);
+            return Ok(());
         }
         let started = self.profiler.start();
         let mut actions = Vec::new();
@@ -244,11 +244,15 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             .tree
             .advance_animations_with_actions(elapsed, &mut actions);
         self.profiler.finish(RefreshPhase::Animation, started);
-        self.next_frame = None;
-        let update = result?;
-        self.next_frame = update.next_frame;
+        match result {
+            Ok(update) => self.next_frame = update.next_frame,
+            Err(error) => {
+                self.next_frame = None;
+                return Err(error);
+            }
+        }
         self.dispatch_actions(actions, action);
-        Ok(update.invalidation != Invalidation::None)
+        Ok(())
     }
     fn dispatch_actions(&mut self, events: Vec<ActionEvent>, action: &mut WindowAction) {
         for event in events {
@@ -293,12 +297,18 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             self.profiler.metrics.coalesced_rebuilds += u64::from(self.rebuild);
         }
         self.rebuild |= changed;
-        action.redraw |= response.window.redraw || changed;
-        action.exit |= response.window.exit;
-        action.wake_at = match (action.wake_at, response.window.wake_at) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        };
+        action.merge(response.window);
+        action.redraw |= changed;
+    }
+    fn flush_wakes(
+        &mut self,
+        metrics: WindowMetrics,
+        elapsed: Duration,
+        action: &mut WindowAction,
+    ) -> Result<(), TreeError> {
+        self.advance(metrics, elapsed, action)?;
+        action.redraw |= self.rebuild || self.tree.invalidation() != Invalidation::None;
+        self.refresh_ime(metrics)
     }
 }
 impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for WidgetHost<M, L, T> {
@@ -336,10 +346,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
                 pending = true;
             } else {
                 if pending {
-                    let animated = self.advance(metrics, elapsed, &mut merged)?;
-                    merged.redraw |= animated;
-                    merged.redraw |= self.rebuild || self.tree.invalidation() != Invalidation::None;
-                    self.refresh_ime(metrics)?;
+                    self.flush_wakes(metrics, elapsed, &mut merged)?;
                     pending = false;
                     if merged.exit {
                         break;
@@ -359,10 +366,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
             }
         }
         if pending {
-            let animated = self.advance(metrics, elapsed, &mut merged)?;
-            merged.redraw |= animated;
-            merged.redraw |= self.rebuild || self.tree.invalidation() != Invalidation::None;
-            self.refresh_ime(metrics)?;
+            self.flush_wakes(metrics, elapsed, &mut merged)?;
         }
         Ok(merged)
     }
@@ -385,10 +389,10 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
             self.prepare(metrics)?;
         }
         let mut action = WindowAction::default();
-        let animated = self.advance(metrics, elapsed, &mut action)?;
+        self.advance(metrics, elapsed, &mut action)?;
         self.refresh_ime(metrics)?;
-        action.redraw |= metrics.drawable()
-            && (animated || self.rebuild || self.tree.invalidation() != Invalidation::None);
+        action.redraw |=
+            metrics.drawable() && (self.rebuild || self.tree.invalidation() != Invalidation::None);
         Ok(action)
     }
     fn connected(&mut self, window: &dyn NativeWindow) {
@@ -466,9 +470,8 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
             let response = self.model.update(event, metrics, elapsed);
             self.apply(response, &mut action);
         }
-        let animated = self.advance(metrics, elapsed, &mut action)?;
+        self.advance(metrics, elapsed, &mut action)?;
         self.rebuild |= self.model.view_is_dirty();
-        action.redraw |= animated;
         action.redraw |=
             self.rebuild || metrics_changed || self.tree.invalidation() != Invalidation::None;
         self.refresh_ime(metrics)?;
