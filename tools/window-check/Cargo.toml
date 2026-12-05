@@ -13,7 +13,6 @@ gpu = ["zui-app/gpu"]
 gpu-bench = ["gpu", "dep:zui-render-gpu", "zui-render-gpu/profiling", "dep:wgpu", "dep:pollster"]
 
 [dependencies]
-zui-extras = { workspace = true, features = ["dashboard"] }
 zui-render-gpu = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }

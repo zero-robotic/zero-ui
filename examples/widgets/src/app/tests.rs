@@ -513,3 +513,199 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         "theme update must retain the gallery shell"
     );
 }
+
+mod basic_controls {
+    use super::*;
+    use zui::app::Application;
+    use zui::platform::KeyInput;
+    #[test]
+    fn controlled_actions_round_trip_through_demo_model_and_tab_order() {
+        let mut text = zui::text::ParleyText::default();
+        let families = text
+            .register_font(Arc::from(
+                include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
+            ))
+            .unwrap();
+        let model = Demo::new(families, None);
+        let mut host = WidgetHost::new(
+            model,
+            zui::layout::TaffyLayout::default(),
+            text,
+            Default::default(),
+        )
+        .unwrap();
+        let metrics = WindowMetrics {
+            extent: zui::types::Extent::new(1100, 800),
+            scale: 1.0,
+            occluded: false,
+        };
+        let send =
+            |host: &mut WidgetHost<Demo, zui::layout::TaffyLayout, zui::text::ParleyText>, key| {
+                host.update(
+                    WindowEvent::Input(InputEvent::Key(KeyInput {
+                        key,
+                        pressed: true,
+                        repeat: false,
+                        text: None,
+                        modifiers: Default::default(),
+                    })),
+                    metrics,
+                    Duration::ZERO,
+                )
+                .unwrap()
+            };
+        send(&mut host, Key::Tab);
+        let button = host.tree().focused().unwrap();
+        for _ in 0..20 {
+            send(&mut host, Key::Tab);
+            if host.tree().focused() == Some(find(host.tree(), "show-details")) {
+                break;
+            }
+        }
+        let checkbox = host.tree().focused().unwrap();
+        assert_eq!(checkbox, find(host.tree(), "show-details"));
+        send(&mut host, Key::Tab);
+        let radio = host.tree().focused().unwrap();
+        assert_ne!(button, checkbox);
+        assert_ne!(radio, checkbox);
+        assert!(send(&mut host, Key::ArrowDown).redraw);
+        assert_eq!(host.model().basic.mode, RadioOptionId(2));
+        host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+            .unwrap();
+        assert_eq!(host.tree().focused(), Some(radio));
+        send(&mut host, Key::ArrowUp);
+        assert_eq!(host.model().basic.mode, RadioOptionId(1));
+        send(&mut host, Key::Tab);
+        let slider = host.tree().focused().unwrap();
+        assert_ne!(slider, radio);
+        assert!(send(&mut host, Key::End).redraw);
+        assert_eq!(host.model().basic.level, 100.0);
+        send(&mut host, Key::Home);
+        assert_eq!(host.model().basic.level, 0.0);
+        send(&mut host, Key::Tab);
+        let first_step = host.tree().focused().unwrap();
+        assert_eq!(
+            host.tree().key(first_step).unwrap(),
+            Some(&"increment".into())
+        );
+        send(&mut host, Key::Enter);
+        assert_eq!(host.model().basic.level, 5.0);
+        host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+            .unwrap();
+        let bounds = host.tree().presented_bounds(slider).unwrap();
+        let origin = bounds.origin;
+        let start = origin.x + 18.0;
+        let length = bounds.size.width - 36.0;
+        let point = |fraction| {
+            zui::types::Point::new(
+                start + length * fraction,
+                origin.y + bounds.size.height / 2.0,
+            )
+        };
+        host.update(
+            WindowEvent::Input(InputEvent::PointerButton {
+                button: zui::platform::PointerButton::Primary,
+                pressed: true,
+                position: Some(point(0.0)),
+            }),
+            metrics,
+            Duration::ZERO,
+        )
+        .unwrap();
+        for (fraction, value) in [(0.7, 70.0), (0.9, 90.0)] {
+            host.update(
+                WindowEvent::Input(InputEvent::PointerMoved(point(fraction))),
+                metrics,
+                Duration::ZERO,
+            )
+            .unwrap();
+            assert_eq!(host.model().basic.level, value);
+            assert_eq!(host.tree().pointer_capture(), Some(slider));
+        }
+        host.update(
+            WindowEvent::Input(InputEvent::PointerButton {
+                button: zui::platform::PointerButton::Primary,
+                pressed: false,
+                position: Some(point(0.9)),
+            }),
+            metrics,
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert!(host.tree().pointer_capture().is_none());
+        send(&mut host, Key::Tab);
+        let decrement = host.tree().focused().unwrap();
+        assert_ne!(decrement, slider);
+        assert!(send(&mut host, Key::Enter).redraw);
+        assert_eq!(host.model().basic.level, 85.0);
+        assert_eq!(host.tree().focused(), Some(decrement));
+        send(&mut host, Key::Tab);
+        let increment = host.tree().focused().unwrap();
+        assert_ne!(increment, decrement);
+        assert!(send(&mut host, Key::Enter).redraw);
+        assert_eq!(host.model().basic.level, 90.0);
+        assert_eq!(host.tree().focused(), Some(increment));
+        host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+            .unwrap();
+        send(&mut host, Key::Tab);
+        let input = host.tree().focused().unwrap();
+        assert_ne!(input, slider);
+        host.update(
+            WindowEvent::Input(InputEvent::Key(KeyInput {
+                key: Key::Character("x".into()),
+                text: Some("x".into()),
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            })),
+            metrics,
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(host.model().basic.input, "ZUI 中文输入x");
+        host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+            .unwrap();
+        assert_eq!(host.tree().focused(), Some(input));
+        send(&mut host, Key::Backspace);
+        assert_eq!(host.model().basic.input, "ZUI 中文输入");
+        for _ in 0..20 {
+            send(&mut host, Key::Tab);
+            if host.tree().focused() == Some(button) {
+                break;
+            }
+        }
+        assert_eq!(host.tree().focused(), Some(button));
+        assert_eq!(host.model().basic.details, CheckState::Checked);
+        assert!(!host.model().light);
+        send(&mut host, Key::Enter);
+        assert!(host.model().light);
+        assert!(host.tree().contains(increment));
+        assert!(host.tree().contains(decrement));
+        assert_eq!(host.model().basic.level, 90.0);
+    }
+}
+
+#[test]
+fn smoke_deadline_remains_active_when_monitoring_is_paused() {
+    let mut model = Demo::new(Vec::new(), Some(Duration::from_secs(1)));
+    model.message(Message::Navigate(Page::Dashboard));
+    let metrics = WindowMetrics {
+        extent: zui::types::Extent::new(800, 480),
+        scale: 1.0,
+        occluded: false,
+    };
+    model.update(WindowEvent::Resumed, metrics, Duration::ZERO);
+    let response = model.message(Message::Dashboard(dashboard::Message::Running(false)));
+    assert!(
+        response
+            .window
+            .wake_at
+            .is_some_and(|deadline| deadline <= Duration::from_secs(1))
+    );
+    assert!(
+        model
+            .update(WindowEvent::Wake, metrics, Duration::from_secs(1))
+            .window
+            .exit
+    );
+}

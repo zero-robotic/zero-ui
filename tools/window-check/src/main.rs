@@ -6,24 +6,18 @@ use zui_platform::{
     WindowMetrics,
 };
 use zui_types::{Color, Point, Rect, Size};
-mod dashboard;
 mod images;
 mod tabs;
-mod widgets;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let backend = Backend::from_args(&mut args)?;
     let mut smoke = None;
-    let mut widgets = false;
     let mut tabs = false;
-    let mut dashboard = false;
     let mut images = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--widgets" => widgets = true,
             "--tabs" => tabs = true,
-            "--dashboard" => dashboard = true,
             "--images" => images = true,
             "--smoke-ms" => {
                 smoke = Some(Duration::from_millis(
@@ -33,8 +27,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => return Err(format!("unknown option: {arg}").into()),
         }
     }
-    if usize::from(widgets) + usize::from(tabs) + usize::from(dashboard) + usize::from(images) > 1 {
-        return Err("choose one of --widgets, --tabs, --dashboard or --images".into());
+    if tabs && images {
+        return Err("choose one of --tabs or --images".into());
     }
     let config = WindowConfig {
         title: format!("ZUI {backend:?} — click / space / resize"),
@@ -43,12 +37,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let report = if images {
         images::run(config, backend, smoke)?
-    } else if dashboard {
-        dashboard::run(config, backend, smoke)?
     } else if tabs {
         tabs::run(config, backend, smoke)?
-    } else if widgets {
-        widgets::run(config, backend, smoke)?
     } else {
         zui_app::run(
             config,

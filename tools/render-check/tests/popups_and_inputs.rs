@@ -1,4 +1,5 @@
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
+use std::time::Duration;
 use zui_api::{
     action::ActionId,
     event::*,
@@ -9,37 +10,15 @@ use zui_core::Tree;
 use zui_theme::Theme;
 use zui_types::{Point, Rect, Size};
 use zui_widgets::*;
-fn text() -> (zui_text::ParleyText, Vec<String>) {
-    let mut t = zui_text::ParleyText::default();
-    let f = t
-        .register_font(Arc::from(
-            include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
-        ))
-        .unwrap();
-    (t, f)
-}
+
+mod support;
+use support::text;
+
 fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
-    tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
-        text,
-        Size::new(320.0, 240.0),
-    )
-    .unwrap();
+    support::layout(tree, text, Size::new(320.0, 240.0));
 }
 fn key(tree: &mut Tree, key: Key) -> zui_core::DispatchResult {
-    let text = if let Key::Character(s) = &key {
-        Some(s.clone())
-    } else {
-        None
-    };
-    tree.dispatch_input(InputEvent::Key(KeyInput {
-        key,
-        pressed: true,
-        repeat: false,
-        text,
-        modifiers: Default::default(),
-    }))
-    .unwrap()
+    support::key(tree, key, Modifiers::default())
 }
 fn button(f: &[String], label: &str) -> View {
     View::new(ButtonView::themed(

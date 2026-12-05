@@ -119,10 +119,11 @@ impl ViewApplication for Demo {
         self.page == Page::Bindings && self.bindings.view_is_dirty()
     }
     fn view_update(&self, tree: &zui::core::Tree) -> ViewUpdate {
-        if self.page == Page::Bindings && !self.force_root.get() {
-            if let update @ ViewUpdate::Subtree { .. } = self.bindings.view_update(tree) {
-                return update;
-            }
+        if self.page == Page::Bindings
+            && !self.force_root.get()
+            && let update @ ViewUpdate::Subtree { .. } = self.bindings.view_update(tree)
+        {
+            return update;
         }
         ViewUpdate::Root(self.view())
     }

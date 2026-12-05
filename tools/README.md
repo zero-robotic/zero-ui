@@ -7,6 +7,30 @@
 - `render-check`：离屏渲染预览和渲染回归测试。
 - `window-check`：窗口交互检查和刷新性能基准。
 
+## 窗口检查与控件演示
+
+`window-check` 保留原生窗口事件、标签页状态恢复和异步图片加载检查：
+
+```sh
+cargo run -p zui-window-check -- cpu
+cargo run -p zui-window-check -- cpu --tabs
+cargo run -p zui-window-check -- cpu --images
+```
+
+可追加 `--smoke-ms 1600` 自动退出。控件与监控演示统一到 `widgets`，原 `--widgets` 和 `--dashboard` 入口已移除，对应命令为：
+
+```sh
+cargo run -p widgets -- cpu
+cargo run -p widgets -- cpu --page dashboard
+```
+
+对应的模型、交互和定时采样测试也归入 `widgets`，避免维护两套演示。
+`render-check` 的弹窗与输入测试位于 `tests/popups_and_inputs.rs`，数据视图测试位于 `tests/data_views.rs`：
+
+```sh
+cargo test -p zui-render-check --no-default-features --features cpu --test popups_and_inputs --test data_views
+```
+
 ## 比较刷新性能
 
 将 `window-check` 的 `refresh-bench` 输出保存为 CSV，然后比较相同工作负载的多轮结果：
@@ -32,8 +56,9 @@ python3 -B -m unittest discover -s tools/tests -v
 
 ## 共享实现
 
-两个 Rust 工具保持独立，现有命令和功能开关不变：
+两个 Rust 工具保持独立，共享各自内部的重复实现：
 
 - `window-check/examples/support/mod.rs`：CPU/GPU 基准共用的场景模型、输入事件和分位数统计；计时与渲染流程仍在各自入口中。
+- `render-check/tests/support/mod.rs`：交互测试共用的字体、布局和键盘事件辅助函数。
 - `render-check/src/preview_support.rs`：预览共用的内置字体初始化；控件布局及交互步骤由各场景管理。
 - `check-dependencies.py` 的 `selected_dependencies`：集中执行和解析 Cargo 依赖树，检查规则保留在调用处。

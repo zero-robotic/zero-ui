@@ -40,7 +40,7 @@ ALLOWED = {
         "zui-types", "zui-paint", "zui-platform", "zui-backend-winit",
         "zui-render-cpu", "zui-render-gpu",
     },
-    "zui-window-check": {"zui-render-cpu", "zui-render-gpu", "zui-image", "zui-extras", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-app", "zui-api", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
+    "zui-window-check": {"zui-render-cpu", "zui-render-gpu", "zui-image", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-app", "zui-api", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
     "zui-render-check": {"zui-image", "zui-extras", "zui-types", "zui-paint", "zui-api", "zui-layout", "zui-core", "zui-text", "zui-widgets", "zui-theme", "zui-render-cpu", "zui-render-gpu", "custom-widget"},
     "custom-widget": {"zui-api", "zui-paint", "zui-types"},
 }
