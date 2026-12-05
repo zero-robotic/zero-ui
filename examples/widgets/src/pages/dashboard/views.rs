@@ -1,7 +1,11 @@
 use super::*;
 impl Demo {
     pub(super) fn dashboard_view(&self) -> View {
-        let theme = Theme::dashboard();
+        let theme = if self.light {
+            Theme::desktop_light()
+        } else {
+            Theme::dashboard()
+        };
         let mut load = MetricCardView::themed(
             &theme,
             "模拟设备负载",
@@ -70,14 +74,14 @@ impl Demo {
                     &theme,
                     NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
                     self.bias,
-                    ActionId(2),
+                    ActionId(701),
                 ))
                 .keyed("bias")
                 .styled(LayoutStyle {
                     height: Dimension::Length(36.0),
                     ..Default::default()
                 }),
-                View::new(SwitchView::themed(&theme, self.running, ActionId(3))).keyed("running"),
+                View::new(SwitchView::themed(&theme, self.running, ActionId(702))).keyed("running"),
                 View::new(ButtonView::themed(
                     &theme,
                     if self.running {
@@ -86,7 +90,7 @@ impl Demo {
                         "恢复采样"
                     },
                     self.families.clone(),
-                    ActionId(1),
+                    ActionId(700),
                 ))
                 .keyed("pause")
                 .styled(LayoutStyle {
@@ -97,15 +101,11 @@ impl Demo {
             ],
         )
         .build();
-        ScrollView::vertical(
-            column([panel])
-                .style(|s| s.padding = Edges::all(20.0))
-                .build(),
-        )
-        .style(|s| {
-            s.width = Dimension::Percent(1.0);
-            s.height = Dimension::Percent(1.0);
-        })
-        .build()
+        column([panel])
+            .style(|s| {
+                s.padding = Edges::all(20.0);
+                s.width = Dimension::Percent(1.0);
+            })
+            .build()
     }
 }

@@ -1,6 +1,6 @@
 use rich_editor::MarkdownModel;
-use zui_api::text::*;
-use zui_widgets::rich_edit::{EditKind, RichEditor};
+use zui::api::text::*;
+use zui::widgets::rich_edit::{EditKind, RichEditor};
 
 #[test]
 fn hidden_markers_have_two_source_edges_and_utf8_positions() {

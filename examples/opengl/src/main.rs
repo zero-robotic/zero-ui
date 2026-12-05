@@ -1,16 +1,16 @@
 mod triangle;
 use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_app::{Application, Backend, ViewAction, ViewApplication, WidgetHost};
+use zui::app::{Application, Backend, ViewAction, ViewApplication};
+use zui::platform::{WindowAction, WindowConfig, WindowEvent, WindowMetrics};
+use zui::theme::{Theme, TypeRole};
+use zui::types::{Color, Extent, Size};
+use zui::widgets::{ButtonActivated, ButtonView, Container, TextView, column, row};
 use zui_opengl::OpenGlView;
-use zui_platform::{WindowAction, WindowConfig, WindowEvent, WindowMetrics};
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Extent, Size};
-use zui_widgets::{ButtonActivated, ButtonView, Container, TextView, column, row};
 
 struct Demo {
     gl: OpenGlView,
@@ -39,13 +39,13 @@ impl ViewApplication for Demo {
             View::new(title),
             View::new(hint),
             Container::new(View::new(self.gl.clone()).keyed("opengl").styled(
-                zui_api::layout::LayoutStyle {
+                zui::api::layout::LayoutStyle {
                     width: Dimension::Percent(1.0),
                     height: Dimension::Length(300.0),
                     ..Default::default()
                 },
             ))
-            .border(theme.color(zui_theme::ColorRole::Border))
+            .border(theme.color(zui::theme::ColorRole::Border))
             .radius(8)
             .style(|s| s.padding = Edges::all(6.0))
             .build(),
@@ -146,34 +146,29 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => return Err(format!("unknown option: {arg}").into()),
         }
     }
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
-    let families = text.resolve_families(&[])?;
+    let mut desktop = zui::desktop::Desktop::default();
+    let families = desktop.text_mut().resolve_families(&[])?;
     let error = Rc::new(RefCell::new(None));
     let capture = error.clone();
     let mut gl = OpenGlView::new(Size::new(640.0, 300.0), triangle::Triangle::default)
         .on_error(move |e| *capture.borrow_mut() = Some(e.to_string()));
     gl.frame_interval = Some(Duration::from_millis(16));
     gl.scale_factor = if snapshot.is_some() { 2.0 } else { 1.0 };
-    let mut host = WidgetHost::new(
-        Demo {
-            gl,
-            families,
-            smoke,
-            deadline: None,
-            error: error.clone(),
-        },
-        zui_layout::TaffyLayout::default(),
-        text,
-        Default::default(),
-    )?;
+    let mut host = desktop.host(Demo {
+        gl,
+        families,
+        smoke,
+        deadline: None,
+        error: error.clone(),
+    })?;
     if let Some(path) = snapshot {
-        use zui_paint::OffscreenRenderer;
+        use zui::paint::OffscreenRenderer;
         let metrics = WindowMetrics {
             extent: Extent::new(1440, 960),
             scale: 2.0,
             occluded: false,
         };
-        let mut scene = zui_paint::Scene::new();
+        let mut scene = zui::paint::Scene::new();
         host.draw(&mut scene, metrics, Duration::ZERO)
             .map_err(|e| e.to_string())?;
         if let Some(e) = error.borrow().as_ref() {
@@ -181,7 +176,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let pixels = zui_render_cpu::CpuRenderer::default().render(
             &scene,
-            zui_paint::Frame {
+            zui::paint::Frame {
                 extent: metrics.extent,
                 scale: metrics.scale,
                 background: host.background(),
@@ -192,7 +187,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header()?.write_image_data(pixels.pixels())?;
     } else {
-        let report = zui_app::run(
+        let report = zui::app::run(
             WindowConfig {
                 title: "ZUI · OpenGL".into(),
                 size: Size::new(720.0, 480.0),

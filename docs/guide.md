@@ -482,7 +482,7 @@ WindowConfig 的 decorations、close/minimize/maximize_button 和 resizable 是�
 
 ```sh
 cargo run -p minimal --no-default-features --features cpu
-cargo run -p settings -- cpu
+cargo run -p widgets -- cpu --page bindings
 cargo run -p widgets -- cpu
 cargo run -p rich-editor -- cpu
 cargo doc -p zui --no-deps --open
@@ -491,11 +491,11 @@ cargo doc -p zui --no-deps --open
 | 想查看 | 入口 |
 | --- | --- |
 | 单依赖接入 | [minimal](../examples/minimal/README.md) |
-| 状态绑定、后台任务 | [settings](../examples/settings/README.md) |
+| 状态绑定、后台任务 | [widgets：状态与绑定](../examples/widgets/README.md#状态与绑定) |
 | 传统控件与交互 | [widgets](../examples/widgets) |
 | 应用自有 Markdown 模型 | [rich-editor](../examples/rich-editor/README.md) |
 | 自定义 Widget | [custom-widget](../examples/custom-widget) |
-| 大屏组合 | [dashboard](../examples/dashboard) |
+| 大屏组合 | [widgets：图表与监控](../examples/widgets/README.md#图表与监控) |
 | 离屏绘制、原生窗口专项 | [render-check](../tools/render-check)、[window-check](../tools/window-check) |
 
 修改框架后的检查入口集中在[内部机制](internals.md#validation)，未完成能力和真实环境验收集中在[路线图](roadmap.md)。

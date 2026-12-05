@@ -27,6 +27,8 @@ impl Demo {
         })
         .build();
         let content = match self.page {
+            Page::Bindings => self.bindings.view(),
+            Page::Dashboard => self.dashboard.view(),
             Page::Basic => self.basic.view(&theme, &self.families),
             Page::Forms => self.forms.view(&theme, &self.families),
             Page::Data => self.data.view(&theme, &self.families),

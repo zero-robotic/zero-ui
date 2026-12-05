@@ -8,18 +8,11 @@ publish = false
 
 [features]
 default = ["gpu", "cpu"]
-cpu = ["zui-app/cpu"]
-gpu = ["zui-app/gpu"]
+cpu = ["zui/cpu"]
+gpu = ["zui/gpu"]
 
 [dependencies]
-zui-app = { workspace = true, features = ["clipboard"] }
-zui-api.workspace = true
-zui-types.workspace = true
-zui-platform.workspace = true
-zui-layout.workspace = true
-zui-text = { workspace = true, features = ["system-fonts"] }
-zui-theme.workspace = true
-zui-widgets.workspace = true
+zui = { workspace = true, features = ["system-fonts", "clipboard"] }
 
 [lints]
 workspace = true

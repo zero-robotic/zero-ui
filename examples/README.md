@@ -1,39 +1,38 @@
 # 示例导航
 
-按学习目标选择示例；每个目录是独立 Cargo 包，从仓库根目录运行。
+每个目录是独立 Cargo 包，从仓库根目录运行。建议从 `minimal` 开始，再按学习目标选择。
 
-| 示例 | 适合学习 | 启动方式 |
-| --- | --- | --- |
-| [minimal](minimal/README.md) | 最小窗口、View、Action 和状态更新 | `cargo run -p minimal --locked` |
-| [settings](settings/README.md) | 共享属性、派生值、局部刷新和后台任务 | `cargo run -p settings --locked` |
-| [widgets](widgets/README.md) | 分类控件演示、主题和交互 | `cargo run -p widgets --locked` |
-| [dashboard](dashboard/README.md) | 定时采样、业务状态和图表联动 | `cargo run -p dashboard --locked` |
-| [custom-widget](custom-widget/README.md) | 用公共 Widget/Painter 契约扩展控件 | 库示例，按 README 运行集成测试 |
-| [opengl](opengl/README.md) | 接入原生 GL 内容 | `cargo run -p opengl --locked` |
-
-建议先读 `minimal/src/main.rs`，再按需求阅读控件展厅或数据大屏，最后阅读扩展示例。离屏渲染检查和性能基准位于 `tools/`。
+| 分类 | 示例 | 学习目标 | 启动方式 |
+| --- | --- | --- | --- |
+| 入门 | [minimal](minimal/README.md) | 窗口、状态、事件与视图 | `cargo run -p minimal --locked` |
+| 控件查询 | [widgets](widgets/README.md) | 控件、状态绑定、后台任务和图表监控 | `cargo run -p widgets --locked` |
+| 完整应用 | [rich-editor](rich-editor/README.md) | 编辑事务、文档版本与 Markdown 投影 | `cargo run -p rich-editor --locked` |
+| 扩展集成 | [custom-widget](custom-widget/README.md) | 最小公共 Widget/Painter 契约 | 库示例，按 README 运行集成测试 |
+| 扩展集成 | [opengl](opengl/README.md) | 原生 GL 内容与资源生命周期 | `cargo run -p opengl --locked` |
 
 ## 运行约定
 
-窗口示例默认构建 CPU/GPU 两种后端，运行时省略参数使用 GPU。仅构建并运行 CPU 后端：
+`minimal` 默认只构建 GPU，其他窗口示例默认构建 CPU/GPU，运行时省略后端参数使用 GPU。所有窗口示例都支持仅构建并运行 CPU 后端：
 
 ```sh
-cargo run -p minimal --no-default-features --features cpu --locked -- cpu
+cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 ```
 
-替换包名即可运行其他窗口示例。OpenGL 示例即使使用 CPU 合成也需要原生 GL 环境。窗口运行需要桌面会话和已安装的字体。桌面示例通过 `zui-text/system-fonts` 发现系统字体，并按文字脚本回退，不嵌入仓库字体；中文内容需要系统有中文字体。Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
+替换包名即可运行其他窗口示例。OpenGL 即使使用 CPU 合成也需要原生 GL 环境。桌面会话需要已安装字体；系统字体按需加载，不嵌入仓库字体。中文内容需要中文字体；Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
 
-控件展厅、数据大屏和 OpenGL 支持 `--smoke-ms 1600` 自动退出；最小示例只接受可选的 `cpu` / `gpu` 参数，点击窗口关闭按钮退出。
+除 `minimal` 外，窗口示例均支持 `--smoke-ms <毫秒>` 自动退出：
 
-## 组织方式
+```sh
+cargo run -p widgets --no-default-features --features cpu --locked -- cpu --page bindings --smoke-ms 2000
+```
 
-最小示例将应用流程保留在一个文件，便于直接阅读和复制。dashboard 分为：
+`widgets --page bindings` 同时验证后台保存唤醒 UI，建议使用 2000 毫秒。`minimal` 只接受可选的 `cpu` / `gpu`，通过关闭窗口退出。冒烟检查不替代交互和输入法验收。
 
-- `main.rs`：参数与窗口配置。
-- `app.rs`：应用状态、消息和生命周期。
-- `app/views.rs`：页面构建。
-- `app/tests.rs`：应用回归测试。
+## 阅读与依赖
 
-控件展厅的功能分组也位于 `app/`，按功能命名，不按开发阶段编号。各示例保持独立，不依赖另一个示例的启动器。
+- `minimal` 保留单文件应用入口，便于顺序阅读。
+- `widgets` 的分类状态与视图位于 `src/pages/`，导航和主题入口位于 `src/app/views.rs`。
+- 原 `settings`、`dashboard` 已合并为 `widgets` 的独立页面；`rich-editor` 保留独立文档投影模型。
+- 普通应用只直接依赖 `zui`。`custom-widget` 保留最小底层契约依赖，`opengl` 显式增加原生 GL 和快照渲染依赖。
 
-`widgets` 使用分类导航，页面状态与视图放在 `src/pages/`，导航和主题放在 `src/app/views.rs`。
+各示例保持独立，不依赖其他示例的启动器。离屏渲染检查和性能基准位于 `tools/`。具体运行、测试命令与能力边界见各目录 README。

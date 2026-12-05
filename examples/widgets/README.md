@@ -11,6 +11,8 @@ cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 
 | 分类 | 演示内容 | 源码 |
 | --- | --- | --- |
+| 状态与绑定 | 属性、派生值、局部刷新、后台保存 | [bindings.rs](src/pages/bindings.rs) |
+| 图表与监控 | 采样、暂停、指标卡与趋势图 | [dashboard.rs](src/pages/dashboard.rs) |
 | 基础控件 | 按钮、复选框、单选、文本输入、滑块、步进器和进度 | [basic.rs](src/pages/basic.rs) |
 | 表单与选择器 | 校验、日期、时间、颜色、可编辑表格、分页和文件选择模型 | [forms.rs](src/pages/forms.rs) |
 | 树、表格与分栏 | 树与表格选择联动、排序请求、分栏和多行文本 | [data.rs](src/pages/data.rs) |
@@ -27,3 +29,30 @@ cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 ```sh
 cargo test -p widgets --no-default-features --features cpu --locked
 ```
+
+## 状态与绑定
+
+原 `settings` 示例已合并到此页：滑块与数值输入共享字号属性，预览自动跟随；输入草稿由控件管理，合法提交才更新属性。保存按钮由派生状态控制，后台任务只接收快照，结果回到 UI 线程后更新状态。保存仅发生在内存中，不修改系统配置。
+
+页面通过 `ReactiveApplication` 和 `Region` 保留局部刷新，切换页面不会丢失属性。离开页面后已提交的保存任务仍可完成；宿主负责转发唤醒和连接生命周期。状态、绑定和事件只创建一次。
+
+```sh
+cargo run -p widgets --locked -- cpu --page bindings
+cargo run -p widgets --no-default-features --features cpu --locked -- cpu --page bindings --smoke-ms 2000
+```
+
+直接以绑定页进入冒烟模式时，会修改字号并检查后台任务唤醒 UI；随后按展厅约定切换主题和弹窗并退出。
+
+## 图表与监控
+
+原 `dashboard` 示例已合并到此页，显示本地模拟数据，不连接外部服务。指标卡、进度和趋势每 250 ms 同步一次；暂停后仍可手动调整负载偏移。历史最多保留 120 个槽位，迟到采样显示缺测，不进行无限追赶。
+
+离开页面或窗口遮挡时停止采样，返回时按当前时间继续；用户手动暂停的状态会保留。采样与消息位于 `src/pages/dashboard.rs`，视图与回归测试位于同名子目录。
+
+```sh
+cargo run -p widgets --locked -- cpu --page dashboard
+```
+
+## 直接进入分类
+
+`--page` 支持 `basic`、`forms`、`data`、`composition`、`interactions`、`overlays`、`bindings`、`dashboard`。默认进入 `basic`。示例统一通过 `zui` 的 `dashboard` 功能启用图表和大屏组件。

@@ -254,7 +254,7 @@ cargo test -p zui-render-check --test rich_text_input --no-default-features --fe
 | 修改范围 | 首选回归位置 |
 | --- | --- |
 | 依赖与统一入口 | [依赖检查脚本](../tools/check-dependencies.py)、minimal 的 CPU-only / GPU-only 配置 |
-| 状态、后台任务与宿主 | [zui-state](../crates/zui-state)、[zui-app](../crates/zui-app)、settings |
+| 状态、后台任务与宿主 | [zui-state](../crates/zui-state)、[zui-app](../crates/zui-app)、widgets 的绑定页 |
 | 身份、焦点与托管子项 | [core 测试](../crates/zui-core/tests)、window-check/tests |
 | 布局与虚拟化 | [布局实现](../crates/zui-layout)、render-check 的 virtual_list / stack / scroll 用例 |
 | 文字和编辑 | [文字服务](../crates/zui-text)、[控件测试](../crates/zui-widgets/tests)、rich-editor |

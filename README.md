@@ -126,9 +126,9 @@ impl Component for Counter {
 | 示例 | 命令 | 重点 |
 | --- | --- | --- |
 | [控件展厅](examples/widgets/README.md) | `cargo run -p widgets --locked -- cpu` | 主题、表单、菜单、树、虚拟表格与页签 |
-| [设置界面](examples/settings/README.md) | `cargo run -p settings --locked -- cpu` | 属性绑定、局部刷新与后台任务 |
+| [状态与绑定](examples/widgets/README.md#状态与绑定) | `cargo run -p widgets --locked -- cpu --page bindings` | 属性绑定、局部刷新与后台任务 |
 | [富文本编辑](examples/rich-editor/README.md) | `cargo run -p rich-editor --locked -- cpu` | 富文本编辑与应用自有 Markdown 模型 |
-| [数据大屏](examples/dashboard/README.md) | `cargo run -p dashboard --locked -- cpu` | 指标卡、趋势图与模拟采样 |
+| [图表与监控](examples/widgets/README.md#图表与监控) | `cargo run -p widgets --locked -- cpu --page dashboard` | 指标卡、趋势图与模拟采样 |
 | [OpenGL](examples/opengl/README.md) | `cargo run -p opengl --locked -- cpu` | 自定义 shader，仍需要原生 GL 环境 |
 
 这些命令选择 CPU 运行；仅编译 CPU 时还需使用对应示例的 feature 配置。更多参数及自定义控件示例见[示例目录](examples/README.md)。

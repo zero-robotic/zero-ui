@@ -1,4 +1,4 @@
-use zui_api::{event::*, widget::Invalidation};
+use zui::api::{event::*, widget::Invalidation};
 use zui_opengl::{
     OpenGlError, OpenGlFrame, OpenGlRenderer,
     glow::{self, HasContext},

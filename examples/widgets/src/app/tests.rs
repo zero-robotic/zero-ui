@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::Arc;
+use zui::app::WidgetHost;
 use zui::types::NodeId;
 fn find(tree: &zui::core::Tree, key: &str) -> NodeId {
     let mut pending = vec![tree.root()];
@@ -445,4 +446,70 @@ fn navigation_preserves_page_values_and_closes_popups() {
     assert_eq!(demo.basic.input, "保留内容");
     assert_eq!(demo.overlays.level, 25.0);
     assert!(demo.light);
+}
+
+#[test]
+fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
+    use zui::api::action::WidgetAction;
+    let mut demo = Demo::new(Vec::new(), None);
+    demo.message(Message::Navigate(Page::Bindings));
+    let tree = zui::core::Tree::from_view(demo.view(), Default::default()).unwrap();
+    let source = find(&tree, "binding-size");
+    let response = demo.action(
+        &ActionEvent {
+            source,
+            action: WidgetAction::new(ActionId(0), SliderChanged { value: 30.0 }),
+        },
+        &tree,
+    );
+    assert!(!response.rebuild);
+    assert!(demo.view_is_dirty());
+    assert_eq!(demo.bindings.component().values().0, 30.0);
+    assert_eq!(
+        demo.basic.level, 50.0,
+        "binding action must not update another page"
+    );
+    assert!(matches!(
+        demo.view_update(&tree),
+        ViewUpdate::Subtree { .. }
+    ));
+    let save = find(&tree, "binding-save");
+    demo.action(
+        &ActionEvent {
+            source: save,
+            action: WidgetAction::new(ActionId(3), ButtonActivated),
+        },
+        &tree,
+    );
+    assert!(demo.bindings.component().values().2);
+    demo.message(Message::Navigate(Page::Basic));
+    let metrics = WindowMetrics {
+        extent: zui::types::Extent::new(1100, 800),
+        scale: 1.0,
+        occluded: false,
+    };
+    let started = std::time::Instant::now();
+    while demo.bindings.component().values().2 {
+        assert!(started.elapsed() < Duration::from_secs(2));
+        demo.update(WindowEvent::ExternalWake, metrics, Duration::ZERO);
+        std::thread::yield_now();
+    }
+    assert_eq!(demo.bindings.component().values(), (30.0, 30.0, false));
+    assert!(!demo.view_is_dirty());
+    demo.message(Message::Navigate(Page::Bindings));
+    let tree = zui::core::Tree::from_view(demo.view(), Default::default()).unwrap();
+    let theme = find(&tree, "toggle-theme");
+    demo.action(
+        &ActionEvent {
+            source: theme,
+            action: WidgetAction::new(ActionId(1), ButtonActivated),
+        },
+        &tree,
+    );
+    assert!(demo.light);
+    assert!(demo.bindings.component().light.get());
+    assert!(
+        matches!(demo.view_update(&tree), ViewUpdate::Root(_)),
+        "theme update must retain the gallery shell"
+    );
 }

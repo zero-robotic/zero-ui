@@ -1,8 +1,8 @@
 //! Application-owned Markdown projection. No Markdown types enter ZUI.
 //! This example supports non-nested **bold**, *italic*, `code` and escapes;
 //! production applications can replace this module with their own parser/AST.
-use zui_api::text::*;
-use zui_widgets::rich_edit::EditRequest;
+use zui::api::text::*;
+use zui::widgets::rich_edit::EditRequest;
 
 #[derive(Clone, Debug)]
 pub struct SourceEdge {

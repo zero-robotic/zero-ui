@@ -8,6 +8,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let backend = Backend::from_args(&mut args)?;
     let mut smoke = None;
+    let mut page = pages::Page::Basic;
     let mut config = WindowConfig {
         title: "ZUI · 控件展厅".into(),
         size: Size::new(1100.0, 800.0),
@@ -19,6 +20,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             "--no-minimize" => config.minimize_button = false,
             "--no-maximize" => config.maximize_button = false,
             "--no-close" => config.close_button = false,
+            "--page" => {
+                page = pages::Page::from_key(&args.next().ok_or("missing page")?)
+                    .ok_or("unknown page")?
+            }
             "--smoke-ms" => {
                 smoke = Some(Duration::from_millis(
                     args.next().ok_or("missing duration")?.parse()?,
@@ -27,7 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => return Err(format!("unknown option: {arg}").into()),
         }
     }
-    let report = app::run(config, backend, smoke)?;
+    let report = app::run(config, backend, smoke, page)?;
     println!("events={}, redraws={}", report.events, report.redraws);
     if report.redraws == 0 {
         return Err("window never drew".into());

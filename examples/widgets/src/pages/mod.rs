@@ -1,6 +1,8 @@
 //! Each page owns its demo state; only navigation and theme belong to the shell.
 pub(crate) mod basic;
+pub(crate) mod bindings;
 pub(crate) mod composition;
+pub(crate) mod dashboard;
 pub(crate) mod data;
 pub(crate) mod forms;
 pub(crate) mod interactions;
@@ -16,15 +18,19 @@ pub(crate) enum Page {
     Composition,
     Interactions,
     Overlays,
+    Bindings,
+    Dashboard,
 }
 impl Page {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Basic,
         Self::Forms,
         Self::Data,
         Self::Composition,
         Self::Interactions,
         Self::Overlays,
+        Self::Bindings,
+        Self::Dashboard,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -34,6 +40,8 @@ impl Page {
             Self::Composition => "布局与控件联动",
             Self::Interactions => "搜索、拖动与加载",
             Self::Overlays => "菜单与弹窗",
+            Self::Bindings => "状态与绑定",
+            Self::Dashboard => "图表与监控",
         }
     }
     pub fn key(self) -> &'static str {
@@ -44,7 +52,12 @@ impl Page {
             Self::Composition => "composition",
             Self::Interactions => "interactions",
             Self::Overlays => "overlays",
+            Self::Bindings => "bindings",
+            Self::Dashboard => "dashboard",
         }
+    }
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|page| page.key() == key)
     }
     pub fn from_action(event: &ActionEvent) -> Option<Self> {
         event.action.payload::<ButtonActivated>()?;

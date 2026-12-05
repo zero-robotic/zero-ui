@@ -1,30 +1,31 @@
 use super::*;
 use std::sync::Arc;
-use zui_app::{Application, ViewApplication};
-use zui_platform::{InputEvent, Key, KeyInput, Modifiers};
+use zui::app::reactive::ReactiveApplication;
+use zui::app::{Application, ViewApplication, WidgetHost};
+use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
 
 type Host =
-    WidgetHost<ReactiveApplication<Settings>, zui_layout::TaffyLayout, zui_text::ParleyText>;
+    WidgetHost<ReactiveApplication<Settings>, zui::layout::TaffyLayout, zui::text::ParleyText>;
 fn metrics() -> WindowMetrics {
     WindowMetrics {
-        extent: zui_types::Extent::new(640, 500),
+        extent: zui::types::Extent::new(640, 500),
         scale: 1.0,
         occluded: false,
     }
 }
 fn host() -> Host {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
-            include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
+            include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
     let app = ReactiveApplication::with_tasks(|scope, events, tasks| {
-        Settings::create(scope, events, tasks, families, false)
+        Settings::create(scope, events, tasks, families, None)
     });
     WidgetHost::new(
         app,
-        zui_layout::TaffyLayout::default(),
+        zui::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

@@ -12,7 +12,7 @@ cpu = ["zui/cpu"]
 gpu = ["zui/gpu"]
 
 [dependencies]
-zui = { workspace = true, features = ["system-fonts", "clipboard"] }
+zui = { workspace = true, features = ["system-fonts", "clipboard", "dashboard"] }
 
 [lints]
 workspace = true

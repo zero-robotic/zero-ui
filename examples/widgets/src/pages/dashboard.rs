@@ -1,42 +1,26 @@
 //! Synthetic telemetry and scheduling live in the application, not chart widgets.
 mod views;
-use std::{error::Error, time::Duration};
-use zui_api::{
+use std::time::Duration;
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
-use zui_extras::charts::{ChartRange, SparklineHistory, SparklineSeries, SparklineView};
-use zui_extras::dashboard::{DashboardPanelView, MetricCardView, MetricChange, MetricTone};
-use zui_platform::{
-    InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
-};
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
-use zui_widgets::{
-    ButtonActivated, ButtonView, NumericRange, ProgressBarView, ProgressValue, ScrollView,
-    SliderChanged, SliderView, SwitchChanged, SwitchView, TextView, column, row,
+use zui::app::{ViewAction, ViewApplication};
+use zui::extras::charts::{ChartRange, SparklineHistory, SparklineSeries, SparklineView};
+use zui::extras::dashboard::{DashboardPanelView, MetricCardView, MetricChange, MetricTone};
+use zui::platform::{WindowAction, WindowEvent, WindowMetrics};
+use zui::theme::{Theme, TypeRole};
+use zui::types::Size;
+use zui::widgets::{
+    ButtonActivated, ButtonView, NumericRange, ProgressBarView, ProgressValue, SliderChanged,
+    SliderView, SwitchChanged, SwitchView, TextView, column, row,
 };
 const PERIOD: Duration = Duration::from_millis(250);
 const CAPACITY: usize = 120;
-pub fn run(
-    config: WindowConfig,
-    backend: Backend,
-    smoke: Option<Duration>,
-) -> Result<RunReport, Box<dyn Error>> {
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
-    let families = text.resolve_families(&[])?;
-    let model = Demo::new(families, smoke)?;
-    let host = WidgetHost::new(
-        model,
-        zui_layout::TaffyLayout::default(),
-        text,
-        Default::default(),
-    )?;
-    Ok(zui_app::run(config, backend, host)?)
-}
-struct Demo {
+pub(crate) struct Demo {
+    active: bool,
+    pub(crate) light: bool,
     families: Vec<String>,
     history: SparklineHistory,
     series: SparklineSeries,
@@ -46,20 +30,17 @@ struct Demo {
     ticks: u64,
     value: f64,
     next: Option<Duration>,
-    smoke: Option<Duration>,
-    deadline: Option<Duration>,
 }
 impl Demo {
-    fn new(
-        families: Vec<String>,
-        smoke: Option<Duration>,
-    ) -> Result<Self, zui_extras::charts::HistoryError> {
+    pub(crate) fn new(families: Vec<String>) -> Result<Self, zui::extras::charts::HistoryError> {
         let mut history = SparklineHistory::new(CAPACITY)?;
         for index in 0..16 {
             history.push(Some(sample(index)))?;
         }
         let series = history.snapshot();
         Ok(Self {
+            active: false,
+            light: false,
             families,
             history,
             series,
@@ -69,16 +50,18 @@ impl Demo {
             ticks: 16,
             value: sample(15),
             next: None,
-            smoke,
-            deadline: None,
         })
     }
-    fn response(&self, rebuild: bool) -> ViewAction {
+    pub(crate) fn set_active(&mut self, active: bool, elapsed: Duration) {
+        self.active = active;
+        self.next = (active && self.running && !self.occluded).then(|| elapsed + PERIOD);
+    }
+    pub(crate) fn response(&self, rebuild: bool) -> ViewAction {
         ViewAction {
             rebuild,
             window: WindowAction {
                 redraw: rebuild,
-                wake_at: self.next.into_iter().chain(self.deadline).min(),
+                wake_at: self.next,
                 ..Default::default()
             },
         }
@@ -93,7 +76,7 @@ fn sample(tick: u64) -> f64 {
             (40 - phase) as f64
         }
 }
-enum Message {
+pub(crate) enum Message {
     Toggle,
     Running(bool),
     Bias(f64),
@@ -105,14 +88,14 @@ impl ViewApplication for Demo {
     }
     fn map_action(&self, event: &ActionEvent) -> Option<Message> {
         match event.action.id {
-            ActionId(1) if event.action.payload::<ButtonActivated>().is_some() => {
+            ActionId(700) if event.action.payload::<ButtonActivated>().is_some() => {
                 Some(Message::Toggle)
             }
-            ActionId(2) => event
+            ActionId(701) => event
                 .action
                 .payload::<SliderChanged>()
                 .map(|e| Message::Bias(e.value)),
-            ActionId(3) => event
+            ActionId(702) => event
                 .action
                 .payload::<SwitchChanged>()
                 .map(|e| Message::Running(e.checked)),
@@ -131,18 +114,11 @@ impl ViewApplication for Demo {
                 return self.response(true);
             }
         }
-        self.next = (self.running && !self.occluded).then_some(Duration::ZERO);
+        self.next = (self.active && self.running && !self.occluded).then_some(Duration::ZERO);
         self.response(true)
     }
     fn update(&mut self, event: WindowEvent, _: WindowMetrics, elapsed: Duration) -> ViewAction {
-        if self.deadline.is_some_and(|deadline| elapsed >= deadline) {
-            return ViewAction::exit();
-        }
         match event {
-            WindowEvent::CloseRequested => ViewAction::exit(),
-            WindowEvent::Input(InputEvent::Key(key)) if key.pressed && key.key == Key::Escape => {
-                ViewAction::exit()
-            }
             WindowEvent::Occluded(true) => {
                 self.occluded = true;
                 self.next = None;
@@ -150,7 +126,7 @@ impl ViewApplication for Demo {
             }
             WindowEvent::Occluded(false) => {
                 self.occluded = false;
-                self.next = if self.running {
+                self.next = if self.active && self.running {
                     elapsed.checked_add(PERIOD)
                 } else {
                     None
@@ -159,19 +135,14 @@ impl ViewApplication for Demo {
             }
             WindowEvent::Resumed => {
                 self.occluded = false;
-                if self.deadline.is_none() {
-                    self.deadline = self
-                        .smoke
-                        .and_then(|duration| elapsed.checked_add(duration));
-                }
-                self.next = if self.running {
+                self.next = if self.active && self.running {
                     elapsed.checked_add(PERIOD)
                 } else {
                     None
                 };
                 self.response(false)
             }
-            WindowEvent::Wake if self.running && !self.occluded => {
+            WindowEvent::Wake if self.active && self.running && !self.occluded => {
                 if self.next == Some(Duration::ZERO) || self.next.is_none() {
                     self.next = elapsed.checked_add(PERIOD);
                     return self.response(false);

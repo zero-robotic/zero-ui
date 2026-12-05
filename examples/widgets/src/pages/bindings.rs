@@ -1,20 +1,21 @@
 //! Shared edit state, pure derivation, typed bindings and background completion.
-use std::{error::Error, time::Duration};
-use zui_api::{layout::Edges, view::View};
-use zui_app::{
-    Backend, ViewAction, WidgetHost,
-    reactive::{Component, Events, ReactiveApplication, Region, Tasks},
+use std::time::Duration;
+use zui::api::{layout::Edges, view::View};
+use zui::app::{
+    ViewAction,
+    reactive::{Component, Events, Region, Tasks},
     state::{Computed, Property, Scope},
 };
-use zui_platform::{WindowConfig, WindowEvent, WindowMetrics};
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
-use zui_widgets::{
+use zui::platform::{WindowEvent, WindowMetrics};
+use zui::theme::{Theme, TypeRole};
+use zui::types::Size;
+use zui::widgets::{
     ButtonActivated, ButtonView, CheckBoxView, CheckState, NumberInputView, NumericRange,
     SliderView, TextView, column,
 };
 
-struct Settings {
+pub(crate) struct Settings {
+    pub(crate) light: Property<bool>,
     size: Property<f64>,
     saved: Property<f64>,
     busy: Property<bool>,
@@ -22,17 +23,24 @@ struct Settings {
     tasks: Tasks<Self>,
     form: Region,
     families: Vec<String>,
-    smoke: bool,
+    smoke: Option<Duration>,
+    deadline: Option<Duration>,
     external_completion: bool,
 }
 impl Settings {
-    fn create(
+    #[cfg(test)]
+    pub(crate) fn values(&self) -> (f64, f64, bool) {
+        (self.size.get(), self.saved.get(), self.busy.get())
+    }
+
+    pub(crate) fn create(
         scope: &Scope,
         events: &Events<Self>,
         tasks: Tasks<Self>,
         families: Vec<String>,
-        smoke: bool,
+        smoke: Option<Duration>,
     ) -> Self {
+        let light = scope.property(false);
         let size = scope.named_property("字号", 18.0);
         let saved = scope.property(18.0);
         let busy = scope.property(false);
@@ -50,10 +58,15 @@ impl Settings {
             Computed::new(move || size.get() != saved.get() && !busy.get())
         };
         let form = {
+            let light = light.clone();
             let (size, busy, status, families) =
                 (size.clone(), busy.clone(), status.clone(), families.clone());
             Region::named("设置表单", move || {
-                let theme = Theme::desktop_dark();
+                let theme = if light.get() {
+                    Theme::desktop_light()
+                } else {
+                    Theme::desktop_dark()
+                };
                 let range = NumericRange::new(12.0, 48.0, 1.0).unwrap();
                 let disabled = enabled.get() != CheckState::Checked || busy.get();
                 let mut preview = TextView::themed(
@@ -63,16 +76,18 @@ impl Settings {
                     TypeRole::Body,
                 );
                 preview.style.font_size = size.get() as f32;
-                preview.style.line_height = preview.style.font_size * 1.4;
+                preview.style.line_height = 1.4;
                 column([
                     check.view(|value, action| {
                         CheckBoxView::themed(&theme, "允许编辑", families.clone(), value, action)
                     }),
-                    slider.view(|value, action| {
-                        let mut spec = SliderView::themed(&theme, range, value, action);
-                        spec.disabled = disabled;
-                        spec
-                    }),
+                    slider
+                        .view(|value, action| {
+                            let mut spec = SliderView::themed(&theme, range, value, action);
+                            spec.disabled = disabled;
+                            spec
+                        })
+                        .keyed("binding-size"),
                     number.view(|value, action| {
                         let mut spec =
                             NumberInputView::themed(&theme, value, range, families.clone(), action);
@@ -94,7 +109,8 @@ impl Settings {
                         );
                         spec.disabled = !can_save.get();
                         spec
-                    }),
+                    })
+                    .keyed("binding-save"),
                     View::new(TextView::themed(
                         &theme,
                         status.get(),
@@ -107,6 +123,7 @@ impl Settings {
             })
         };
         Self {
+            light,
             size,
             saved,
             busy,
@@ -115,6 +132,7 @@ impl Settings {
             form,
             families,
             smoke,
+            deadline: None,
             external_completion: false,
         }
     }
@@ -150,7 +168,11 @@ impl Component for Settings {
     fn view(&self) -> View {
         column([
             View::new(TextView::themed(
-                &Theme::desktop_dark(),
+                &if self.light.get() {
+                    Theme::desktop_light()
+                } else {
+                    Theme::desktop_dark()
+                },
                 "字体设置",
                 self.families.clone(),
                 TypeRole::Heading,
@@ -167,22 +189,24 @@ impl Component for Settings {
         if event == WindowEvent::ExternalWake && !self.busy.get() && self.saved.get() == 24.0 {
             self.external_completion = true;
         }
-        if self.smoke && elapsed >= Duration::from_secs(2) {
+        if self.deadline.is_some_and(|deadline| elapsed >= deadline) {
             assert!(
                 self.external_completion,
                 "background completion did not externally wake the UI"
             );
         }
-        if event == WindowEvent::CloseRequested || (self.smoke && elapsed >= Duration::from_secs(2))
+        if event == WindowEvent::CloseRequested
+            || (self.deadline.is_some_and(|deadline| elapsed >= deadline))
         {
             return ViewAction::exit();
         }
-        if self.smoke && event == WindowEvent::Resumed {
+        if let Some(duration) = self.smoke.filter(|_| event == WindowEvent::Resumed) {
+            self.deadline = Some(elapsed + duration);
             self.size.set(24.0).unwrap();
             self.save();
             return ViewAction {
-                window: zui_platform::WindowAction {
-                    wake_at: Some(Duration::from_secs(2)),
+                window: zui::platform::WindowAction {
+                    wake_at: self.deadline,
                     ..Default::default()
                 },
                 ..Default::default()
@@ -191,39 +215,5 @@ impl Component for Settings {
         ViewAction::default()
     }
 }
-fn main() -> Result<(), Box<dyn Error>> {
-    let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
-    let smoke = match args.next().as_deref() {
-        Some("--smoke") => true,
-        None => false,
-        Some(other) => return Err(format!("unknown option: {other}").into()),
-    };
-    if args.next().is_some() {
-        return Err("unexpected argument".into());
-    }
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
-    let families = text.resolve_families(&[])?;
-    let app = ReactiveApplication::with_tasks(|scope, events, tasks| {
-        Settings::create(scope, events, tasks, families, smoke)
-    });
-    let host = WidgetHost::new(
-        app,
-        zui_layout::TaffyLayout::default(),
-        text,
-        Default::default(),
-    )?;
-    zui_app::run(
-        WindowConfig {
-            title: "ZUI · 属性绑定与设置".into(),
-            size: Size::new(640.0, 500.0),
-            ..Default::default()
-        },
-        backend,
-        host,
-    )?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests;
