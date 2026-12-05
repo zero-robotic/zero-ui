@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
-use zui_widgets::*;
+use zui::theme::{Theme, TypeRole};
+use zui::types::Size;
+use zui::widgets::*;
 #[derive(Clone)]
 pub struct State {
     expanded: BTreeSet<TreeItemId>,
@@ -145,7 +145,7 @@ impl State {
                 f.to_vec(),
                 TypeRole::Caption,
             )),
-            View::new(note).styled(zui_api::layout::LayoutStyle {
+            View::new(note).styled(zui::api::layout::LayoutStyle {
                 width: Dimension::Percent(1.0),
                 height: Dimension::Length(130.0),
                 padding: Edges::all(8.0),

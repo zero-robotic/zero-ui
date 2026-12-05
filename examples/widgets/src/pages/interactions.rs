@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::Dimension,
     view::View,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Rect, Size};
-use zui_widgets::*;
+use zui::theme::{Theme, TypeRole};
+use zui::types::{Rect, Size};
+use zui::widgets::*;
 #[derive(Clone)]
 pub struct State {
     query: String,
@@ -254,7 +254,7 @@ impl State {
             column([
                 self.combo(t, f).build().keyed("device-combo"),
                 tabs,
-                tree.build().unwrap().styled(zui_api::layout::LayoutStyle {
+                tree.build().unwrap().styled(zui::api::layout::LayoutStyle {
                     height: Dimension::Length(200.0),
                     ..Default::default()
                 }),
@@ -335,7 +335,7 @@ mod tests {
         state.anchor = Some(Rect::new(24.0, 80.0, 300.0, 40.0));
         state.apply(Message::Combo(ComboBoxEvent::Open));
         state.apply(Message::Combo(ComboBoxEvent::QueryChanged("1".into())));
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui::text::ParleyText::default();
         let f = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -346,9 +346,9 @@ mod tests {
             let mut root = stack([state.view(&t, &f), state.overlay(&t, &f).unwrap()]).build();
             root.style.width = Dimension::Length(width as f32);
             root.style.height = Dimension::Length(800.0);
-            let mut tree = zui_core::Tree::from_view(root, Default::default()).unwrap();
+            let mut tree = zui::core::Tree::from_view(root, Default::default()).unwrap();
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(width, 800.0),
             )

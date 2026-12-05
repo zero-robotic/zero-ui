@@ -125,7 +125,7 @@ impl Component for Counter {
 
 | 示例 | 命令 | 重点 |
 | --- | --- | --- |
-| [控件展厅](examples/widget-gallery/README.md) | `cargo run -p widget-gallery --locked -- cpu` | 主题、表单、菜单、树、虚拟表格与页签 |
+| [控件展厅](examples/widgets/README.md) | `cargo run -p widgets --locked -- cpu` | 主题、表单、菜单、树、虚拟表格与页签 |
 | [设置界面](examples/settings/README.md) | `cargo run -p settings --locked -- cpu` | 属性绑定、局部刷新与后台任务 |
 | [富文本编辑](examples/rich-editor/README.md) | `cargo run -p rich-editor --locked -- cpu` | 富文本编辑与应用自有 Markdown 模型 |
 | [数据大屏](examples/dashboard/README.md) | `cargo run -p dashboard --locked -- cpu` | 指标卡、趋势图与模拟采样 |

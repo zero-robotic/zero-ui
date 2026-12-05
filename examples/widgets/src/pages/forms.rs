@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Rect, Size};
-use zui_widgets::*;
+use zui::theme::{Theme, TypeRole};
+use zui::types::{Color, Rect, Size};
+use zui::widgets::*;
 #[derive(Clone)]
 pub struct State {
     pub name: String,
@@ -456,7 +456,7 @@ impl State {
 mod tests {
     use super::*;
     #[test]
-    fn catalog_actions_validate_edit_and_link_navigation() {
+    fn forms_actions_validate_edit_and_link_navigation() {
         let mut state = State::default();
         state.apply(Message::Name(String::new()));
         state.apply(Message::Save);
@@ -498,8 +498,8 @@ mod tests {
         assert!(state.date_open.is_none());
     }
     #[test]
-    fn expanded_catalog_states_layout_on_narrow_and_wide_windows() {
-        let mut text = zui_text::ParleyText::default();
+    fn expanded_forms_states_layout_on_narrow_and_wide_windows() {
+        let mut text = zui::text::ParleyText::default();
         let f = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -534,9 +534,9 @@ mod tests {
                         s.height = Dimension::Percent(1.0);
                     })
                     .build();
-                let mut tree = zui_core::Tree::from_view(root, Default::default()).unwrap();
+                let mut tree = zui::core::Tree::from_view(root, Default::default()).unwrap();
                 tree.layout_with_text(
-                    &mut zui_layout::TaffyLayout::default(),
+                    &mut zui::layout::TaffyLayout::default(),
                     &mut text,
                     Size::new(width, 800.0),
                 )

@@ -59,6 +59,7 @@ pub struct ParleyText {
     system_resources: BTreeMap<(u64, u32), WeakFontResource>,
     system_sources: source_cache::SystemFontCache,
     system_fonts: bool,
+    symbol_families: Vec<String>,
     font_bytes: usize,
     epoch: u64,
     limits: TextLimits,
@@ -97,12 +98,33 @@ impl ParleyText {
         missing_glyph_policy: MissingGlyphPolicy,
         system_fonts: bool,
     ) -> Self {
-        let fonts = FontContext {
+        let mut fonts = FontContext {
             collection: parley::fontique::Collection::new(parley::fontique::CollectionOptions {
                 shared: false,
                 system_fonts,
             }),
             source_cache: parley::fontique::SourceCache::new_shared(),
+        };
+        // Script-based OS fallback may miss Common-script symbols (for example,
+        // Helvetica lacks U+25B8 and CoreText's script sample does not select Apple
+        // Symbols). Keep installed symbol families as a final explicit fallback.
+        // Resolve metadata only; shaping loads font data lazily. Isolated services
+        // must never consult or load system fonts.
+        let symbol_families = if system_fonts {
+            [
+                "Apple Symbols",
+                "Segoe UI Symbol",
+                "Noto Sans Symbols 2",
+                "Noto Sans Symbols",
+                "Arial Unicode MS",
+                "DejaVu Sans",
+            ]
+            .into_iter()
+            .filter(|name| fonts.collection.family_id(name).is_some())
+            .map(str::to_owned)
+            .collect()
+        } else {
+            Vec::new()
         };
         Self {
             fonts,
@@ -111,6 +133,7 @@ impl ParleyText {
             system_resources: BTreeMap::new(),
             system_sources: Default::default(),
             system_fonts,
+            symbol_families,
             font_bytes: 0,
             epoch: u64::from(system_fonts),
             limits,
@@ -189,6 +212,17 @@ impl ParleyText {
         paragraph: &zui_api::text::ParagraphStyle,
         objects: &[zui_api::text::InlineObject],
     ) -> Result<Layout<usize>, TextError> {
+        self.shape_paragraph_with_fallback(request, spans, paragraph, objects, &[])
+    }
+
+    fn shape_paragraph_with_fallback(
+        &mut self,
+        request: &TextRequest<'_>,
+        spans: &[zui_api::text::StyleSpan],
+        paragraph: &zui_api::text::ParagraphStyle,
+        objects: &[zui_api::text::InlineObject],
+        missing: &[std::ops::Range<usize>],
+    ) -> Result<Layout<usize>, TextError> {
         self.fonts.source_cache.prune(0, false);
         let style = request.style;
         if !style.font_size.is_finite()
@@ -216,11 +250,7 @@ impl ParleyText {
                 return Err(TextError::UnknownFamily(family.clone()));
             }
         }
-        let families: Vec<_> = style
-            .families
-            .iter()
-            .map(|name| FontFamilyName::Named(name.as_str().into()))
-            .collect();
+        let families = font_stack(&style.families, &[]);
         for span in spans {
             span.style.validate()?;
             if span
@@ -270,10 +300,7 @@ impl ParleyText {
                 );
             }
             if let Some(families) = &s.families {
-                let names: Vec<_> = families
-                    .iter()
-                    .map(|name| FontFamilyName::Named(name.as_str().into()))
-                    .collect();
+                let names = font_stack(families, &[]);
                 builder.push(
                     StyleProperty::FontFamily(FontFamily::List(names.as_slice().into())),
                     range.clone(),
@@ -285,6 +312,25 @@ impl ParleyText {
             if let Some(value) = s.strikethrough {
                 builder.push(StyleProperty::Strikethrough(value), range);
             }
+        }
+        // Only retry clusters left unresolved by the normal family + script chain.
+        // Broad Unicode fonts must not replace successful CJK/emoji OS fallback.
+        for range in missing {
+            let preferred = spans
+                .iter()
+                .rev()
+                .find_map(|span| {
+                    span.range
+                        .contains(&range.start)
+                        .then_some(span.style.families.as_ref())
+                        .flatten()
+                })
+                .unwrap_or(&style.families);
+            let names = font_stack(preferred, &self.symbol_families);
+            builder.push(
+                StyleProperty::FontFamily(FontFamily::List(names.as_slice().into())),
+                range.clone(),
+            );
         }
         for (id, object) in objects.iter().enumerate() {
             builder.push_inline_box(parley::InlineBox {
@@ -322,6 +368,29 @@ impl ParleyText {
         let size = Size::new(layout.full_width() as f64, layout.height() as f64);
         if !size.is_valid() {
             return Err(TextError::InvalidStyle);
+        }
+        if missing.is_empty() && !self.symbol_families.is_empty() {
+            let mut unresolved = Vec::new();
+            for line in layout.lines() {
+                for item in line.items() {
+                    if let PositionedLayoutItem::GlyphRun(run) = item {
+                        for cluster in run.run().clusters() {
+                            if cluster.glyphs().any(|glyph| glyph.id == 0) {
+                                unresolved.push(cluster.text_range());
+                            }
+                        }
+                    }
+                }
+            }
+            if !unresolved.is_empty() {
+                return self.shape_paragraph_with_fallback(
+                    request,
+                    spans,
+                    paragraph,
+                    objects,
+                    &unresolved,
+                );
+            }
         }
         Ok(layout)
     }
@@ -492,4 +561,13 @@ impl TextService for ParleyText {
         let geometry = Arc::new(geometry::ParleyGeometry::new(shaped, request.text));
         Ok(InteractiveTextLayout { layout, geometry })
     }
+}
+
+// Share fallback order between default styles and rich-text family overrides.
+fn font_stack<'a>(preferred: &'a [String], symbols: &'a [String]) -> Vec<FontFamilyName<'a>> {
+    preferred
+        .iter()
+        .chain(symbols.iter().filter(|name| !preferred.contains(name)))
+        .map(|name| FontFamilyName::Named(name.as_str().into()))
+        .collect()
 }

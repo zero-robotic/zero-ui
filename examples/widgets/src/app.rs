@@ -1,27 +1,21 @@
-mod advanced;
-mod catalog;
-mod composition;
-mod data_views;
-mod overlays;
 mod views;
+use crate::pages::{Page, basic, composition, data, forms, interactions, overlays};
 use composition::Extras;
 use std::{error::Error, time::Duration};
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{
+use zui::app::{Backend, ViewAction, ViewApplication, WidgetHost};
+use zui::platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
-use zui_theme::{ColorRole, Space, Theme, TypeRole};
-use zui_types::{Color, Size};
-use zui_widgets::{
-    ButtonActivated, ButtonView, CheckBoxView, CheckChanged, CheckState, Container, NumericRange,
-    ProgressBarView, ProgressValue, RadioChanged, RadioGroupView, RadioOption, RadioOptionId,
-    SliderChanged, SliderView, StepperChanged, StepperView, TextInputEvent, TextInputView,
-    TextView, column, row,
+use zui::theme::{ColorRole, Theme, TypeRole};
+use zui::types::{Color, Size};
+use zui::widgets::{
+    ButtonActivated, ButtonView, CheckChanged, CheckState, RadioChanged, RadioOptionId,
+    SliderChanged, StepperChanged, TextInputEvent, TextView, column, row,
 };
 
 pub fn run(
@@ -29,64 +23,61 @@ pub fn run(
     backend: Backend,
     smoke: Option<Duration>,
 ) -> Result<RunReport, Box<dyn Error>> {
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[])?;
     let model = Demo::new(families, smoke);
     let host = WidgetHost::new(
         model,
-        zui_layout::TaffyLayout::default(),
+        zui::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )?
-    .with_clipboard(zui_app::clipboard::NativeClipboard::default());
-    Ok(zui_app::run(config, backend, host)?)
+    .with_clipboard(zui::app::clipboard::NativeClipboard::default());
+    Ok(zui::app::run(config, backend, host)?)
 }
 #[derive(Clone)]
 struct Demo {
     overlays: overlays::State,
-    data_views: data_views::State,
-    catalog: catalog::State,
-    advanced: advanced::State,
+    data: data::State,
+    forms: forms::State,
+    interactions: interactions::State,
     extras: Extras,
     families: Vec<String>,
     light: bool,
-    details: CheckState,
-    mode: RadioOptionId,
-    level: f64,
-    input: String,
+    basic: basic::State,
+    page: Page,
     smoke: Option<Duration>,
     deadline: Option<Duration>,
     switch_at: Option<Duration>,
 }
 enum Message {
-    OpenSelect(zui_types::Rect),
-    OpenCombo(zui_types::Rect),
-    OpenDate(bool, zui_types::Rect),
+    OpenSelect(zui::types::Rect),
+    OpenCombo(zui::types::Rect),
+    OpenDate(bool, zui::types::Rect),
     ToggleTheme,
+    Navigate(Page),
     SetDetails(CheckState),
     SetMode(RadioOptionId),
     SetLevel(f64),
     SetInput(String),
     Extra(composition::Message),
     Overlays(overlays::Message),
-    DataViews(data_views::Message),
-    Catalog(catalog::Message),
-    Advanced(advanced::Message),
+    DataViews(data::Message),
+    Catalog(forms::Message),
+    Advanced(interactions::Message),
 }
 impl Demo {
     fn new(families: Vec<String>, smoke: Option<Duration>) -> Self {
         Self {
             extras: Extras::new(),
             overlays: overlays::State::default(),
-            data_views: data_views::State::default(),
-            catalog: catalog::State::default(),
-            advanced: advanced::State::default(),
+            data: data::State::default(),
+            forms: forms::State::default(),
+            interactions: interactions::State::default(),
             families,
             light: false,
-            details: CheckState::Checked,
-            mode: RadioOptionId(1),
-            level: 50.0,
-            input: "ZUI 中文输入".into(),
+            basic: basic::State::default(),
+            page: Page::Basic,
             smoke,
             deadline: None,
             switch_at: None,
@@ -104,6 +95,9 @@ impl Demo {
 impl ViewApplication for Demo {
     type Message = Message;
     fn map_action(&self, event: &ActionEvent) -> Option<Message> {
+        if let Some(page) = Page::from_action(event) {
+            return Some(Message::Navigate(page));
+        }
         match event.action.id {
             ActionId(1) if event.action.payload::<ButtonActivated>().is_some() => {
                 Some(Message::ToggleTheme)
@@ -132,22 +126,22 @@ impl ViewApplication for Demo {
                 .overlays
                 .map(event)
                 .map(Message::Overlays)
-                .or_else(|| self.data_views.map(event).map(Message::DataViews))
-                .or_else(|| self.catalog.map(event).map(Message::Catalog))
-                .or_else(|| self.advanced.map(event).map(Message::Advanced))
+                .or_else(|| self.data.map(event).map(Message::DataViews))
+                .or_else(|| self.forms.map(event).map(Message::Catalog))
+                .or_else(|| self.interactions.map(event).map(Message::Advanced))
                 .or_else(|| self.extras.map_action(event).map(Message::Extra)),
         }
     }
-    fn map_action_with_tree(&self, event: &ActionEvent, tree: &zui_core::Tree) -> Option<Message> {
+    fn map_action_with_tree(&self, event: &ActionEvent, tree: &zui::core::Tree) -> Option<Message> {
         let select = event.action.id == ActionId(100)
-            && event.action.payload::<zui_widgets::SelectEvent>()
-                == Some(&zui_widgets::SelectEvent::Open);
+            && event.action.payload::<zui::widgets::SelectEvent>()
+                == Some(&zui::widgets::SelectEvent::Open);
         let combo = event.action.id == ActionId(400)
-            && event.action.payload::<zui_widgets::ComboBoxEvent>()
-                == Some(&zui_widgets::ComboBoxEvent::Open);
+            && event.action.payload::<zui::widgets::ComboBoxEvent>()
+                == Some(&zui::widgets::ComboBoxEvent::Open);
         let date = matches!(event.action.id, ActionId(302) | ActionId(303))
-            && event.action.payload::<zui_widgets::DateEvent>()
-                == Some(&zui_widgets::DateEvent::Open);
+            && event.action.payload::<zui::widgets::DateEvent>()
+                == Some(&zui::widgets::DateEvent::Open);
         if select || combo || date {
             let mut anchor = tree.presented_bounds(event.source).ok()?;
             let root = tree.presented_bounds(tree.root()).ok()?;
@@ -168,49 +162,42 @@ impl ViewApplication for Demo {
             Message::OpenSelect(anchor) => {
                 self.overlays.select_anchor = Some(anchor);
                 self.overlays.apply(
-                    overlays::Message::Select(zui_widgets::SelectEvent::Open),
-                    &mut self.level,
+                    overlays::Message::Select(zui::widgets::SelectEvent::Open),
                     &mut self.light,
                 );
             }
             Message::OpenCombo(anchor) => {
-                self.advanced.anchor = Some(anchor);
-                self.advanced
-                    .apply(advanced::Message::Combo(zui_widgets::ComboBoxEvent::Open));
+                self.interactions.anchor = Some(anchor);
+                self.interactions.apply(interactions::Message::Combo(
+                    zui::widgets::ComboBoxEvent::Open,
+                ));
             }
-            Message::OpenDate(start, anchor) => self.catalog.open_date(start, anchor),
+            Message::OpenDate(start, anchor) => self.forms.open_date(start, anchor),
+            Message::Navigate(page) => {
+                self.overlays.close();
+                self.interactions.close_anchored();
+                self.forms.apply(forms::Message::CloseDate);
+                self.page = page;
+            }
             Message::ToggleTheme => self.light = !self.light,
-            Message::SetDetails(state) => self.details = state,
-            Message::SetMode(mode) => self.mode = mode,
-            Message::SetLevel(level) => self.level = level,
-            Message::SetInput(text) => self.input = text,
-            Message::Catalog(message) => self.catalog.apply(message),
-            Message::Advanced(message) => self.advanced.apply(message),
-            Message::DataViews(message) => self.data_views.apply(message),
+            Message::SetDetails(state) => self.basic.details = state,
+            Message::SetMode(mode) => self.basic.mode = mode,
+            Message::SetLevel(level) => self.basic.level = level,
+            Message::SetInput(text) => self.basic.input = text,
+            Message::Catalog(message) => self.forms.apply(message),
+            Message::Advanced(message) => self.interactions.apply(message),
+            Message::DataViews(message) => self.data.apply(message),
             Message::Extra(message) => self.extras.message(message),
-            Message::Overlays(message) => {
-                self.overlays
-                    .apply(message, &mut self.level, &mut self.light)
-            }
+            Message::Overlays(message) => self.overlays.apply(message, &mut self.light),
         }
         println!(
             "control message: light={}, details={:?}, mode={:?}, level={}",
-            self.light, self.details, self.mode, self.level
+            self.light, self.basic.details, self.basic.mode, self.overlays.level
         );
         ViewAction::rebuild()
     }
     fn view(&self) -> View {
-        let snapshot = self.clone();
-        zui_widgets::TooltipView::themed(
-            &self.theme(),
-            self.families.clone(),
-            vec![zui_widgets::TooltipAnchor {
-                bounds: zui_types::Rect::new(24.0, 24.0, 180.0, 44.0),
-                text: "选择预设后，数值控件与进度展示会同步更新。".into(),
-            }],
-            move || snapshot.gallery(),
-        )
-        .build()
+        self.gallery()
     }
     fn update(
         &mut self,
@@ -237,8 +224,8 @@ impl ViewApplication for Demo {
             }
             WindowEvent::Resized | WindowEvent::ScaleChanged => {
                 self.overlays.close_anchored();
-                self.advanced.close_anchored();
-                self.catalog.apply(catalog::Message::CloseDate);
+                self.interactions.close_anchored();
+                self.forms.apply(forms::Message::CloseDate);
                 ViewAction::rebuild()
             }
             WindowEvent::CloseRequested => ViewAction::exit(),
@@ -248,8 +235,9 @@ impl ViewApplication for Demo {
             WindowEvent::Wake if self.switch_at.is_some_and(|time| elapsed >= time) => {
                 self.switch_at = None;
                 self.light = !self.light;
+                self.page = Page::Overlays;
                 self.overlays
-                    .apply(overlays::Message::Dialog, &mut self.level, &mut self.light);
+                    .apply(overlays::Message::Dialog, &mut self.light);
                 println!("widget smoke: theme switched and modal opened");
                 ViewAction {
                     window: WindowAction {
@@ -260,9 +248,11 @@ impl ViewApplication for Demo {
                 }
             }
             WindowEvent::Input(InputEvent::Key(input)) if input.pressed && !input.repeat => {
-                if let Some(message) = self.overlays.shortcut(&input) {
-                    self.overlays
-                        .apply(message, &mut self.level, &mut self.light);
+                if let Some(message) = (self.page == Page::Overlays)
+                    .then(|| self.overlays.shortcut(&input))
+                    .flatten()
+                {
+                    self.overlays.apply(message, &mut self.light);
                     return ViewAction::rebuild();
                 }
                 match input.key {

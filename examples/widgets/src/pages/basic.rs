@@ -1,76 +1,42 @@
-use super::*;
-
-impl Demo {
-    pub(super) fn gallery(&self) -> View {
-        let theme = self.theme();
-        let scroll = zui_widgets::ScrollView::vertical(
-            column([
-                self.advanced.view(&theme, &self.families),
-                self.catalog.view(&theme, &self.families),
-                self.data_views.view(&theme, &self.families),
-                self.basic_view(),
-                self.extras
-                    .view(&theme, &self.families, &self.input, self.level),
-            ])
-            .style(|s| s.gap = Size::new(0.0, 20.0))
-            .build(),
-        )
-        .style(|s| {
-            s.grow = 1.0;
-            s.basis = Dimension::Length(0.0);
-            s.min_height = Dimension::Length(0.0);
-            s.width = Dimension::Percent(1.0);
-        })
-        .build();
-        let base = column([
-            self.overlays.controls(&theme, &self.families, self.level),
-            scroll,
-        ])
-        .style(|s| {
-            s.width = Dimension::Percent(1.0);
-            s.height = Dimension::Percent(1.0);
-        })
-        .build();
-        let mut layers = vec![
-            zui_widgets::ContextMenuRegion {
-                action: ActionId(106),
-            }
-            .build(base)
-            .keyed("base"),
-        ];
-        if let Some(overlay) = self.overlays.overlay(&theme, &self.families, self.level) {
-            layers.push(overlay.keyed("popup"));
+use zui::{
+    api::{
+        action::ActionId,
+        layout::{Dimension, Edges},
+        view::View,
+    },
+    theme::{ColorRole, Space, Theme, TypeRole},
+    types::Size,
+    widgets::*,
+};
+#[derive(Clone)]
+pub(crate) struct State {
+    pub details: CheckState,
+    pub mode: RadioOptionId,
+    pub level: f64,
+    pub input: String,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            details: CheckState::Checked,
+            mode: RadioOptionId(1),
+            level: 50.0,
+            input: "ZUI 中文输入".into(),
         }
-        if let Some(overlay) = self.advanced.overlay(&theme, &self.families) {
-            layers.push(overlay.keyed("advanced-overlay"));
-        }
-        if let Some(overlay) = self.catalog.overlay(&theme, &self.families) {
-            layers.push(overlay.keyed("catalog-overlay"));
-        }
-        zui_widgets::stack(layers)
-            .style(|s| {
-                s.width = Dimension::Percent(1.0);
-                s.height = Dimension::Percent(1.0);
-            })
-            .build()
     }
-    fn basic_view(&self) -> View {
-        let theme = self.theme();
-        let mut title = TextView::themed(
-            &theme,
-            "ZUI · 传统控件展厅",
-            self.families.clone(),
-            TypeRole::Heading,
-        );
+}
+impl State {
+    pub(crate) fn view(&self, theme: &Theme, families: &[String]) -> View {
+        let mut title = TextView::themed(theme, "基础控件", families.to_vec(), TypeRole::Heading);
         title.color = theme.color(ColorRole::Accent);
         let body = TextView::themed(
-            &theme,
-            "Slider / Stepper 同步进度条；输入文字在下方页签回显。向下滚动查看全部控件，Tab 切换焦点，Escape 退出。",
-            self.families.clone(),
+            theme,
+            "Slider / Stepper 共享数值并同步进度条；Tab 切换焦点。",
+            families.to_vec(),
             TypeRole::Body,
         );
         let caption = TextView::themed(
-            &theme,
+            theme,
             if self.details == CheckState::Checked {
                 if self.mode == RadioOptionId(1) {
                     "运行模式：自动 · View → 布局与排版 → CPU / GPU"
@@ -80,12 +46,12 @@ impl Demo {
             } else {
                 "详细说明已关闭"
             },
-            self.families.clone(),
+            families.to_vec(),
             TypeRole::Caption,
         );
         let mut stepper = StepperView::themed(
-            &theme,
-            self.families.clone(),
+            theme,
+            families.to_vec(),
             self.level,
             NumericRange::new(0.0, 100.0, 5.0).expect("constant range"),
             ActionId(6),
@@ -107,46 +73,32 @@ impl Demo {
             .style(|s| s.padding = Edges::all(theme.space(Space::Lg)))
             .build(),
             row([
-                column([
-                    View::new(ButtonView::themed(
-                        &theme,
-                        "切换主题",
-                        self.families.clone(),
-                        ActionId(1),
-                    ))
-                    .keyed("toggle-theme")
-                    .styled(zui_api::layout::LayoutStyle {
-                        width: Dimension::Length(200.0),
-                        min_height: Dimension::Length(28.0),
-                        ..Default::default()
-                    }),
-                    View::new(CheckBoxView::themed(
-                        &theme,
-                        "显示详细说明",
-                        self.families.clone(),
-                        self.details,
-                        ActionId(2),
-                    ))
-                    .keyed("show-details")
-                    .styled(zui_api::layout::LayoutStyle {
-                        min_height: Dimension::Length(28.0),
-                        ..Default::default()
-                    }),
-                ])
+                column([View::new(CheckBoxView::themed(
+                    theme,
+                    "显示详细说明",
+                    families.to_vec(),
+                    self.details,
+                    ActionId(2),
+                ))
+                .keyed("show-details")
+                .styled(zui::api::layout::LayoutStyle {
+                    min_height: Dimension::Length(28.0),
+                    ..Default::default()
+                })])
                 .style(|s| s.gap = Size::new(0.0, 12.0))
                 .build(),
                 View::new(RadioGroupView::themed(
-                    &theme,
+                    theme,
                     vec![
                         RadioOption::new(RadioOptionId(1), "自动模式"),
                         RadioOption::new(RadioOptionId(2), "手动模式"),
                     ],
-                    self.families.clone(),
+                    families.to_vec(),
                     Some(self.mode),
                     ActionId(3),
                 ))
                 .keyed("mode")
-                .styled(zui_api::layout::LayoutStyle {
+                .styled(zui::api::layout::LayoutStyle {
                     width: Dimension::Length(200.0),
                     ..Default::default()
                 }),
@@ -159,19 +111,19 @@ impl Demo {
             row([
                 column([
                     View::new(TextView::themed(
-                        &theme,
+                        theme,
                         format!("设定值：{:.0}%", self.level),
-                        self.families.clone(),
+                        families.to_vec(),
                         TypeRole::Caption,
                     )),
                     View::new(SliderView::themed(
-                        &theme,
+                        theme,
                         NumericRange::new(0.0, 100.0, 5.0).expect("constant range"),
                         self.level,
                         ActionId(4),
                     ))
                     .keyed("level")
-                    .styled(zui_api::layout::LayoutStyle {
+                    .styled(zui::api::layout::LayoutStyle {
                         height: Dimension::Length(36.0),
                         padding: Edges::all(8.0),
                         ..Default::default()
@@ -180,7 +132,7 @@ impl Demo {
                         .build()
                         .expect("model level remains within the shared range"),
                     View::new(ProgressBarView::themed(
-                        &theme,
+                        theme,
                         ProgressValue::Determinate(self.level / 100.0),
                     ))
                     .keyed("level-progress"),
@@ -192,16 +144,16 @@ impl Demo {
                 .build(),
                 View::new({
                     let mut input = TextInputView::themed(
-                        &theme,
+                        theme,
                         self.input.clone(),
-                        self.families.clone(),
+                        families.to_vec(),
                         ActionId(5),
                     );
-                    input.placeholder = "输入后同步到下方摘要".into();
+                    input.placeholder = "输入文字".into();
                     input
                 })
                 .keyed("input")
-                .styled(zui_api::layout::LayoutStyle {
+                .styled(zui::api::layout::LayoutStyle {
                     width: Dimension::Length(320.0),
                     min_height: Dimension::Length(28.0),
                     ..Default::default()

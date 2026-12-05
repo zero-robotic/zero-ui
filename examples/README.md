@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [minimal](minimal/README.md) | 最小窗口、View、Action 和状态更新 | `cargo run -p minimal --locked` |
 | [settings](settings/README.md) | 共享属性、派生值、局部刷新和后台任务 | `cargo run -p settings --locked` |
-| [widget-gallery](widget-gallery/README.md) | 控件交互、主题、表单和页面组合 | `cargo run -p widget-gallery --locked` |
+| [widgets](widgets/README.md) | 分类控件演示、主题和交互 | `cargo run -p widgets --locked` |
 | [dashboard](dashboard/README.md) | 定时采样、业务状态和图表联动 | `cargo run -p dashboard --locked` |
 | [custom-widget](custom-widget/README.md) | 用公共 Widget/Painter 契约扩展控件 | 库示例，按 README 运行集成测试 |
 | [opengl](opengl/README.md) | 接入原生 GL 内容 | `cargo run -p opengl --locked` |
@@ -27,7 +27,7 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 
 ## 组织方式
 
-最小示例将应用流程保留在一个文件，便于直接阅读和复制。复杂的 widget-gallery/dashboard 分为：
+最小示例将应用流程保留在一个文件，便于直接阅读和复制。dashboard 分为：
 
 - `main.rs`：参数与窗口配置。
 - `app.rs`：应用状态、消息和生命周期。
@@ -35,3 +35,5 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 - `app/tests.rs`：应用回归测试。
 
 控件展厅的功能分组也位于 `app/`，按功能命名，不按开发阶段编号。各示例保持独立，不依赖另一个示例的启动器。
+
+`widgets` 使用分类导航，页面状态与视图放在 `src/pages/`，导航和主题放在 `src/app/views.rs`。

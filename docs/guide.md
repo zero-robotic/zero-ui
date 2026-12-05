@@ -483,7 +483,7 @@ WindowConfig 的 decorations、close/minimize/maximize_button 和 resizable 是�
 ```sh
 cargo run -p minimal --no-default-features --features cpu
 cargo run -p settings -- cpu
-cargo run -p widget-gallery -- cpu
+cargo run -p widgets -- cpu
 cargo run -p rich-editor -- cpu
 cargo doc -p zui --no-deps --open
 ```
@@ -492,7 +492,7 @@ cargo doc -p zui --no-deps --open
 | --- | --- |
 | 单依赖接入 | [minimal](../examples/minimal/README.md) |
 | 状态绑定、后台任务 | [settings](../examples/settings/README.md) |
-| 传统控件与交互 | [widget-gallery](../examples/widget-gallery) |
+| 传统控件与交互 | [widgets](../examples/widgets) |
 | 应用自有 Markdown 模型 | [rich-editor](../examples/rich-editor/README.md) |
 | 自定义 Widget | [custom-widget](../examples/custom-widget) |
 | 大屏组合 | [dashboard](../examples/dashboard) |

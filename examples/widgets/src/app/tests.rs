@@ -1,20 +1,31 @@
 use super::*;
 use std::sync::Arc;
+use zui::types::NodeId;
+fn find(tree: &zui::core::Tree, key: &str) -> NodeId {
+    let mut pending = vec![tree.root()];
+    while let Some(id) = pending.pop() {
+        if tree.key(id).unwrap() == Some(&zui::api::view::Key::from(key)) {
+            return id;
+        }
+        pending.extend_from_slice(tree.children(id).unwrap());
+    }
+    panic!("missing {key}");
+}
 
 mod gallery {
     use super::*;
-    use zui_api::action::WidgetAction;
-    use zui_widgets::*;
+    use zui::api::action::WidgetAction;
+    use zui::widgets::*;
     #[test]
     fn all_gallery_states_layout_and_actions_round_trip() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
             ))
             .unwrap();
         let mut model = Demo::new(families, None);
-        let mut tree = zui_core::Tree::from_view(model.view(), Default::default()).unwrap();
+        let mut tree = zui::core::Tree::from_view(model.view(), Default::default()).unwrap();
         let actions = [
             WidgetAction::new(ActionId(300), ButtonActivated),
             WidgetAction::new(ActionId(300), ButtonActivated),
@@ -69,55 +80,73 @@ mod gallery {
                 })
                 .expect("public action maps to app message");
             assert!(model.message(message).rebuild);
-            tree.reconcile(model.view()).unwrap();
-            for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
-                tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
+            for page in Page::ALL {
+                model.page = page;
+                tree.reconcile(model.view()).unwrap();
+                for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
+                    tree.layout_with_text(
+                        &mut zui::layout::TaffyLayout::default(),
+                        &mut text,
+                        size,
+                    )
                     .unwrap();
-                tree.scene().unwrap().validate(Default::default()).unwrap();
+                    tree.scene().unwrap().validate(Default::default()).unwrap();
+                }
             }
         }
-        assert_eq!(model.level, 80.0);
-        assert_eq!(model.input, "同步内容");
+        assert_eq!(model.basic.level, 80.0);
+        assert_eq!(model.basic.input, "同步内容");
         assert!(model.light);
     }
 }
 
 mod overlay_host_tests {
     use super::*;
-    use zui_app::Application;
-    use zui_platform::{KeyInput, Modifiers, PointerButton};
+    use zui::app::Application;
+    use zui::platform::{KeyInput, Modifiers, PointerButton};
     #[test]
     fn pointer_and_keyboard_drive_select_dialog_number_and_submenu_round_trips() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
             ))
             .unwrap();
         let mut host = WidgetHost::new(
-            Demo::new(families, None),
-            zui_layout::TaffyLayout::default(),
+            {
+                let mut demo = Demo::new(families, None);
+                demo.page = Page::Overlays;
+                demo
+            },
+            zui::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )
         .unwrap();
         let metrics = WindowMetrics {
-            extent: zui_types::Extent::new(1100, 800),
+            extent: zui::types::Extent::new(1100, 800),
             scale: 1.0,
             occluded: false,
         };
-        let mut scene = zui_paint::Scene::new();
+        let mut scene = zui::paint::Scene::new();
         host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
-        let send = |host: &mut WidgetHost<Demo, zui_layout::TaffyLayout, zui_text::ParleyText>,
-                    input| {
-            host.update(WindowEvent::Input(input), metrics, Duration::ZERO)
-                .unwrap();
-            host.draw(&mut zui_paint::Scene::new(), metrics, Duration::ZERO)
-                .unwrap();
-        };
+        let send =
+            |host: &mut WidgetHost<Demo, zui::layout::TaffyLayout, zui::text::ParleyText>,
+             input| {
+                host.update(WindowEvent::Input(input), metrics, Duration::ZERO)
+                    .unwrap();
+                host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+                    .unwrap();
+            };
         let click =
-            |host: &mut WidgetHost<Demo, zui_layout::TaffyLayout, zui_text::ParleyText>, x, y| {
-                let point = zui_types::Point::new(x, y);
+            |host: &mut WidgetHost<Demo, zui::layout::TaffyLayout, zui::text::ParleyText>,
+             target: &str| {
+                let bounds = host
+                    .tree()
+                    .presented_bounds(find(host.tree(), target))
+                    .unwrap();
+                let (x, y) = (bounds.origin.x + 8.0, bounds.origin.y + 8.0);
+                let point = zui::types::Point::new(x, y);
                 send(host, InputEvent::PointerMoved(point));
                 for pressed in [true, false] {
                     send(
@@ -139,17 +168,17 @@ mod overlay_host_tests {
                 repeat: false,
             })
         };
-        click(&mut host, 40.0, 40.0);
+        click(&mut host, "preset-select");
         let popup_focus = host.tree().focused();
         send(&mut host, key(Key::ArrowDown, None, Modifiers::default()));
-        assert_eq!(host.model().level, 50.0);
+        assert_eq!(host.model().overlays.level, 50.0);
         send(&mut host, key(Key::Enter, None, Modifiers::default()));
-        assert_eq!(host.model().level, 75.0);
+        assert_eq!(host.model().overlays.level, 75.0);
         assert_ne!(host.tree().focused(), popup_focus);
-        click(&mut host, 450.0, 40.0);
+        click(&mut host, "dialog-trigger");
         send(&mut host, key(Key::Enter, None, Modifiers::default()));
-        assert_eq!(host.model().level, 50.0);
-        click(&mut host, 620.0, 40.0);
+        assert_eq!(host.model().overlays.level, 50.0);
+        click(&mut host, "number-input");
         send(
             &mut host,
             key(
@@ -169,15 +198,15 @@ mod overlay_host_tests {
                 Modifiers::default(),
             ),
         );
-        assert_eq!(host.model().level, 50.0);
+        assert_eq!(host.model().overlays.level, 50.0);
         send(&mut host, key(Key::Enter, None, Modifiers::default()));
-        assert_eq!(host.model().level, 60.0);
-        click(&mut host, 240.0, 40.0);
+        assert_eq!(host.model().overlays.level, 60.0);
+        click(&mut host, "menu-trigger");
         send(&mut host, key(Key::End, None, Modifiers::default()));
         send(&mut host, key(Key::ArrowRight, None, Modifiers::default()));
         send(&mut host, key(Key::Enter, None, Modifiers::default()));
-        assert_eq!(host.model().level, 100.0);
-        click(&mut host, 450.0, 40.0);
+        assert_eq!(host.model().overlays.level, 100.0);
+        click(&mut host, "dialog-trigger");
         let shortcut = || {
             key(
                 Key::Character("R".into()),
@@ -191,35 +220,25 @@ mod overlay_host_tests {
         };
         send(&mut host, shortcut());
         assert_eq!(
-            host.model().level,
+            host.model().overlays.level,
             100.0,
             "modal blocks background shortcuts"
         );
         send(&mut host, key(Key::Escape, None, Modifiers::default()));
         send(&mut host, shortcut());
-        assert_eq!(host.model().level, 25.0);
+        assert_eq!(host.model().overlays.level, 25.0);
     }
 }
 
 mod anchor_tests {
     use super::*;
-    use zui_app::Application;
-    use zui_types::{NodeId, Point};
-    fn find(tree: &zui_core::Tree, key: &str) -> NodeId {
-        let mut pending = vec![tree.root()];
-        while let Some(id) = pending.pop() {
-            if tree.key(id).unwrap() == Some(&zui_api::view::Key::from(key)) {
-                return id;
-            }
-            pending.extend_from_slice(tree.children(id).unwrap());
-        }
-        panic!("missing {key}");
-    }
+    use zui::app::Application;
+    use zui::types::Point;
     #[test]
     fn date_popup_uses_the_activated_start_or_end_button_bounds() {
-        use zui_api::action::WidgetAction;
-        use zui_widgets::{Date, DateEvent, DatePickerView};
-        let mut text = zui_text::ParleyText::default();
+        use zui::api::action::WidgetAction;
+        use zui::widgets::{Date, DateEvent, DatePickerView};
+        let mut text = zui::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -243,9 +262,9 @@ mod anchor_tests {
                     s.width = Dimension::Length(240.0);
                 })
                 .build();
-            let mut tree = zui_core::Tree::from_view(view, Default::default()).unwrap();
+            let mut tree = zui::core::Tree::from_view(view, Default::default()).unwrap();
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(800.0, 800.0),
             )
@@ -262,11 +281,11 @@ mod anchor_tests {
                 )
                 .unwrap();
             demo.message(message);
-            let overlay = demo.catalog.overlay(&theme, &families).unwrap();
-            let mut popup = zui_core::Tree::from_view(overlay, Default::default()).unwrap();
+            let overlay = demo.forms.overlay(&theme, &families).unwrap();
+            let mut popup = zui::core::Tree::from_view(overlay, Default::default()).unwrap();
             popup
                 .layout_with_text(
-                    &mut zui_layout::TaffyLayout::default(),
+                    &mut zui::layout::TaffyLayout::default(),
                     &mut text,
                     Size::new(800.0, 800.0),
                 )
@@ -276,14 +295,14 @@ mod anchor_tests {
                 .unwrap();
             assert!((bounds.origin.x - button.origin.x).abs() < 0.01);
             assert!((bounds.origin.y - button.origin.y - button.size.height).abs() < 0.01);
-            demo.catalog.apply(catalog::Message::CloseDate);
-            assert!(demo.catalog.overlay(&theme, &families).is_none());
+            demo.forms.apply(forms::Message::CloseDate);
+            assert!(demo.forms.overlay(&theme, &families).is_none());
         }
     }
     #[test]
     fn dropdowns_anchor_to_actual_buttons_after_layout_and_scroll() {
         for (width, scale) in [(1100, 1.0), (1280, 2.0)] {
-            let mut text = zui_text::ParleyText::default();
+            let mut text = zui::text::ParleyText::default();
             let families = text
                 .register_font(Arc::from(
                     include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -291,22 +310,45 @@ mod anchor_tests {
                 .unwrap();
             let mut host = WidgetHost::new(
                 Demo::new(families, None),
-                zui_layout::TaffyLayout::default(),
+                zui::layout::TaffyLayout::default(),
                 text,
                 Default::default(),
             )
             .unwrap();
             let metrics = WindowMetrics {
-                extent: zui_types::Extent::new(width, (1000.0 * scale) as u32),
+                extent: zui::types::Extent::new(width, (480.0 * scale) as u32),
                 scale,
                 occluded: false,
             };
-            let mut scene = zui_paint::Scene::new();
+            let mut scene = zui::paint::Scene::new();
             host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
             for (button_key, overlay_key) in [
                 ("preset-select", "popup"),
-                ("device-combo", "advanced-overlay"),
+                ("device-combo", "interactions-overlay"),
             ] {
+                let nav = if button_key == "preset-select" {
+                    "nav-overlays"
+                } else {
+                    "nav-interactions"
+                };
+                let bounds = host
+                    .tree()
+                    .presented_bounds(find(host.tree(), nav))
+                    .unwrap();
+                let point = Point::new(bounds.origin.x + 8.0, bounds.origin.y + 8.0);
+                for pressed in [true, false] {
+                    host.update(
+                        WindowEvent::Input(InputEvent::PointerButton {
+                            button: zui::platform::PointerButton::Primary,
+                            pressed,
+                            position: Some(point),
+                        }),
+                        metrics,
+                        Duration::ZERO,
+                    )
+                    .unwrap();
+                }
+                host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
                 let id = find(host.tree(), button_key);
                 if button_key == "device-combo" {
                     let before = host.tree().presented_bounds(id).unwrap();
@@ -320,10 +362,9 @@ mod anchor_tests {
                     )
                     .unwrap();
                     host.update(
-                        WindowEvent::Input(InputEvent::Scroll(zui_platform::ScrollDelta::Pixels {
-                            x: 0.0,
-                            y: -10.0,
-                        })),
+                        WindowEvent::Input(InputEvent::Scroll(
+                            zui::platform::ScrollDelta::Pixels { x: 0.0, y: -10.0 },
+                        )),
                         metrics,
                         Duration::ZERO,
                     )
@@ -336,7 +377,7 @@ mod anchor_tests {
                 for pressed in [true, false] {
                     host.update(
                         WindowEvent::Input(InputEvent::PointerButton {
-                            button: zui_platform::PointerButton::Primary,
+                            button: zui::platform::PointerButton::Primary,
                             pressed,
                             position: Some(point),
                         }),
@@ -367,4 +408,41 @@ mod anchor_tests {
             }
         }
     }
+}
+
+#[test]
+fn navigation_preserves_page_values_and_closes_popups() {
+    use zui::api::action::WidgetAction;
+    let mut demo = Demo::new(Vec::new(), None);
+    demo.message(Message::SetLevel(80.0));
+    demo.message(Message::SetInput("保留内容".into()));
+    demo.message(Message::Navigate(Page::Overlays));
+    demo.message(Message::Overlays(overlays::Message::Number(25.0)));
+    demo.message(Message::Overlays(overlays::Message::Dialog));
+    assert!(
+        demo.overlays
+            .overlay(&demo.theme(), &[], demo.overlays.level)
+            .is_some()
+    );
+    for (i, page) in Page::ALL.into_iter().enumerate() {
+        let event = ActionEvent {
+            source: zui::types::NodeId(1),
+            action: WidgetAction::new(ActionId(900 + i as u64), zui::widgets::ButtonActivated),
+        };
+        demo.message(demo.map_action(&event).unwrap());
+        assert_eq!(demo.page, page);
+        assert!(
+            demo.overlays
+                .overlay(&demo.theme(), &[], demo.overlays.level)
+                .is_none()
+        );
+        let tree = zui::core::Tree::from_view(demo.view(), Default::default()).unwrap();
+        find(&tree, &format!("page-{}", page.key()));
+    }
+    demo.message(Message::Navigate(Page::Basic));
+    demo.message(Message::ToggleTheme);
+    assert_eq!(demo.basic.level, 80.0);
+    assert_eq!(demo.basic.input, "保留内容");
+    assert_eq!(demo.overlays.level, 25.0);
+    assert!(demo.light);
 }

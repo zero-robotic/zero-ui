@@ -3276,19 +3276,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "widget-gallery"
+name = "widgets"
 version = "0.1.0"
 dependencies = [
- "zui-api",
- "zui-app",
- "zui-core",
- "zui-layout",
- "zui-paint",
- "zui-platform",
- "zui-text",
- "zui-theme",
- "zui-types",
- "zui-widgets",
+ "zui",
 ]
 
 [[package]]

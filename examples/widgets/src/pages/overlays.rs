@@ -1,19 +1,32 @@
 //! Menu, selection and dialog state and actions remain in the application layer.
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Point, Rect, Size};
-use zui_widgets::*;
-#[derive(Clone, Default)]
-pub(super) struct State {
+use zui::theme::{Theme, TypeRole};
+use zui::types::{Point, Rect, Size};
+use zui::widgets::*;
+#[derive(Clone)]
+pub(crate) struct State {
     open: Open,
+    pub level: f64,
     pub select_anchor: Option<Rect>,
     pub status: String,
     secret: String,
     read_only: bool,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            open: Open::None,
+            level: 50.0,
+            select_anchor: None,
+            status: String::new(),
+            secret: String::new(),
+            read_only: false,
+        }
+    }
 }
 #[derive(Clone, Default)]
 enum Open {
@@ -26,7 +39,7 @@ enum Open {
     },
     Dialog,
 }
-pub(super) enum Message {
+pub(crate) enum Message {
     Select(SelectEvent),
     Number(f64),
     InvalidNumber,
@@ -39,6 +52,11 @@ pub(super) enum Message {
     Dismiss(DismissReason),
 }
 impl State {
+    pub fn close(&mut self) {
+        self.open = Open::None;
+        self.select_anchor = None;
+    }
+
     pub fn close_anchored(&mut self) {
         if matches!(self.open, Open::Select) {
             self.open = Open::None;
@@ -91,7 +109,8 @@ impl State {
             _ => None,
         }
     }
-    pub fn apply(&mut self, m: Message, level: &mut f64, light: &mut bool) {
+    pub fn apply(&mut self, m: Message, light: &mut bool) {
+        let level = &mut self.level;
         match m {
             Message::Secret(value) => self.secret = value,
             Message::ReadOnly(value) => self.read_only = value,
@@ -215,9 +234,9 @@ impl State {
                 self.select(theme, f, level).build().keyed("preset-select"),
                 180.0,
             ),
-            fixed(menu_bar, 180.0),
-            fixed(dialog_button, 160.0),
-            fixed(View::new(number), 160.0),
+            fixed(menu_bar.keyed("menu-trigger"), 180.0),
+            fixed(dialog_button.keyed("dialog-trigger"), 160.0),
+            fixed(View::new(number).keyed("number-input"), 160.0),
         ])
         .style(|s| {
             s.wrap = true;
@@ -242,7 +261,7 @@ impl State {
             })
             .build();
         let help = format!(
-            "悬停预设按钮查看提示；数字 Enter 提交 / Escape 撤销；右键或 Shift+F10 打开菜单；Ctrl+Shift+R 设为 25%。{}",
+            "数字 Enter 提交 / Escape 撤销；右键或 Shift+F10 打开菜单；Ctrl+Shift+R 设为 25%。{}",
             self.status
         );
         column([
@@ -261,15 +280,15 @@ impl State {
         let mut preset = MenuItem::new(MenuId(1), "设置为 25%");
         preset.shortcut_label = Some("Ctrl+Shift+R".into());
         preset.shortcut = Some(MenuShortcut {
-            key: zui_api::event::Key::Character("R".into()),
-            modifiers: zui_api::event::Modifiers {
+            key: zui::api::event::Key::Character("R".into()),
+            modifiers: zui::api::event::Modifiers {
                 control: true,
                 shift: true,
                 ..Default::default()
             },
         });
-        let mut advanced = MenuItem::new(MenuId(3), "更多操作");
-        advanced.children = vec![MenuItem::new(MenuId(4), "设置为 100%")];
+        let mut interactions = MenuItem::new(MenuId(3), "更多操作");
+        interactions.children = vec![MenuItem::new(MenuId(4), "设置为 100%")];
         let mut disabled = MenuItem::new(MenuId(5), "不可用命令");
         disabled.disabled = true;
         MenuView::themed(
@@ -277,14 +296,14 @@ impl State {
             vec![
                 preset,
                 MenuItem::new(MenuId(2), "切换主题"),
-                advanced,
+                interactions,
                 disabled,
             ],
             f.to_vec(),
             ActionId(102),
         )
     }
-    pub fn shortcut(&self, key: &zui_api::event::KeyInput) -> Option<Message> {
+    pub fn shortcut(&self, key: &zui::api::event::KeyInput) -> Option<Message> {
         Self::menu(&Theme::dashboard(), &[])
             .resolve_shortcut(key)
             .map(|id| Message::Menu(MenuEvent::Selected(id)))

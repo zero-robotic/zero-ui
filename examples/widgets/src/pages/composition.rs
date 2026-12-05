@@ -1,16 +1,16 @@
 //! Application-owned state coordinates independent controls through public actions.
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle, Track},
     view::View,
 };
-use zui_paint::{ImageLimits, ImageResource, Path};
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Extent, Rect, Size};
-use zui_widgets::*;
+use zui::paint::{ImageLimits, ImageResource, Path};
+use zui::theme::{Theme, TypeRole};
+use zui::types::{Color, Extent, Rect, Size};
+use zui::widgets::*;
 
 #[derive(Clone)]
-pub(super) struct Extras {
+pub(crate) struct Extras {
     expanded: bool,
     selection: u64,
     accordion: AccordionExpansion,
@@ -18,7 +18,7 @@ pub(super) struct Extras {
     revision: u64,
     multi: std::collections::BTreeSet<ListItemId>,
 }
-pub(super) enum Message {
+pub(crate) enum Message {
     Expand(bool),
     Select(u64),
     Accordion(AccordionExpansion),
@@ -94,7 +94,9 @@ impl Extras {
             Message::Accordion(value) => self.accordion = value,
         }
     }
-    pub fn view(&self, theme: &Theme, families: &[String], note: &str, level: f64) -> View {
+    pub fn view(&self, theme: &Theme, families: &[String]) -> View {
+        let note = "组合控件演示";
+        let level = self.selection as f64 * 100.0 / 3.0;
         let text = |value: String| {
             View::new(TextView::themed(
                 theme,
@@ -136,7 +138,7 @@ impl Extras {
         )
         .build(|id| {
             text(format!(
-                "页签 {} · 输入框回显：{} · 当前设定 {:.0}%",
+                "页签 {} · 组合说明：{} · 当前设定 {:.0}%",
                 id.0, note, level
             ))
         })
@@ -198,7 +200,7 @@ impl Extras {
                 self.expanded,
                 ActionId(12),
             )
-            .build(|| text(format!("详情内容 · 文本输入同步：{note}"))),
+            .build(|| text(format!("详情内容 · 组合说明：{note}"))),
             text("SegmentedControl / ListBox / Tabs：互相同步，驱动图片模式和虚拟列表定位".into()),
             View::new(SegmentedControlView::themed(
                 theme,
@@ -223,7 +225,7 @@ impl Extras {
                 ..Default::default()
             }),
             tabs,
-            text("Image：方案 1 包含 / 2 覆盖 / 3 拉伸；Canvas 跟随 Slider / Stepper".into()),
+            text("Image：方案 1 包含 / 2 覆盖 / 3 拉伸；Canvas 跟随当前方案".into()),
             grid(
                 [Track::Fraction(1.0), Track::Fraction(1.0)],
                 [
@@ -279,17 +281,20 @@ mod tests {
         for (id, action, expected) in [
             (
                 10,
-                zui_api::action::WidgetAction::new(ActionId(10), ToggleChanged { selected: false }),
+                zui::api::action::WidgetAction::new(
+                    ActionId(10),
+                    ToggleChanged { selected: false },
+                ),
                 false,
             ),
             (
                 11,
-                zui_api::action::WidgetAction::new(ActionId(11), SwitchChanged { checked: true }),
+                zui::api::action::WidgetAction::new(ActionId(11), SwitchChanged { checked: true }),
                 true,
             ),
             (
                 12,
-                zui_api::action::WidgetAction::new(
+                zui::api::action::WidgetAction::new(
                     ActionId(12),
                     DisclosureChanged { expanded: false },
                 ),
@@ -298,7 +303,7 @@ mod tests {
         ] {
             let message = state
                 .map_action(&ActionEvent {
-                    source: zui_types::NodeId(1),
+                    source: zui::types::NodeId(1),
                     action,
                 })
                 .unwrap();
@@ -306,24 +311,24 @@ mod tests {
             assert_eq!(state.expanded, expected, "action {id}");
         }
         for action in [
-            zui_api::action::WidgetAction::new(
+            zui::api::action::WidgetAction::new(
                 ActionId(13),
                 SegmentChanged {
                     selected: SegmentId(2),
                 },
             ),
-            zui_api::action::WidgetAction::new(
+            zui::api::action::WidgetAction::new(
                 ActionId(14),
                 ListSelectionChanged {
                     selected: ListItemId(2),
                 },
             ),
-            zui_api::action::WidgetAction::new(ActionId(15), TabChanged { selected: TabId(2) }),
+            zui::api::action::WidgetAction::new(ActionId(15), TabChanged { selected: TabId(2) }),
         ] {
             state.selection = 1;
             let message = state
                 .map_action(&ActionEvent {
-                    source: zui_types::NodeId(1),
+                    source: zui::types::NodeId(1),
                     action,
                 })
                 .unwrap();

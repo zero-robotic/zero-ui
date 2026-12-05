@@ -1,14 +1,15 @@
 use std::{error::Error, time::Duration};
-use zui_app::Backend;
-use zui_platform::WindowConfig;
-use zui_types::Size;
+use zui::app::Backend;
+use zui::platform::WindowConfig;
+use zui::types::Size;
 mod app;
+mod pages;
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let backend = Backend::from_args(&mut args)?;
     let mut smoke = None;
     let mut config = WindowConfig {
-        title: "ZUI · 传统控件展厅".into(),
+        title: "ZUI · 控件展厅".into(),
         size: Size::new(1100.0, 800.0),
         ..Default::default()
     };
