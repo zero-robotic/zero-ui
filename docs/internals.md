@@ -21,48 +21,11 @@
 
 ## 分层与依赖
 
-ZUI 采用声明式 View、保留式控件树、单向业务数据流、共享 Taffy 布局及 Vello CPU/GPU 渲染。下图表示运行流程，静态依赖以模块表为准。
+[架构与模块说明](infra.md)集中介绍 crate 职责和运行流程。[依赖检查脚本](../tools/check-dependencies.py)维护允许的依赖方向和特性隔离，各 crate 的 Cargo 清单记录实际依赖。
 
-```text
-应用状态 → View → Tree 协调 → 布局/prepare → Scene → CPU/GPU → 窗口
-    ↑                  ↓
-    └── 业务动作 ← 输入、焦点与定时动作
-```
+上层通过公开契约调用下层，底层不得识别具体控件、业务消息或应用类型。回调契约由下层定义、上层注入，运行时回调方向不改变静态依赖方向。禁止通过类型标签、全局注册表、向下转换或 feature 绕过边界。
 
-上层只调用下层公开契约，下层不得导入或识别上层具体控件、业务消息、应用类型。回调契约由下层定义、上层注入；运行时回调方向不改变静态依赖方向。禁止通过类型标签、全局注册表、向下转换或 feature 绕过边界。
-
-只有装配层选择布局、文字、剪贴板、平台及渲染实现；第三方类型留在对应适配器中。zui 统一入口只重导出和装配，底层不反向依赖它。以下是允许直接依赖的上限，并非每个模块都需要全部依赖；实际检查以 `tools/check-dependencies.py` 为准。嵌入式 Linux 后端是待实现方向，未列作现有 crate。
-
-| 模块 | 单一职责 | 允许直接依赖的 ZUI 模块 |
-| --- | --- | --- |
-| `zui-state` | 单线程界面状态、作用域写入生命周期与读取依赖追踪 | 无；仅由上层应用装配使用 |
-| `zui-types` | 几何、标识符、约束等少量基础值类型 | 无 |
-| `zui-input` | 平台与 UI 共用的键盘、指针、触摸和输入法值类型 | types |
-| `zui_widgets::edit` | 已提交文本、逻辑选择区、字素编辑与有限撤销历史 | 无 |
-| `zui_widgets::virtualization` | 一维项目尺寸索引、可见范围、索引定位和滚动锚点 | 无 |
-| `zui-paint` | 绘制描述、Painter/Renderer 契约及绘制资源标识 | types |
-| `zui-image` | std 图片解码适配，返回公共图片资源 | types、paint |
-| `zui-theme` | 语义化主题变量与通用样式值 | types |
-| `zui-animation` | 时间推进、插值与动画状态计算 | types |
-| `zui-api` | Widget、布局、测量、文字服务与事件等公共契约 | types、paint、theme、input |
-| `zui-platform` | 输入、时间、唤醒和显示服务契约 | types、paint、input |
-| `zui-layout` | Taffy 适配、布局算法与缓存 | types、api |
-| `zui-text` | 文字服务实现、测量、排版与字体缓存 | types、api、paint |
-| `zui_app::clipboard`（可选） | 桌面文本剪贴板服务实现与连接生命周期 | api |
-| `zui-vello` | 渲染适配层内部共享的 Vello 命令转换与位图字形转换 | types、paint、image |
-| `zui-render-cpu` | Vello CPU 适配及其资源管理 | types、paint、vello |
-| `zui-render-gpu` | Vello GPU 适配及其资源管理 | types、paint、vello |
-| `zui-opengl` | 可选桌面 OpenGL 控件、私有上下文/FBO 与图像回读适配 | types、api、paint（测试可使用 core、layout、text、render-cpu） |
-| `zui-backend-winit` | 桌面平台服务实现 | types、paint、platform |
-| `zui-core` | 节点生命周期、事件路由、焦点、失效与帧调度 | types、api、paint、platform、theme、animation |
-| `zui-widgets` | 标准控件行为及其样式映射 | types、api、paint、theme、animation |
-| `zui-extras` | 按 feature 启用的图表与大屏扩展，默认不启用任何组件 | types、api、paint、theme；dashboard 可依赖 widgets |
-| `zui-extras::charts` | 数据映射、图表和仪表控件（内部模块） | types、api、paint、theme |
-| `zui-extras::dashboard` | 大屏组合、面板及装饰控件 | types、api、paint、theme、widgets、charts |
-| `zui-app` | 服务装配、启动、选择后端与配置 | api、core、state、types、paint、platform、backend-winit、render-cpu、render-gpu |
-| `zui` | 面向应用的公开入口、重导出及默认桌面装配 | api、types、paint、platform、theme、widgets；app、layout、text、image、extras 按 feature 启用 |
-
-`zui_widgets::edit`、`virtualization` 与 `zui_app::clipboard` 是内部模块职责，不需要重新拆成独立 crate。charts/dashboard 在 zui-extras 内按需启用。控件内部的公共外观层只解析视觉状态和绘制表面，不持有值、焦点或捕获。
+装配层选择布局、文字、剪贴板、平台及渲染实现。第三方类型留在对应适配器中，底层不反向依赖统一入口。
 
 业务持有持久数据与确认值，组件作用域持有共享界面状态，控件持有短期交互状态，core 持有节点、焦点和捕获，服务及后端持有其资源。平台只传递输入/唤醒，不解释业务任务结果；后台闭包不得直接访问 UI 状态。
 

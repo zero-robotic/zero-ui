@@ -24,11 +24,11 @@ ALLOWED = {
     "zui-extras": {"zui-paint", "zui-api", "zui-types", "zui-theme", "zui-widgets"},
     "zui-theme": {"zui-types"},
     "zui-input": {"zui-types"},
-    "zui-api": {"zui-types", "zui-paint", "zui-theme", "zui-input"},
+    "zui-api": {"zui-types", "zui-paint", "zui-input"},
     "zui-layout": {"zui-types", "zui-api"},
     "zui-text": {"zui-types", "zui-api", "zui-paint"},
-    "zui-widgets": {"zui-types", "zui-api", "zui-paint", "zui-theme", "zui-animation"},
-    "zui-core": {"zui-types", "zui-api", "zui-paint", "zui-platform", "zui-theme", "zui-animation"},
+    "zui-widgets": {"zui-types", "zui-api", "zui-paint", "zui-theme"},
+    "zui-core": {"zui-types", "zui-api", "zui-paint"},
     "zui-paint": {"zui-types"},
     "zui-vello": {"zui-types", "zui-paint", "zui-image"},
     "zui-render-cpu": {"zui-types", "zui-paint", "zui-vello"},
@@ -68,6 +68,11 @@ def main():
     members = set(metadata["workspace_members"])
     packages = {p["name"]: p for p in metadata["packages"] if p["id"] in members}
     failures = []
+    for name in sorted((ALLOWED.keys() | DEV_ONLY.keys()) - packages.keys()):
+        failures.append(f"{name}: dependency policy references an unknown package")
+    for name, targets in (*ALLOWED.items(), *DEV_ONLY.items()):
+        for target in sorted(targets - packages.keys()):
+            failures.append(f"{name}: dependency policy references unknown package {target}")
     graph = {}
     for name, package in packages.items():
         if name not in ALLOWED:

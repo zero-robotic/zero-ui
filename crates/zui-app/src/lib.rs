@@ -63,8 +63,12 @@ impl Backend {
     }
 }
 
-/// Scene-level application contract. `WidgetHost` assembles declarative controls
-/// through this same entry point without changing the platform event loop.
+/// Scene-level contract for window drivers and offscreen rendering.
+/// Declarative apps normally implement [ViewApplication] or [reactive::Component].
+///
+/// A driver calls [Self::draw_frame] for redraws and [Self::animate_action]
+/// for animation wakes. Both return window requests for the driver to apply.
+/// Use [Self::draw] for scene-only rendering.
 pub trait Application {
     /// Selected when the window connects. Strict is useful for validation/exports.
     fn glyph_error_policy(&self) -> zui_paint::GlyphErrorPolicy {
@@ -102,7 +106,8 @@ pub trait Application {
     fn animation_deadline(&self) -> Option<Duration> {
         None
     }
-    /// Invoked only for animation deadlines, independently of application Wake events.
+    /// Redraw-only animation hook, used by the default implementation of
+    /// [Self::animate_action]. Drivers use the full-action entry point.
     fn animate(
         &mut self,
         _metrics: WindowMetrics,
@@ -113,6 +118,8 @@ pub trait Application {
     fn ime_request(&self) -> Option<ImeRequest> {
         None
     }
+    /// Handles an animation wake and returns its window requests. Application
+    /// timers continue to arrive through [Self::update].
     fn animate_action(
         &mut self,
         metrics: WindowMetrics,
@@ -139,7 +146,8 @@ pub trait Application {
         elapsed: Duration,
     ) -> Result<(), ApplicationError>;
     /// Builds a frame and returns any window actions generated during preparation.
-    /// A redraw in the result requests another frame.
+    /// A redraw in the result requests another frame. If exit is requested, the
+    /// driver skips presentation.
     fn draw_frame(
         &mut self,
         scene: &mut Scene,
@@ -242,8 +250,9 @@ impl<A: Application> WindowHandler for Driver<A> {
         if let WindowEvent::Focused(focused) = event {
             self.input_available = focused;
         }
+        let drawable = metrics.drawable();
         if event == WindowEvent::RedrawRequested {
-            if !metrics.drawable() {
+            if !drawable {
                 self.sync_ime(false)?;
                 self.sync_animation(false);
                 return Ok(WindowAction {
@@ -330,7 +339,7 @@ impl<A: Application> WindowHandler for Driver<A> {
             WindowAction::default()
         };
         action.redraw |= retry;
-        if animation && metrics.drawable() && !action.exit {
+        if animation && drawable && !action.exit {
             match self.application.animate_action(metrics, elapsed) {
                 Ok(animated) => action.merge(animated),
                 Err(error) => {
@@ -339,8 +348,9 @@ impl<A: Application> WindowHandler for Driver<A> {
                 }
             }
         }
-        self.sync_ime(metrics.drawable() && !action.exit)?;
-        self.sync_animation(metrics.drawable() && !action.exit);
+        let available = drawable && !action.exit;
+        self.sync_ime(available)?;
+        self.sync_animation(available);
         Ok(self.wake.application_action(action))
     }
 

@@ -466,11 +466,18 @@ MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展
 
 ## 宿主、焦点与窗口
 
-普通应用优先使用 Desktop；替换布局/文字服务时使用 `WidgetHost::new(model, layout, text, limits)`，构造前完成字体注册。`ViewApplication` 的 view 描述 UI，map_action/message 处理业务动作，update 处理窗口及未消费输入。
+| 场景 | 调用入口 |
+| --- | --- |
+| 普通桌面应用 | 使用 `Desktop::run`，应用实现 `ViewApplication`，或通过 `ReactiveApplication` 装配 `Component`。 |
+| 离屏快照 | 使用 `Desktop::host` 构建宿主，再调用 `Application::draw` 生成场景。`WidgetHost::draw` 不推进控件定时。 |
+| 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
+| 替换布局或文字服务 | 显式依赖底层 `zui-app`，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |
+
+`animate` 保留给只返回重绘标志的调用方或自定义实现。驱动使用 `animate_action`，以保留同次推进产生的退出和唤醒请求。`ViewApplication::view` 描述 UI，`map_action` 和 `message` 处理业务动作，`update` 接收窗口事件及未消费的输入。
 
 改变描述后返回 `ViewAction::rebuild()`，退出返回 exit，定时工作设置 window.wake_at。仅请求窗口重绘不会自动重建 View。不要将 NodeId 存为长期业务身份。
 
-`take_focus_request(&Tree)` 在重建和布局成功后消费一次性焦点意图，返回 Focus 或 Clear；None 保持原焦点。先按业务 Key 查找当前且可用的后代；焦点请求可自动滚入，但滚入失败不回滚已变化的焦点。
+`take_focus_request(&ViewContext)` 在重建和布局成功后消费一次性焦点意图，返回 Focus 或 Clear。None 保持原焦点。先按业务 Key 查找当前且可用的后代。焦点请求可自动滚入，滚入失败时保留已变化的焦点。
 
 WindowConfig 的 decorations、close/minimize/maximize_button 和 resizable 是原生能力请求，平台显示可能不同。隐藏关闭按钮不能阻止系统退出请求。自绘标题栏通过 NativeWindow 的 drag_window/set_minimized/set_maximized 操作；拖动须由鼠标按下触发，不支持的后端明确返回错误。
 

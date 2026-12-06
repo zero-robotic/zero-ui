@@ -177,6 +177,11 @@ fn failed_draw_preserves_caller_scene_and_recovers_from_new_state() {
     let error = host.draw(&mut scene, size, Duration::ZERO).unwrap_err();
     assert!(error.to_string().contains("UnknownFamily"));
     assert_eq!(scene.commands(), initial);
+    let frame_error = host
+        .draw_frame(&mut scene, size, Duration::ZERO)
+        .unwrap_err();
+    assert!(frame_error.to_string().contains("UnknownFamily"));
+    assert_eq!(scene.commands(), initial);
     assert!(host.tree().layout_box(host.tree().root()).is_err());
     host.update(WindowEvent::Focused(false), size, Duration::ZERO)
         .unwrap();

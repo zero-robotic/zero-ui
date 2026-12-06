@@ -225,11 +225,11 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     }
     fn advance(
         &mut self,
-        metrics: WindowMetrics,
+        drawable: bool,
         elapsed: Duration,
         action: &mut WindowAction,
     ) -> Result<(), TreeError> {
-        if !metrics.drawable() {
+        if !drawable {
             self.next_frame = None;
             return Ok(());
         }
@@ -260,17 +260,41 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             self.apply(response, action);
         }
     }
-    fn build_scene(&mut self, scene: &mut Scene, metrics: WindowMetrics) -> Result<(), TreeError> {
-        self.refresh_ime(metrics)?;
+    #[inline]
+    fn render_scene(
+        &mut self,
+        scene: &mut Scene,
+        metrics: WindowMetrics,
+        frame_time: Option<Duration>,
+    ) -> Result<WindowAction, TreeError> {
+        let mut action = WindowAction::default();
+        if !metrics.drawable() {
+            self.ime = None;
+            self.next_frame = None;
+            return Ok(action);
+        }
+        self.prepare(metrics)?;
+        if let Some(elapsed) = frame_time {
+            self.advance(true, elapsed, &mut action)?;
+            if action.exit {
+                return Ok(action);
+            }
+            // The redraw request from a rebuild also lets the next frame
+            // discover timers mounted after this advance.
+            if self.rebuild || self.tree.invalidation() == Invalidation::Layout {
+                self.prepare(metrics)?;
+            }
+        }
+        self.refresh_ime(true)?;
         // Publish only after reconciliation, layout and preparation succeed.
         let started = self.profiler.start();
         let result = self.tree.scene();
         self.profiler.finish(RefreshPhase::Scene, started);
         *scene = result?;
-        Ok(())
+        Ok(action)
     }
-    fn refresh_ime(&mut self, metrics: WindowMetrics) -> Result<(), TreeError> {
-        if !metrics.drawable()
+    fn refresh_ime(&mut self, drawable: bool) -> Result<(), TreeError> {
+        if !drawable
             || self
                 .ime
                 .is_some_and(|r| self.tree.focused().map(|id| id.0) != Some(r.session.owner))
@@ -279,7 +303,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         }
         // Keep the previous committed area while a new frame is pending. Never
         // force model reconciliation merely to query IME geometry.
-        if metrics.drawable() && !self.rebuild && self.tree.invalidation() != Invalidation::Layout {
+        if drawable && !self.rebuild && self.tree.invalidation() != Invalidation::Layout {
             self.ime = self.tree.text_input()?.map(|target| ImeRequest {
                 session: ImeSessionId {
                     owner: target.id.0,
@@ -306,9 +330,10 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         elapsed: Duration,
         action: &mut WindowAction,
     ) -> Result<(), TreeError> {
-        self.advance(metrics, elapsed, action)?;
+        let drawable = metrics.drawable();
+        self.advance(drawable, elapsed, action)?;
         action.redraw |= self.rebuild || self.tree.invalidation() != Invalidation::None;
-        self.refresh_ime(metrics)
+        self.refresh_ime(drawable)
     }
 }
 impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for WidgetHost<M, L, T> {
@@ -385,14 +410,15 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         metrics: WindowMetrics,
         elapsed: Duration,
     ) -> Result<WindowAction, ApplicationError> {
-        if metrics.drawable() {
+        let drawable = metrics.drawable();
+        if drawable {
             self.prepare(metrics)?;
         }
         let mut action = WindowAction::default();
-        self.advance(metrics, elapsed, &mut action)?;
-        self.refresh_ime(metrics)?;
+        self.advance(drawable, elapsed, &mut action)?;
+        self.refresh_ime(drawable)?;
         action.redraw |=
-            metrics.drawable() && (self.rebuild || self.tree.invalidation() != Invalidation::None);
+            drawable && (self.rebuild || self.tree.invalidation() != Invalidation::None);
         Ok(action)
     }
     fn connected(&mut self, window: &dyn NativeWindow) {
@@ -407,6 +433,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         metrics: WindowMetrics,
         elapsed: Duration,
     ) -> Result<WindowAction, ApplicationError> {
+        let drawable = metrics.drawable();
         let metrics_changed = matches!(
             event,
             WindowEvent::Resumed | WindowEvent::Resized | WindowEvent::ScaleChanged
@@ -421,7 +448,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         }
         let mut handled = false;
         if let WindowEvent::Input(input) = &event {
-            if !metrics.drawable() {
+            if !drawable {
                 self.tree.cancel_input();
                 self.ime = None;
                 self.next_frame = None;
@@ -470,11 +497,11 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
             let response = self.model.update(event, metrics, elapsed);
             self.apply(response, &mut action);
         }
-        self.advance(metrics, elapsed, &mut action)?;
+        self.advance(drawable, elapsed, &mut action)?;
         self.rebuild |= self.model.view_is_dirty();
         action.redraw |=
             self.rebuild || metrics_changed || self.tree.invalidation() != Invalidation::None;
-        self.refresh_ime(metrics)?;
+        self.refresh_ime(drawable)?;
         Ok(action)
     }
     fn draw(
@@ -483,13 +510,8 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         metrics: WindowMetrics,
         _: Duration,
     ) -> Result<(), ApplicationError> {
-        if !metrics.drawable() {
-            self.ime = None;
-            self.next_frame = None;
-            return Ok(());
-        }
-        self.prepare(metrics)?;
-        Ok(self.build_scene(scene, metrics)?)
+        self.render_scene(scene, metrics, None)?;
+        Ok(())
     }
     fn draw_frame(
         &mut self,
@@ -497,23 +519,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         metrics: WindowMetrics,
         elapsed: Duration,
     ) -> Result<WindowAction, ApplicationError> {
-        let mut action = WindowAction::default();
-        if !metrics.drawable() {
-            self.draw(scene, metrics, elapsed)?;
-            return Ok(action);
-        }
-        self.prepare(metrics)?;
-        self.advance(metrics, elapsed, &mut action)?;
-        if action.exit {
-            return Ok(action);
-        }
-        // Actions can rebuild the view. Their redraw request also ensures that
-        // any newly mounted timers are discovered on the next frame.
-        if self.rebuild || self.tree.invalidation() == Invalidation::Layout {
-            self.prepare(metrics)?;
-        }
-        self.build_scene(scene, metrics)?;
-        Ok(action)
+        Ok(self.render_scene(scene, metrics, Some(elapsed))?)
     }
     fn background(&self) -> Color {
         self.model.background()
