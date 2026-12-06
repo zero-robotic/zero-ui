@@ -183,7 +183,10 @@ tasks.spawn(
 use zui::api::layout::{Dimension, Edges};
 use zui::widgets::{ScrollView, column};
 
-let content = column(items).build();
+let content = column(items)
+    .padding(16.0)
+    .gap(8.0)
+    .build();
 let list = ScrollView::vertical(content)
     .keyed("devices")
     .style(|s| {
@@ -200,7 +203,9 @@ let list = ScrollView::vertical(content)
 
 `MinContent/MaxContent` 可用于 width、height、basis，不能用于 min/max 尺寸。Flex 的 `align` 控制交叉轴、`justify` 控制主轴；Stack 的 `align` 控制垂直、`justify_items` 控制水平，子项通过 `align_self/justify_self` 覆盖。Stack 自动尺寸取子层最大贡献，不累加高度；不接受非零 gap、wrap 或显式轨道。
 
-构造器管理布局 kind；`style` 修改其他属性。`background/radius/border` 配置容器表面；圆角不会自动裁剪子内容。`clipped(true)` 约束绘制和命中。普通容器表面不命中，透明颜色也不会让其他可命中的控件自动穿透。Stack 本身不提供模态、Portal 或弹层关闭行为。
+容器可以直接链式设置 `width`、`height`、`padding`、`gap`、`align`、`justify` 和 `wrap`。例如，`row(items).gap_xy(24.0, 12.0).wrap(true)` 分别设置横向间距和行间距。`gap` 同时设置两个方向。构造器管理布局 kind，`.style(...)` 可继续设置逐边内边距、Grid 轨道及其他高级属性。链式方法和 `.style(...)` 按调用顺序修改同一份配置。
+
+`background/radius/border` 配置容器表面；圆角不会自动裁剪子内容。`clipped(true)` 约束绘制和命中。普通容器表面不命中，透明颜色也不会让其他可命中的控件自动穿透。Stack 本身不提供模态、Portal 或弹层关闭行为。
 
 ### 滚动与滚动条
 

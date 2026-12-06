@@ -40,10 +40,8 @@ impl Component for Counter {
             self.increment
                 .view(|action| ButtonView::themed(&theme, "加一", self.families.clone(), action)),
         ])
-        .style(|style| {
-            style.padding = Edges::all(24.0);
-            style.gap = Size::new(0.0, 16.0);
-        })
+        .padding(24.0)
+        .gap(16.0)
         .build()
     }
 }

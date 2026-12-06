@@ -1,7 +1,7 @@
 //! Layout builders own descriptions only; the runtime owns children and geometry.
 use alloc::vec::Vec;
 use zui_api::{
-    layout::{LayoutKind, LayoutStyle, Track},
+    layout::{Align, Dimension, Edges, Justify, LayoutKind, LayoutStyle, Track},
     view::{Key, View, ViewSpec},
     widget::{Invalidation, PaintContext, Widget},
 };
@@ -47,6 +47,53 @@ impl Container {
     pub fn style(mut self, configure: impl FnOnce(&mut LayoutStyle)) -> Self {
         configure(&mut self.style);
         self.style.kind = self.kind;
+        self
+    }
+    /// Set the border-box width in logical units, as a percentage, or by content.
+    #[inline]
+    pub fn width(mut self, width: Dimension) -> Self {
+        self.style.width = width;
+        self
+    }
+    /// Set the border-box height in logical units, as a percentage, or by content.
+    #[inline]
+    pub fn height(mut self, height: Dimension) -> Self {
+        self.style.height = height;
+        self
+    }
+    /// Set equal padding on all four sides, in logical units.
+    #[inline]
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.style.padding = Edges::all(padding);
+        self
+    }
+    /// Set the same horizontal and vertical gap, including between wrapped lines.
+    #[inline]
+    pub fn gap(self, gap: f64) -> Self {
+        self.gap_xy(gap, gap)
+    }
+    /// Set separate horizontal and vertical gaps, in that order.
+    #[inline]
+    pub fn gap_xy(mut self, horizontal: f64, vertical: f64) -> Self {
+        self.style.gap = Size::new(horizontal, vertical);
+        self
+    }
+    /// Align children across the Flex axis, or vertically in Grid and Stack.
+    #[inline]
+    pub fn align(mut self, align: Align) -> Self {
+        self.style.align = align;
+        self
+    }
+    /// Distribute children along the Flex main axis.
+    #[inline]
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.style.justify = justify;
+        self
+    }
+    /// Allow a row or column to wrap onto multiple lines.
+    #[inline]
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.style.wrap = wrap;
         self
     }
     pub fn background(mut self, color: Color) -> Self {

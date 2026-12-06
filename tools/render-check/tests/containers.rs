@@ -1,6 +1,6 @@
 use custom_widget::MeterView;
 use zui_api::{
-    layout::{Align, Dimension, Edges, Justify, LayoutStyle},
+    layout::{Align, Dimension, Justify, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
@@ -25,13 +25,11 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     let mut engine = TaffyLayout::default();
     let view = Container::new(child(20.0, 10.0))
         .background(Color::rgb(20, 40, 60))
-        .style(|style| {
-            style.width = Dimension::Percent(1.0);
-            style.height = Dimension::Percent(1.0);
-            style.padding = Edges::all(10.0);
-            style.align = Align::Center;
-            style.justify = Justify::Center;
-        })
+        .width(Dimension::Percent(1.0))
+        .height(Dimension::Percent(1.0))
+        .padding(10.0)
+        .align(Align::Center)
+        .justify(Justify::Center)
         .build();
     let mut tree = Tree::from_view(view, TreeLimits::default()).unwrap();
     tree.layout(&mut engine, viewport).unwrap();
@@ -72,10 +70,8 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     for clip in [false, true] {
         let view = Container::new(child(120.0, 20.0))
             .clipped(clip)
-            .style(|style| {
-                style.width = Dimension::Length(100.0);
-                style.padding = Edges::all(10.0);
-            })
+            .width(Dimension::Length(100.0))
+            .padding(10.0)
             .build();
         tree.reconcile(view).unwrap();
         tree.layout(&mut engine, viewport).unwrap();
@@ -129,10 +125,8 @@ fn container_updates_reuse_keyed_children_and_report_precise_invalidation() {
         } else {
             row(children)
         })
-        .style(|s| {
-            s.gap = Size::new(5.0, 5.0);
-            s.align = Align::Start;
-        })
+        .gap(5.0)
+        .align(Align::Start)
         .build()
     };
     let mut tree = Tree::from_view(

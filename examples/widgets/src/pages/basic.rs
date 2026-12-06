@@ -5,7 +5,6 @@ use zui::{
         view::View,
     },
     theme::{ColorRole, Space, Theme, TypeRole},
-    types::Size,
     widgets::*,
 };
 #[derive(Clone)]
@@ -65,12 +64,12 @@ impl State {
                     View::new(body).keyed("body"),
                     View::new(caption).keyed("caption"),
                 ])
-                .style(|s| s.gap = Size::new(0.0, theme.space(Space::Md) as f64))
+                .gap(f64::from(theme.space(Space::Md)))
                 .build(),
             )
             .background(theme.color(ColorRole::Surface))
             .keyed("panel")
-            .style(|s| s.padding = Edges::all(theme.space(Space::Lg)))
+            .padding(theme.space(Space::Lg))
             .build(),
             row([
                 column([View::new(CheckBoxView::themed(
@@ -85,7 +84,7 @@ impl State {
                     min_height: Dimension::Length(28.0),
                     ..Default::default()
                 })])
-                .style(|s| s.gap = Size::new(0.0, 12.0))
+                .gap(12.0)
                 .build(),
                 View::new(RadioGroupView::themed(
                     theme,
@@ -103,10 +102,8 @@ impl State {
                     ..Default::default()
                 }),
             ])
-            .style(|s| {
-                s.gap = Size::new(24.0, 12.0);
-                s.wrap = true;
-            })
+            .gap_xy(24.0, 12.0)
+            .wrap(true)
             .build(),
             row([
                 column([
@@ -137,10 +134,8 @@ impl State {
                     ))
                     .keyed("level-progress"),
                 ])
-                .style(|s| {
-                    s.gap = Size::new(0.0, 8.0);
-                    s.width = Dimension::Length(320.0);
-                })
+                .gap(8.0)
+                .width(Dimension::Length(320.0))
                 .build(),
                 View::new({
                     let mut input = TextInputView::themed(
@@ -159,17 +154,13 @@ impl State {
                     ..Default::default()
                 }),
             ])
-            .style(|s| {
-                s.gap = Size::new(24.0, 12.0);
-                s.wrap = true;
-            })
+            .gap_xy(24.0, 12.0)
+            .wrap(true)
             .build(),
         ])
-        .style(|s| {
-            s.width = Dimension::Percent(1.0);
-            s.padding = Edges::all(theme.space(Space::Lg));
-            s.gap = Size::new(0.0, theme.space(Space::Lg) as f64);
-        })
+        .width(Dimension::Percent(1.0))
+        .padding(theme.space(Space::Lg))
+        .gap(f64::from(theme.space(Space::Lg)))
         .build()
     }
 }
