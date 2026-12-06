@@ -7,11 +7,10 @@ use alloc::{string::String, vec::Vec};
 use zui_api::{
     action::{ActionId, WidgetAction},
     event::*,
-    layout::{Edges, LayoutError, LayoutStyle},
+    layout::{Edges, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
 use zui_theme::Theme;
 use zui_types::{Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,21 +95,8 @@ impl ViewSpec for SelectList {
     }
 }
 impl Widget for SelectListWidget {
-    fn enabled(&self) -> bool {
-        self.0.enabled()
-    }
-    fn focusable(&self) -> bool {
-        self.0.focusable()
-    }
-    fn measure(&mut self, c: MeasureContext) -> Result<Size, LayoutError> {
-        self.0.measure(c)
-    }
-    fn prepare(&mut self, c: PrepareContext) -> Result<(), LayoutError> {
-        self.0.prepare(c)
-    }
-    fn paint(&self, c: PaintContext, p: &mut Painter<'_>) {
-        self.0.paint(c, p)
-    }
+    crate::widget_forward::forward_widget_basics!(0);
+
     fn event(&mut self, c: EventContext, e: &WidgetEvent) -> EventResponse {
         let mut r = self.0.event(c, e);
         for a in &mut r.actions {

@@ -4,14 +4,11 @@ use alloc::{string::String, vec::Vec};
 use zui_api::{
     action::{ActionId, WidgetAction},
     event::{EventContext, EventResponse, WidgetEvent},
-    layout::LayoutError,
     text::TextStyle,
     view::ViewSpec,
-    widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
+    widget::{Invalidation, Widget},
 };
-use zui_paint::Painter;
 use zui_theme::{ColorRole, Theme};
-use zui_types::Size;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleChanged {
     pub selected: bool,
@@ -120,21 +117,8 @@ impl ViewSpec for ToggleButtonView {
     }
 }
 impl Widget for ToggleButton {
-    fn enabled(&self) -> bool {
-        self.button.enabled()
-    }
-    fn focusable(&self) -> bool {
-        self.button.focusable()
-    }
-    fn measure(&mut self, context: MeasureContext) -> Result<Size, LayoutError> {
-        self.button.measure(context)
-    }
-    fn prepare(&mut self, context: PrepareContext) -> Result<(), LayoutError> {
-        self.button.prepare(context)
-    }
-    fn paint(&self, context: PaintContext, painter: &mut Painter<'_>) {
-        self.button.paint(context, painter);
-    }
+    crate::widget_forward::forward_widget_basics!(button);
+
     fn event(&mut self, context: EventContext, event: &WidgetEvent) -> EventResponse {
         let mut response = self.button.event(context, event);
         for action in &mut response.actions {

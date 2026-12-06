@@ -2,9 +2,7 @@
 use crate::{TextInput, TextInputEvent, TextInputView};
 use alloc::{rc::Rc, string::String};
 use core::time::Duration;
-use zui_api::{action::WidgetAction, event::*, layout::LayoutError, view::ViewSpec, widget::*};
-use zui_paint::Painter;
-use zui_types::Size;
+use zui_api::{action::WidgetAction, event::*, view::ViewSpec, widget::*};
 pub(crate) type Parser<T> = Rc<dyn Fn(&str) -> Option<T>>;
 #[derive(Clone)]
 pub(crate) struct CommitInputView<T: Clone + 'static> {
@@ -111,21 +109,8 @@ impl<T: Clone + 'static> CommitInput<T> {
     }
 }
 impl<T: Clone + 'static> Widget for CommitInput<T> {
-    fn enabled(&self) -> bool {
-        self.editor.enabled()
-    }
-    fn focusable(&self) -> bool {
-        self.editor.focusable()
-    }
-    fn measure(&mut self, c: MeasureContext) -> Result<Size, LayoutError> {
-        self.editor.measure(c)
-    }
-    fn prepare(&mut self, c: PrepareContext) -> Result<(), LayoutError> {
-        self.editor.prepare(c)
-    }
-    fn paint(&self, c: PaintContext, p: &mut Painter<'_>) {
-        self.editor.paint(c, p)
-    }
+    crate::widget_forward::forward_widget_basics!(editor);
+
     fn text_input(&self, c: PaintContext) -> Option<TextInputState> {
         self.editor.text_input(c)
     }

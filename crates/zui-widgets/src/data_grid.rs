@@ -1,8 +1,8 @@
 //! Editable text cells with controlled data, validation and column resize requests.
 use crate::{
-    ButtonView, Container, Icon, IconKind, ScrollView, SortDirection, TableColumnId, TableError,
-    TableRowId, TableSort, TableView, TextInputView, TextView, action_button::ActionButtonView,
-    column, commit_input::CommitInputView, row,
+    ButtonView, Container, ScrollView, TableColumnId, TableError, TableRowId, TableSort, TableView,
+    TextInputView, TextView, action_button::ActionButtonView, column,
+    commit_input::CommitInputView, row,
 };
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -109,30 +109,11 @@ impl DataGridView {
         }
         let width: f32 = t.columns.iter().map(|c| c.width).sum();
         let headers = t.columns.iter().map(|c| {
-            let current = t.sort.filter(|s| s.column == c.id);
-            let direction = if current.is_some_and(|s| s.direction == SortDirection::Ascending) {
-                SortDirection::Descending
-            } else {
-                SortDirection::Ascending
-            };
-            let mut button =
-                ButtonView::themed(&t.theme, c.title.clone(), t.families.clone(), t.action);
-            button.disabled = t.disabled || !c.sortable;
-            button.reserve_trailing_icon = c.sortable;
-            button.trailing_icon = current.map(|s| {
-                Icon::builtin(if s.direction == SortDirection::Ascending {
-                    IconKind::ChevronUp
-                } else {
-                    IconKind::ChevronDown
-                })
-            });
+            let (button, next_sort) = t.sort_header(c);
             let mut children = alloc::vec![
                 View::new(ActionButtonView {
                     button,
-                    payload: DataGridEvent::SortRequested(TableSort {
-                        column: c.id,
-                        direction
-                    })
+                    payload: DataGridEvent::SortRequested(next_sort),
                 })
                 .styled(LayoutStyle {
                     width: Dimension::Length(c.width - if self.resizable { 8.0 } else { 0.0 }),

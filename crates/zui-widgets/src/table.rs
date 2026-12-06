@@ -142,37 +142,45 @@ impl TableView {
         }
         Ok(())
     }
+    #[inline]
+    pub(crate) fn sort_header(&self, column: &TableColumn) -> (ButtonView, TableSort) {
+        use SortDirection::{Ascending, Descending};
+
+        let mut button = ButtonView::themed(
+            &self.theme,
+            column.title.clone(),
+            self.families.clone(),
+            self.action,
+        );
+        button.disabled = self.disabled || !column.sortable;
+        button.reserve_trailing_icon = column.sortable;
+        let current = self
+            .sort
+            .filter(|sort| sort.column == column.id)
+            .map(|sort| sort.direction);
+        let (icon, direction) = match current {
+            Some(Ascending) => (Some(IconKind::ChevronUp), Descending),
+            Some(Descending) => (Some(IconKind::ChevronDown), Ascending),
+            None => (None, Ascending),
+        };
+        button.trailing_icon = icon.map(Icon::builtin);
+        (
+            button,
+            TableSort {
+                column: column.id,
+                direction,
+            },
+        )
+    }
+
     pub fn build(&self) -> Result<View, TableError> {
         self.validate()?;
         let width: f32 = self.columns.iter().map(|c| c.width).sum();
         let headers = self.columns.iter().map(|c| {
-            let mut button = ButtonView::themed(
-                &self.theme,
-                c.title.clone(),
-                self.families.clone(),
-                self.action,
-            );
-            button.disabled = self.disabled || !c.sortable;
-            button.reserve_trailing_icon = c.sortable;
-            let current = self.sort.filter(|s| s.column == c.id);
-            button.trailing_icon = current.map(|s| {
-                Icon::builtin(if s.direction == SortDirection::Ascending {
-                    IconKind::ChevronUp
-                } else {
-                    IconKind::ChevronDown
-                })
-            });
-            let direction = if current.is_some_and(|s| s.direction == SortDirection::Ascending) {
-                SortDirection::Descending
-            } else {
-                SortDirection::Ascending
-            };
+            let (button, next_sort) = self.sort_header(c);
             View::new(ActionButtonView {
                 button,
-                payload: TableEvent::SortRequested(TableSort {
-                    column: c.id,
-                    direction,
-                }),
+                payload: TableEvent::SortRequested(next_sort),
             })
             .keyed(c.id.0)
             .styled(LayoutStyle {

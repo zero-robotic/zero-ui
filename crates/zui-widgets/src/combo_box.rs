@@ -9,11 +9,10 @@ use core::time::Duration;
 use zui_api::{
     action::{ActionId, WidgetAction},
     event::*,
-    layout::{Dimension, Edges, LayoutError, LayoutStyle},
+    layout::{Dimension, Edges, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
 use zui_theme::Theme;
 use zui_types::{Rect, Size};
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -216,21 +215,8 @@ impl Query {
     }
 }
 impl Widget for Query {
-    fn enabled(&self) -> bool {
-        self.editor.enabled()
-    }
-    fn focusable(&self) -> bool {
-        self.editor.focusable()
-    }
-    fn measure(&mut self, c: MeasureContext) -> Result<Size, LayoutError> {
-        self.editor.measure(c)
-    }
-    fn prepare(&mut self, c: PrepareContext) -> Result<(), LayoutError> {
-        self.editor.prepare(c)
-    }
-    fn paint(&self, c: PaintContext, p: &mut Painter<'_>) {
-        self.editor.paint(c, p);
-    }
+    crate::widget_forward::forward_widget_basics!(editor);
+
     fn animate(&mut self, t: Duration) -> AnimationUpdate {
         self.editor.animate(t)
     }
@@ -280,21 +266,8 @@ impl ViewSpec for ResultsView {
     }
 }
 impl Widget for Results {
-    fn enabled(&self) -> bool {
-        self.list.enabled()
-    }
-    fn focusable(&self) -> bool {
-        self.list.focusable()
-    }
-    fn measure(&mut self, c: MeasureContext) -> Result<Size, LayoutError> {
-        self.list.measure(c)
-    }
-    fn prepare(&mut self, c: PrepareContext) -> Result<(), LayoutError> {
-        self.list.prepare(c)
-    }
-    fn paint(&self, c: PaintContext, p: &mut Painter<'_>) {
-        self.list.paint(c, p);
-    }
+    crate::widget_forward::forward_widget_basics!(list);
+
     fn event(&mut self, c: EventContext, e: &WidgetEvent) -> EventResponse {
         let mut r = self.list.event(c, e);
         for a in &mut r.actions {
