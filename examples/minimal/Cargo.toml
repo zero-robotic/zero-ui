@@ -14,11 +14,5 @@ gpu = ["zui/gpu"]
 [dependencies]
 zui = { workspace = true, features = ["system-fonts"] }
 
-[dev-dependencies]
-zui-app.workspace = true
-zui-core.workspace = true
-zui-layout.workspace = true
-zui-text.workspace = true
-
 [lints]
 workspace = true

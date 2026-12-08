@@ -144,3 +144,80 @@ impl ValueView for crate::TextInputView {
         }
     }
 }
+
+impl ActionView for crate::TextAreaView {
+    type Action = crate::TextInputEvent;
+    fn set_action(&mut self, action: ActionId) {
+        self.editor.action = action;
+    }
+    fn into_view(self) -> zui_api::view::View {
+        zui_api::view::View::new(self)
+    }
+}
+impl ValueView for crate::TextAreaView {
+    type Value = alloc::string::String;
+    fn set_value(&mut self, value: Self::Value) {
+        self.editor.set_value(value);
+    }
+    fn requested_value(action: &Self::Action) -> Option<Self::Value> {
+        crate::TextInputView::requested_value(action)
+    }
+}
+
+impl ActionView for crate::RichTextInputView {
+    type Action = crate::RichTextInputEvent;
+    fn set_action(&mut self, action: ActionId) {
+        self.action = action;
+    }
+    fn into_view(self) -> zui_api::view::View {
+        zui_api::view::View::new(self)
+    }
+}
+
+impl ActionView for crate::HsvPickerView {
+    type Action = crate::HsvChanged;
+    fn set_action(&mut self, action: ActionId) {
+        self.action = action;
+    }
+    fn into_view(self) -> zui_api::view::View {
+        zui_api::view::View::new(self)
+    }
+}
+
+impl ActionView for crate::SegmentedControlView {
+    type Action = crate::SegmentChanged;
+    fn set_action(&mut self, action: ActionId) {
+        self.action = action;
+    }
+    fn into_view(self) -> zui_api::view::View {
+        zui_api::view::View::new(self)
+    }
+}
+impl ValueView for crate::SegmentedControlView {
+    type Value = Option<crate::SegmentId>;
+    fn set_value(&mut self, value: Self::Value) {
+        self.selected = value;
+    }
+    fn requested_value(action: &Self::Action) -> Option<Self::Value> {
+        Some(Some(action.selected))
+    }
+}
+
+impl ActionView for crate::ListBoxView {
+    type Action = crate::ListSelectionChanged;
+    fn set_action(&mut self, action: ActionId) {
+        self.action = action;
+    }
+    fn into_view(self) -> zui_api::view::View {
+        zui_api::view::View::new(self)
+    }
+}
+impl ValueView for crate::ListBoxView {
+    type Value = Option<crate::ListItemId>;
+    fn set_value(&mut self, value: Self::Value) {
+        self.selected = value;
+    }
+    fn requested_value(action: &Self::Action) -> Option<Self::Value> {
+        Some(Some(action.selected))
+    }
+}

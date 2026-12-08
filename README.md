@@ -92,30 +92,33 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 
 ## 代码示例
 
-界面由组件描述：创建阶段建立状态和事件，`view` 读取状态并返回控件。下面摘自 [minimal 计数器](examples/minimal/src/main.rs)，省略了导入、Counter 定义及窗口启动：
+普通 Rust 数据保存页面状态，控件发出类型化消息，`update` 更新状态，`view` 根据状态描述界面。
 
 ```rust,ignore
-impl Component for Counter {
-    fn view(&self) -> View {
-        let theme = Theme::desktop_dark();
+use zui::{prelude::*, widgets::column};
+
+#[derive(Clone, Copy)]
+enum Message {
+    Increment,
+}
+
+Desktop::application(0_u64)
+    .title("ZUI · 最小计数器")
+    .size(360.0, 180.0)
+    .update(|count, Message::Increment| *count = count.saturating_add(1))
+    .view(|count, ui| {
         column([
-            View::new(TextView::themed(
-                &theme,
-                format!("点击次数：{}", self.count.get()),
-                self.families.clone(),
-                TypeRole::Heading,
-            )),
-            self.increment
-                .view(|action| ButtonView::themed(&theme, "加一", self.families.clone(), action)),
+            ui.heading(format!("点击次数：{count}")),
+            ui.button("加一", Message::Increment),
         ])
         .padding(24.0)
         .gap(16.0)
         .build()
-    }
-}
+    })
+    .run()?;
 ```
 
-`count` 是作用域属性，`increment` 是创建阶段注册的按钮事件；事件更新计数，属性读取建立的依赖触发界面刷新。`Desktop` 负责默认窗口、布局和文字服务的装配。[完整示例](examples/minimal/README.md)可直接运行，状态绑定和后台任务详见[应用状态](docs/guide.md#state)。
+完整启动代码见 [minimal](examples/minimal/README.md)。共享字段、局部刷新和后台任务见 [应用状态](docs/guide.md#state)。
 
 ## 更多示例
 

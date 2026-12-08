@@ -81,6 +81,32 @@ impl<M: 'static> TaskSender<M> {
         self.wake.wake();
         Ok(())
     }
+
+    /// The form worker has already taken a submission. Give its completion
+    /// backpressure instead of dropping it when the UI queue is full.
+    pub(super) fn post_waiting(
+        &self,
+        apply: impl FnOnce(&mut M) -> ViewAction + Send + 'static,
+    ) -> Result<(), PostError> {
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(PostError::Disposed);
+        }
+        match self.sender.try_send(Completion {
+            cancelled: self.cancelled.clone(),
+            apply: Box::new(apply),
+        }) {
+            Ok(()) => {}
+            Err(TrySendError::Full(completion)) => {
+                self.wake.wake();
+                self.sender
+                    .send(completion)
+                    .map_err(|_| PostError::Closed)?;
+            }
+            Err(TrySendError::Disconnected(_)) => return Err(PostError::Closed),
+        }
+        self.wake.wake();
+        Ok(())
+    }
 }
 struct TaskLifetime {
     cancelled: Arc<AtomicBool>,
@@ -207,6 +233,33 @@ mod tests {
             self.0.fetch_add(1, Ordering::Relaxed);
             Ok(())
         }
+    }
+    #[test]
+    fn waiting_completion_survives_a_full_queue() {
+        let scope = Scope::new();
+        let (mailbox, tasks) = Mailbox::<usize>::new(&scope);
+        let sender = tasks.sender();
+        for _ in 0..CAPACITY {
+            sender.post(|_| ViewAction::default()).unwrap();
+        }
+        let waker = Arc::new(Waker(AtomicUsize::new(0)));
+        mailbox.connect(Some(waker.clone()));
+        let worker = std::thread::spawn(move || {
+            sender.post_waiting(|model| {
+                *model += 1;
+                ViewAction::default()
+            })
+        });
+        let start = std::time::Instant::now();
+        while waker.0.load(Ordering::Relaxed) < 2 {
+            assert!(start.elapsed() < std::time::Duration::from_secs(2));
+            std::thread::yield_now();
+        }
+        let mut completed = 0;
+        mailbox.drain(&mut completed);
+        worker.join().unwrap().unwrap();
+        mailbox.drain(&mut completed);
+        assert_eq!(completed, 1);
     }
     #[test]
     fn worker_results_run_on_ui_thread_in_order_and_wake_without_polling() {

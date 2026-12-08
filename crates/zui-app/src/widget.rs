@@ -62,6 +62,8 @@ pub trait ViewApplication {
 
     type Message;
     fn view(&self) -> View;
+    /// Called after the initial tree is built and after successful reconciliation.
+    fn view_committed(&mut self) {}
     /// Observable adapters report pending changes without manual rebuild flags.
     fn view_is_dirty(&self) -> bool {
         false
@@ -131,8 +133,9 @@ pub struct WidgetHost<M, L, T> {
     next_frame: Option<Duration>,
 }
 impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
-    pub fn new(model: M, layout: L, text: T, limits: TreeLimits) -> Result<Self, TreeError> {
+    pub fn new(mut model: M, layout: L, text: T, limits: TreeLimits) -> Result<Self, TreeError> {
         let tree = Tree::from_view(model.view(), limits)?;
+        model.view_committed();
         Ok(Self {
             profiler: Profiler::default(),
             model,
@@ -189,6 +192,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
                 self.next_frame = None;
                 return Err(error);
             }
+            self.model.view_committed();
             self.rebuild = false;
         }
         let result = (|| {

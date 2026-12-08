@@ -1,49 +1,24 @@
-//! Smallest interactive example: scoped state, declarative view, typed event.
+//! Small interactive example using ordinary state and typed messages.
 use std::error::Error;
-use zui::app::{
-    reactive::{Component, Event, Events, ReactiveApplication},
-    state::{Property, Scope},
-};
-use zui::prelude::*;
-use zui::widgets::{ButtonActivated, ButtonView, TextView, column};
+use zui::{prelude::*, ui::Ui, widgets::column};
 
-struct Counter {
-    count: Property<u64>,
-    increment: Event<ButtonActivated>,
-    families: Vec<String>,
+#[derive(Clone, Copy)]
+enum Message {
+    Increment,
 }
-impl Counter {
-    fn create(scope: &Scope, events: &mut Events<Self>, families: Vec<String>) -> Self {
-        Self {
-            count: scope.property(0),
-            increment: events.on(|counter: &mut Self, _: &ButtonActivated| {
-                counter
-                    .count
-                    .set(counter.count.get().saturating_add(1))
-                    .expect("live event scope");
-                ViewAction::default()
-            }),
-            families,
-        }
-    }
+
+fn update(count: &mut u64, _: Message) {
+    *count = count.saturating_add(1);
 }
-impl Component for Counter {
-    fn view(&self) -> View {
-        let theme = Theme::desktop_dark();
-        column([
-            View::new(TextView::themed(
-                &theme,
-                format!("点击次数：{}", self.count.get()),
-                self.families.clone(),
-                TypeRole::Heading,
-            )),
-            self.increment
-                .view(|action| ButtonView::themed(&theme, "加一", self.families.clone(), action)),
-        ])
-        .padding(24.0)
-        .gap(16.0)
-        .build()
-    }
+
+fn view(count: &u64, ui: &Ui<'_, Message>) -> View {
+    column([
+        ui.heading(format!("点击次数：{count}")),
+        ui.button("加一", Message::Increment),
+    ])
+    .padding(24.0)
+    .gap(16.0)
+    .build()
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -52,23 +27,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(arg) = args.next() {
         return Err(format!("unknown argument: {arg}; expected optional cpu or gpu").into());
     }
-    let mut desktop = Desktop::default();
-    let families = desktop.resolve_families(&[])?;
-    let model = ReactiveApplication::new(|scope, events| Counter::create(scope, events, families));
-    desktop.run(
-        WindowConfig {
-            title: "ZUI · 最小计数器".into(),
-            size: Size::new(360.0, 180.0),
-            ..Default::default()
-        },
-        backend,
-        model,
-    )?;
-    Ok(())
+    Desktop::application(0)
+        .title("ZUI · 最小计数器")
+        .size(360.0, 180.0)
+        .backend(backend)
+        .update(update)
+        .view(view)
+        .run()
 }
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod regions;

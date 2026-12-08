@@ -80,8 +80,9 @@ pub mod app {
     };
     pub mod reactive {
         pub use zui_app::reactive::{
-            Binding, Component, Event, Events, PostError, ReactiveApplication, RefreshDiagnostics,
-            Region, RegionChanges, TaskSender, Tasks,
+            Binding, Component, Event, Events, FormBinding, FormErrors, FormField, FormSession,
+            FormStatus, FormSubmission, PostError, ReactiveApplication, RefreshDiagnostics, Region,
+            RegionChanges, TaskSender, Tasks,
         };
     }
     pub mod state {
@@ -143,7 +144,11 @@ pub mod types {
 }
 
 #[cfg(feature = "desktop")]
+mod application;
+#[cfg(feature = "desktop")]
 pub mod desktop;
+#[cfg(feature = "desktop")]
+pub mod ui;
 pub mod widgets;
 
 /// Common view, geometry and application contracts; controls stay in `widgets`.

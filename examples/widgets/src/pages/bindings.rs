@@ -1,14 +1,13 @@
 //! Shared edit state, pure derivation, typed bindings and background completion.
 use std::time::Duration;
-use zui::api::{layout::Edges, view::View};
+use zui::api::view::View;
 use zui::app::{
     ViewAction,
-    reactive::{Component, Events, Region, Tasks},
-    state::{Computed, Property, Scope},
+    reactive::{Component, Events, FormField, FormSession, FormStatus, Region, Tasks},
+    state::{Property, Scope},
 };
 use zui::platform::{WindowEvent, WindowMetrics};
 use zui::theme::{Theme, TypeRole};
-use zui::types::Size;
 use zui::widgets::{
     ButtonActivated, ButtonView, CheckBoxView, CheckState, NumberInputView, NumericRange,
     SliderView, TextView, column,
@@ -16,10 +15,8 @@ use zui::widgets::{
 
 pub(crate) struct Settings {
     pub(crate) light: Property<bool>,
-    size: Property<f64>,
-    saved: Property<f64>,
-    busy: Property<bool>,
-    status: Property<String>,
+    size: FormField<f64, f64>,
+    session: FormSession<f64>,
     tasks: Tasks<Self>,
     form: Region,
     families: Vec<String>,
@@ -30,7 +27,11 @@ pub(crate) struct Settings {
 impl Settings {
     #[cfg(test)]
     pub(crate) fn values(&self) -> (f64, f64, bool) {
-        (self.size.get(), self.saved.get(), self.busy.get())
+        (
+            self.size.get(),
+            *self.session.confirmed(),
+            self.session.is_saving(),
+        )
     }
 
     pub(crate) fn create(
@@ -41,26 +42,19 @@ impl Settings {
         smoke: Option<Duration>,
     ) -> Self {
         let light = scope.property(false);
-        let size = scope.named_property("字号", 18.0);
-        let saved = scope.property(18.0);
-        let busy = scope.property(false);
-        let status = scope.property("调整字号后保存；此示例只保存到内存。".to_string());
+        let session = FormSession::new(scope, 18.0);
+        let size = session.field(|size| size, |size| size);
         let enabled = scope.property(CheckState::Checked);
-        let slider = events.binding::<SliderView>(&size);
-        let number = events.binding::<NumberInputView>(&size);
+        let slider = size.bind::<SliderView, _>(events);
+        let number = size.bind::<NumberInputView, _>(events);
         let check = events.binding::<CheckBoxView>(&enabled);
         let save = events.on(|model: &mut Self, _: &ButtonActivated| {
             model.save();
             ViewAction::default()
         });
-        let can_save = {
-            let (size, saved, busy) = (size.clone(), saved.clone(), busy.clone());
-            Computed::new(move || size.get() != saved.get() && !busy.get())
-        };
         let form = {
             let light = light.clone();
-            let (size, busy, status, families) =
-                (size.clone(), busy.clone(), status.clone(), families.clone());
+            let (size, session, families) = (size.clone(), session.clone(), families.clone());
             Region::named("设置表单", move || {
                 let theme = if light.get() {
                     Theme::desktop_light()
@@ -68,7 +62,8 @@ impl Settings {
                     Theme::desktop_dark()
                 };
                 let range = NumericRange::new(12.0, 48.0, 1.0).unwrap();
-                let disabled = enabled.get() != CheckState::Checked || busy.get();
+                let busy = session.is_saving();
+                let disabled = enabled.get() != CheckState::Checked || busy;
                 let mut preview = TextView::themed(
                     &theme,
                     "共享字号 · Shared font size",
@@ -99,35 +94,29 @@ impl Settings {
                     save.view(|action| {
                         let mut spec = ButtonView::themed(
                             &theme,
-                            if busy.get() {
-                                "正在保存…"
-                            } else {
-                                "保存"
-                            },
+                            if busy { "正在保存…" } else { "保存" },
                             families.clone(),
                             action,
                         );
-                        spec.disabled = !can_save.get();
+                        spec.disabled = busy || !session.is_dirty();
                         spec
                     })
                     .keyed("binding-save"),
                     View::new(TextView::themed(
                         &theme,
-                        status.get(),
+                        status_text(&session),
                         families.clone(),
                         TypeRole::Body,
                     )),
                 ])
-                .style(|style| style.gap = Size::new(0.0, 14.0))
+                .gap_xy(0.0, 14.0)
                 .build()
             })
         };
         Self {
             light,
             size,
-            saved,
-            busy,
-            status,
+            session,
             tasks,
             form,
             families,
@@ -137,33 +126,29 @@ impl Settings {
         }
     }
     fn save(&mut self) {
-        if self.busy.get() || self.size.get() == self.saved.get() {
+        if !self.session.is_dirty() {
             return;
         }
-        let snapshot = self.size.get();
-        self.busy.set(true).unwrap();
-        self.status.set("正在处理设置快照…".into()).unwrap();
-        // A real application replaces the worker with its persistence service.
-        // The worker receives a snapshot; only the UI completion changes state.
-        if let Err(error) = self.tasks.spawn(
-            move || snapshot,
-            |model, saved| {
-                model.saved.set(saved).unwrap();
-                model.busy.set(false).unwrap();
-                model
-                    .status
-                    .set(format!("已保存到内存：字号 {saved:.0}"))
-                    .unwrap();
-                ViewAction::default()
-            },
-        ) {
-            self.busy.set(false).unwrap();
-            self.status
-                .set(format!("无法启动保存任务：{error}"))
-                .unwrap();
-        }
+        // The sample persists to memory. A business worker can replace the
+        // final closure with its persistence service.
+        self.session
+            .save(&self.tasks, |model| &model.session, |_| Ok(()), |_| Ok(()))
+            .unwrap();
     }
 }
+
+fn status_text(session: &FormSession<f64>) -> String {
+    match session.status() {
+        FormStatus::Saving => "正在处理设置快照…".into(),
+        FormStatus::Saved => format!("已保存到内存：字号 {:.0}", session.confirmed()),
+        FormStatus::Invalid(errors) => errors.message.unwrap_or_default(),
+        FormStatus::Failed(errors) => {
+            format!("无法启动保存任务：{}", errors.message.unwrap_or_default())
+        }
+        FormStatus::Idle => "调整字号后保存；此示例只保存到内存。".into(),
+    }
+}
+
 impl Component for Settings {
     fn view(&self) -> View {
         column([
@@ -179,14 +164,15 @@ impl Component for Settings {
             )),
             self.form.view(),
         ])
-        .style(|style| {
-            style.padding = Edges::all(24.0);
-            style.gap = Size::new(0.0, 20.0);
-        })
+        .padding(24.0)
+        .gap_xy(0.0, 20.0)
         .build()
     }
     fn update(&mut self, event: WindowEvent, _: WindowMetrics, elapsed: Duration) -> ViewAction {
-        if event == WindowEvent::ExternalWake && !self.busy.get() && self.saved.get() == 24.0 {
+        if event == WindowEvent::ExternalWake
+            && !self.session.is_saving()
+            && *self.session.confirmed() == 24.0
+        {
             self.external_completion = true;
         }
         if self.deadline.is_some_and(|deadline| elapsed >= deadline) {

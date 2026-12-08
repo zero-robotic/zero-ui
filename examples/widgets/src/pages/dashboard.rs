@@ -2,7 +2,7 @@
 mod views;
 use std::time::Duration;
 use zui::api::{
-    action::{ActionEvent, ActionId},
+    action::ActionEvent,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
@@ -10,11 +10,11 @@ use zui::app::{ViewAction, ViewApplication};
 use zui::extras::charts::{ChartRange, SparklineHistory, SparklineSeries, SparklineView};
 use zui::extras::dashboard::{DashboardPanelView, MetricCardView, MetricChange, MetricTone};
 use zui::platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui::theme::{Theme, TypeRole};
+use zui::theme::Theme;
 use zui::types::Size;
+use zui::ui::{MessageRoutes, Ui};
 use zui::widgets::{
-    ButtonActivated, ButtonView, NumericRange, ProgressBarView, ProgressValue, SliderChanged,
-    SliderView, SwitchChanged, SwitchView, TextView, column, row,
+    ButtonView, NumericRange, ProgressBarView, ProgressValue, SliderView, SwitchView, column, row,
 };
 const PERIOD: Duration = Duration::from_millis(250);
 const CAPACITY: usize = 120;
@@ -22,6 +22,7 @@ pub(crate) struct Demo {
     active: bool,
     pub(crate) light: bool,
     families: Vec<String>,
+    routes: MessageRoutes<Message>,
     history: SparklineHistory,
     series: SparklineSeries,
     running: bool,
@@ -42,6 +43,7 @@ impl Demo {
             active: false,
             light: false,
             families,
+            routes: MessageRoutes::default(),
             history,
             series,
             running: true,
@@ -51,6 +53,9 @@ impl Demo {
             value: sample(15),
             next: None,
         })
+    }
+    pub(crate) fn retire_routes(&mut self) {
+        self.routes.clear();
     }
     pub(crate) fn set_active(&mut self, active: bool, elapsed: Duration) {
         self.active = active;
@@ -84,23 +89,23 @@ pub(crate) enum Message {
 impl ViewApplication for Demo {
     type Message = Message;
     fn view(&self) -> View {
-        self.dashboard_view()
+        let theme = if self.light {
+            Theme::desktop_light()
+        } else {
+            Theme::dashboard()
+        };
+        self.routes
+            .view(&theme, &self.families, |ui| self.dashboard_view(ui))
     }
-    fn map_action(&self, event: &ActionEvent) -> Option<Message> {
-        match event.action.id {
-            ActionId(700) if event.action.payload::<ButtonActivated>().is_some() => {
-                Some(Message::Toggle)
-            }
-            ActionId(701) => event
-                .action
-                .payload::<SliderChanged>()
-                .map(|e| Message::Bias(e.value)),
-            ActionId(702) => event
-                .action
-                .payload::<SwitchChanged>()
-                .map(|e| Message::Running(e.checked)),
-            _ => None,
-        }
+    fn view_committed(&mut self) {
+        self.routes.commit();
+    }
+    fn map_action_with_tree(
+        &self,
+        event: &ActionEvent,
+        tree: &zui::app::ViewContext<'_>,
+    ) -> Option<Message> {
+        self.routes.resolve(event, tree)
     }
     fn message(&mut self, message: Message) -> ViewAction {
         match message {

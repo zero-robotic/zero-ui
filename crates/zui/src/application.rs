@@ -1,0 +1,183 @@
+//! Desktop startup for an ordinary Rust model and typed messages.
+use crate::{
+    desktop::{Desktop, DesktopHost},
+    platform::{WindowConfig, WindowEvent, WindowMetrics},
+    theme::Theme,
+    types::Size,
+    ui::{MessageRoutes, Ui},
+};
+use std::{error::Error, sync::Arc, time::Duration};
+use zui_api::{action::ActionEvent, text::TextError, view::View};
+use zui_app::{Backend, ViewAction, ViewApplication, ViewContext};
+
+pub struct DesktopApplication<S, M, U = (), V = ()> {
+    settings: Settings,
+    state: S,
+    update: U,
+    view: V,
+    marker: std::marker::PhantomData<fn() -> M>,
+}
+
+struct Settings {
+    desktop: Desktop,
+    window: WindowConfig,
+    backend: Backend,
+    theme: Theme,
+    families: Option<Vec<String>>,
+}
+
+type Prepared<S, M, U, V> = (Settings, MessageApplication<S, M, U, V>);
+
+impl<S, M> DesktopApplication<S, M> {
+    pub(crate) fn new(state: S) -> Self {
+        Self {
+            settings: Settings {
+                desktop: Desktop::default(),
+                window: WindowConfig::default(),
+                backend: Backend::default(),
+                theme: Theme::desktop_dark(),
+                families: None,
+            },
+            state,
+            update: (),
+            view: (),
+            marker: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<S, M, U, V> DesktopApplication<S, M, U, V> {
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.settings.window.title = title.into();
+        self
+    }
+
+    pub fn size(mut self, width: f64, height: f64) -> Self {
+        self.settings.window.size = Size::new(width, height);
+        self
+    }
+
+    pub fn backend(mut self, backend: Backend) -> Self {
+        self.settings.backend = backend;
+        self
+    }
+
+    pub fn theme(mut self, theme: Theme) -> Self {
+        self.settings.theme = theme;
+        self
+    }
+
+    /// Register a bundled font and use its family names in the default UI.
+    pub fn font(mut self, bytes: Arc<[u8]>) -> Result<Self, TextError> {
+        let families = self.settings.desktop.register_font(bytes)?;
+        self.settings
+            .families
+            .get_or_insert_with(Vec::new)
+            .extend(families);
+        Ok(self)
+    }
+
+    pub fn update<F: Fn(&mut S, M)>(self, update: F) -> DesktopApplication<S, M, F, V> {
+        DesktopApplication {
+            settings: self.settings,
+            state: self.state,
+            update,
+            view: self.view,
+            marker: self.marker,
+        }
+    }
+
+    pub fn view<F: Fn(&S, &Ui<'_, M>) -> View>(self, view: F) -> DesktopApplication<S, M, U, F> {
+        DesktopApplication {
+            settings: self.settings,
+            state: self.state,
+            update: self.update,
+            view,
+            marker: self.marker,
+        }
+    }
+}
+
+impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
+    DesktopApplication<S, M, U, V>
+{
+    fn assemble(mut self) -> Result<Prepared<S, M, U, V>, TextError> {
+        let families = match self.settings.families.take() {
+            Some(families) => families,
+            #[cfg(feature = "system-fonts")]
+            None => self.settings.desktop.resolve_families(&[])?,
+            #[cfg(not(feature = "system-fonts"))]
+            None => Vec::new(),
+        };
+        let application = MessageApplication {
+            theme: self.settings.theme.clone(),
+            families,
+            state: self.state,
+            update: self.update,
+            view: self.view,
+            routes: MessageRoutes::default(),
+        };
+        Ok((self.settings, application))
+    }
+
+    pub fn host(self) -> Result<impl DesktopHost<MessageApplication<S, M, U, V>>, Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        Ok(settings.desktop.host(application)?)
+    }
+
+    pub fn run(self) -> Result<(), Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        settings
+            .desktop
+            .run(settings.window, settings.backend, application)?;
+        Ok(())
+    }
+}
+
+pub struct MessageApplication<S, M, U, V> {
+    theme: Theme,
+    families: Vec<String>,
+    state: S,
+    update: U,
+    view: V,
+    routes: MessageRoutes<M>,
+}
+
+impl<S, M, U, V> MessageApplication<S, M, U, V> {
+    pub fn state(&self) -> &S {
+        &self.state
+    }
+}
+
+impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View> ViewApplication
+    for MessageApplication<S, M, U, V>
+{
+    type Message = M;
+
+    fn view(&self) -> View {
+        self.routes.view(&self.theme, &self.families, |ui| {
+            (self.view)(&self.state, ui)
+        })
+    }
+
+    fn view_committed(&mut self) {
+        self.routes.commit();
+    }
+
+    fn map_action_with_tree(&self, event: &ActionEvent, tree: &ViewContext<'_>) -> Option<M> {
+        self.routes.resolve(event, tree)
+    }
+
+    fn message(&mut self, message: M) -> ViewAction {
+        (self.update)(&mut self.state, message);
+        ViewAction::rebuild()
+    }
+
+    fn update(&mut self, event: WindowEvent, _: WindowMetrics, _: Duration) -> ViewAction {
+        if event == WindowEvent::CloseRequested {
+            ViewAction::exit()
+        } else {
+            ViewAction::default()
+        }
+    }
+}

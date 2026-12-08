@@ -1,13 +1,9 @@
 use super::*;
 impl Demo {
-    pub(super) fn dashboard_view(&self) -> View {
-        let theme = if self.light {
-            Theme::desktop_light()
-        } else {
-            Theme::dashboard()
-        };
+    pub(super) fn dashboard_view(&self, ui: &Ui<'_, Message>) -> View {
+        let theme = ui.theme();
         let mut load = MetricCardView::themed(
-            &theme,
+            theme,
             "模拟设备负载",
             format!("{:.0}", self.value),
             self.families.clone(),
@@ -24,7 +20,7 @@ impl Demo {
         load.layout.width = Dimension::Length(220.0);
         load.key = Some("load".into());
         let mut count = MetricCardView::themed(
-            &theme,
+            theme,
             "保留样本槽位",
             self.history.len().to_string(),
             self.families.clone(),
@@ -36,19 +32,14 @@ impl Demo {
         ));
         count.layout.width = Dimension::Length(220.0);
         count.key = Some("history".into());
-        let mut trend = SparklineView::themed(&theme, self.series.clone());
+        let mut trend = SparklineView::themed(theme, self.series.clone());
         trend.range = Some(ChartRange::new(0.0, 100.0).expect("fixed increasing range"));
         trend.style.natural_size.height = 96.0;
         let panel = DashboardPanelView::themed(
-            &theme,
+            theme,
             [
-                View::new(TextView::themed(
-                    &theme,
-                    "ZUI · 实时监测演示（模拟数据）",
-                    self.families.clone(),
-                    TypeRole::Heading,
-                ))
-                .keyed("heading"),
+                ui.heading("ZUI · 实时监测演示（模拟数据）")
+                    .keyed("heading"),
                 row([load.build(), count.build()])
                     .keyed("metrics")
                     .style(|s| {
@@ -58,41 +49,44 @@ impl Demo {
                     .build(),
                 View::new(trend).keyed("trend"),
                 View::new(ProgressBarView::themed(
-                    &theme,
+                    theme,
                     ProgressValue::Determinate(self.value / 100.0),
                 )),
-                View::new(TextView::themed(
-                    &theme,
-                    format!(
-                        "负载偏移 {:+.0}% · 拖动滑块同步指标、进度条与趋势；暂停后仍可手动调整。",
-                        self.bias
-                    ),
-                    self.families.clone(),
-                    TypeRole::Body,
+                ui.text(format!(
+                    "负载偏移 {:+.0}% · 拖动滑块同步指标、进度条与趋势；暂停后仍可手动调整。",
+                    self.bias
                 )),
-                View::new(SliderView::themed(
-                    &theme,
-                    NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
-                    self.bias,
-                    ActionId(701),
-                ))
+                ui.control(|action| {
+                    SliderView::themed(
+                        theme,
+                        NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
+                        self.bias,
+                        action,
+                    )
+                })
                 .keyed("bias")
+                .on_value(Message::Bias)
                 .styled(LayoutStyle {
                     height: Dimension::Length(36.0),
                     ..Default::default()
                 }),
-                View::new(SwitchView::themed(&theme, self.running, ActionId(702))).keyed("running"),
-                View::new(ButtonView::themed(
-                    &theme,
-                    if self.running {
-                        "暂停采样"
-                    } else {
-                        "恢复采样"
-                    },
-                    self.families.clone(),
-                    ActionId(700),
-                ))
+                ui.control(|action| SwitchView::themed(theme, self.running, action))
+                    .keyed("running")
+                    .on_value(Message::Running),
+                ui.control(|action| {
+                    ButtonView::themed(
+                        theme,
+                        if self.running {
+                            "暂停采样"
+                        } else {
+                            "恢复采样"
+                        },
+                        ui.font_families().to_vec(),
+                        action,
+                    )
+                })
                 .keyed("pause")
+                .on(|_| Message::Toggle)
                 .styled(LayoutStyle {
                     width: Dimension::Length(140.0),
                     padding: Edges::all(10.0),
@@ -102,10 +96,8 @@ impl Demo {
         )
         .build();
         column([panel])
-            .style(|s| {
-                s.padding = Edges::all(20.0);
-                s.width = Dimension::Percent(1.0);
-            })
+            .padding(20.0)
+            .width(Dimension::Percent(1.0))
             .build()
     }
 }

@@ -8,8 +8,6 @@ pub(crate) mod forms;
 pub(crate) mod interactions;
 pub(crate) mod overlays;
 
-use zui::{api::action::ActionEvent, widgets::ButtonActivated};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
     Basic,
@@ -58,13 +56,5 @@ impl Page {
     }
     pub fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|page| page.key() == key)
-    }
-    pub fn from_action(event: &ActionEvent) -> Option<Self> {
-        event.action.payload::<ButtonActivated>()?;
-        Self::ALL
-            .iter()
-            .copied()
-            .enumerate()
-            .find_map(|(i, page)| (event.action.id.0 == 900 + i as u64).then_some(page))
     }
 }

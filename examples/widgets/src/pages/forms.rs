@@ -1,11 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use zui::api::{
     action::{ActionEvent, ActionId},
-    layout::{Dimension, Edges},
+    layout::Dimension,
     view::View,
 };
 use zui::theme::{Theme, TypeRole};
-use zui::types::{Color, Rect, Size};
+#[cfg(test)]
+use zui::types::Size;
+use zui::types::{Color, Rect};
+use zui::ui::{ActionRoutes, Ui};
 use zui::widgets::*;
 #[derive(Clone)]
 pub struct State {
@@ -88,43 +91,14 @@ pub enum Message {
     Mode(FilePickerMode),
 }
 impl State {
-    pub fn map(&self, e: &ActionEvent) -> Option<Message> {
-        let a = &e.action;
-        match a.id {
-            ActionId(300) if a.payload::<ButtonActivated>().is_some() => Some(Message::Save),
-            ActionId(301) if a.payload::<ButtonActivated>().is_some() => Some(Message::Notify),
-            ActionId(302) => a.payload::<DateEvent>().copied().map(Message::Start),
-            ActionId(303) => a.payload::<DateEvent>().copied().map(Message::End),
-            ActionId(304) => a.payload::<TimeChanged>().map(|e| Message::Time(e.time)),
-            ActionId(305) => a
-                .payload::<ColorChanged>()
-                .map(|e| Message::Color(e.color))
-                .or_else(|| a.payload::<HsvChanged>().copied().map(Message::Hsv)),
-            ActionId(306) => match a.payload::<TextInputEvent>() {
-                Some(TextInputEvent::Changed(s)) => Some(Message::Name(s.clone())),
-                _ => None,
-            },
-            ActionId(307) => a.payload::<DataGridEvent>().cloned().map(Message::Grid),
-            ActionId(308) => a.payload::<FilePickerEvent>().cloned().map(Message::File),
-            ActionId(309) => match a.payload::<TextInputEvent>() {
-                Some(TextInputEvent::Changed(s)) => Some(Message::Filename(s.clone())),
-                _ => None,
-            },
-            ActionId(310) => a
-                .payload::<BreadcrumbSelected>()
-                .map(|e| Message::Crumb(e.id)),
-            ActionId(311) => a.payload::<PageChanged>().map(|e| Message::Page(e.page)),
-            ActionId(312) => a
-                .payload::<NotificationDismissed>()
-                .map(|_| Message::Dismiss),
-            ActionId(313) => a.payload::<SegmentChanged>().map(|e| {
-                Message::Mode(match e.selected.0 {
-                    1 => FilePickerMode::SaveFile,
-                    2 => FilePickerMode::SelectDirectory,
-                    _ => FilePickerMode::OpenFile,
-                })
-            }),
-            ActionId(320) => a.payload::<PopupDismissed>().map(|_| Message::CloseDate),
+    pub fn map_calendar_action(&self, event: &ActionEvent) -> Option<Message> {
+        let action = &event.action;
+        match action.id {
+            ActionId(302) => action.payload::<DateEvent>().copied().map(Message::Start),
+            ActionId(303) => action.payload::<DateEvent>().copied().map(Message::End),
+            ActionId(320) => action
+                .payload::<PopupDismissed>()
+                .map(|_| Message::CloseDate),
             _ => None,
         }
     }
@@ -273,25 +247,31 @@ impl State {
         Some(picker.popup(self.date_anchor?, ActionId(320)).unwrap())
     }
 
-    pub fn view(&self, theme: &Theme, f: &[String]) -> View {
-        let text = |s: String| View::new(TextView::themed(theme, s, f.to_vec(), TypeRole::Caption));
+    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+        let theme = ui.theme();
+        let f = ui.font_families();
+        let text = |s: String| ui.label(s, TypeRole::Caption);
         let toolbar = ToolbarView::themed(theme).build([
-            View::new({
-                let mut button = ButtonView::themed(theme, "确认表单", f.to_vec(), ActionId(300));
+            ui.control(|action| {
+                let mut button = ButtonView::themed(theme, "确认表单", f.to_vec(), action);
                 button.style = ButtonStyle::primary(theme);
                 button
-            }),
+            })
+            .keyed("confirm-form")
+            .on(move |_| emit(Message::Save)),
             View::new(SeparatorView::themed(theme, SeparatorAxis::Vertical)),
-            View::new(ButtonView::themed(
-                theme,
-                "显示通知",
-                f.to_vec(),
-                ActionId(301),
-            )),
+            ui.control(|action| ButtonView::themed(theme, "显示通知", f.to_vec(), action))
+                .on(move |_| emit(Message::Notify)),
         ]);
-        let mut name = TextInputView::themed(theme, self.name.clone(), f.to_vec(), ActionId(306));
-        name.invalid = self.error.is_some();
-        let mut field = FormField::new("name", "设备名称", View::new(name));
+        let name = ui
+            .control(|action| {
+                let mut name = TextInputView::themed(theme, self.name.clone(), f.to_vec(), action);
+                name.invalid = self.error.is_some();
+                name
+            })
+            .keyed("device-name")
+            .on_value(move |name| emit(Message::Name(name)));
+        let mut field = FormField::new("name", "设备名称", name);
         field.required = true;
         field.error = self.error.clone();
         field.help = Some("清空后点击“确认表单”查看必填校验".into());
@@ -301,9 +281,14 @@ impl State {
         }
         .build()
         .unwrap();
-        let time = TimePickerView::themed(theme, self.time, f.to_vec(), ActionId(304))
-            .build()
-            .unwrap();
+        let time = ui.route(
+            |action| {
+                TimePickerView::themed(theme, self.time, f.to_vec(), action)
+                    .build()
+                    .unwrap()
+            },
+            move |event: &TimeChanged| Some(emit(Message::Time(event.time))),
+        );
         let mut form = FormView::themed(theme, f.to_vec());
         form.layout = FormLayout::Inline { label_width: 90.0 };
         let form = GroupBoxView::themed(theme, "设置表单", f.to_vec()).build(form.build(vec![
@@ -333,48 +318,58 @@ impl State {
             .take(2)
             .collect();
         let selected = self.selected.filter(|id| rows.iter().any(|r| r.id == *id));
-        let mut table = TableView::themed(
-            theme,
-            vec![
-                TableColumn::new(TableColumnId(0), "参数", self.widths[0]),
-                TableColumn::new(TableColumnId(1), "数值（Enter 提交）", self.widths[1]),
-            ],
-            rows,
-            f.to_vec(),
-            ActionId(307),
+        let grid = ui.route(
+            |action| {
+                let mut table = TableView::themed(
+                    theme,
+                    vec![
+                        TableColumn::new(TableColumnId(0), "参数", self.widths[0]),
+                        TableColumn::new(TableColumnId(1), "数值（Enter 提交）", self.widths[1]),
+                    ],
+                    rows,
+                    f.to_vec(),
+                    action,
+                );
+                table.selected = selected;
+                table.sort = self.sort;
+                let errors = self
+                    .errors
+                    .iter()
+                    .filter(|(cell, _)| table.rows.iter().any(|row| row.id == cell.row))
+                    .map(|(cell, error)| (*cell, error.clone()))
+                    .collect();
+                let mut grid = DataGridView::new(table);
+                grid.editable_columns.insert(TableColumnId(1));
+                grid.cell_errors = errors;
+                let mut view = grid.build().unwrap();
+                view.style.height = Dimension::Length(190.0);
+                view.style.width = Dimension::Percent(1.0);
+                view
+            },
+            move |event: &DataGridEvent| Some(emit(Message::Grid(event.clone()))),
         );
-        table.selected = selected;
-        table.sort = self.sort;
-        let visible: BTreeSet<_> = table.rows.iter().map(|r| r.id).collect();
-        let mut grid = DataGridView::new(table);
-        grid.editable_columns.insert(TableColumnId(1));
-        grid.cell_errors = self
-            .errors
-            .iter()
-            .filter(|(cell, _)| visible.contains(&cell.row))
-            .map(|(cell, error)| (*cell, error.clone()))
-            .collect();
-        let mut grid = grid.build().unwrap();
-        grid.style.height = Dimension::Length(190.0);
-        grid.style.width = Dimension::Percent(1.0);
+        let pagination = ui.route(
+            |action| {
+                PaginationView::themed(theme, self.page, 3, f.to_vec(), action)
+                    .build()
+                    .unwrap()
+            },
+            move |event: &PageChanged| Some(emit(Message::Page(event.page))),
+        );
         let grid = GroupBoxView::themed(theme, "DataGrid：拖动列边界；数值范围 0–100", f.to_vec())
-            .build(
-                column([
-                    grid,
-                    PaginationView::themed(theme, self.page, 3, f.to_vec(), ActionId(311))
-                        .build()
-                        .unwrap(),
-                ])
-                .style(|s| s.gap = Size::new(0.0, 8.0))
-                .build(),
-            );
+            .build(column([grid, pagination]).gap_xy(0.0, 8.0).build());
         let mut crumbs = vec![BreadcrumbItem::new(0, "演示目录")];
         if self.subdir {
             crumbs.push(BreadcrumbItem::new(1, "配置"));
         }
-        let crumbs = BreadcrumbView::themed(theme, crumbs, f.to_vec(), ActionId(310))
-            .build()
-            .unwrap();
+        let crumbs = ui.route(
+            |action| {
+                BreadcrumbView::themed(theme, crumbs, f.to_vec(), action)
+                    .build()
+                    .unwrap()
+            },
+            move |event: &BreadcrumbSelected| Some(emit(Message::Crumb(event.id))),
+        );
         let entries = if self.subdir {
             vec![
                 FileEntry::new(FileEntryId(20), "settings.json", false),
@@ -386,43 +381,68 @@ impl State {
                 FileEntry::new(FileEntryId(2), "README.txt", false),
             ]
         };
-        let mut file = FilePickerView::themed(
-            theme,
-            if self.subdir { "/demo/config" } else { "/demo" },
-            entries,
-            f.to_vec(),
-            ActionId(308),
+        let file = ui.route_actions(
+            |action| {
+                let mut file = FilePickerView::themed(
+                    theme,
+                    if self.subdir { "/demo/config" } else { "/demo" },
+                    entries,
+                    f.to_vec(),
+                    action,
+                );
+                file.selected = self.file_selected;
+                file.filename = self.filename.clone();
+                file.mode = self.mode;
+                file.can_go_parent = self.subdir;
+                file.build().unwrap()
+            },
+            ActionRoutes::default()
+                .on(move |event: &FilePickerEvent| emit(Message::File(event.clone())))
+                .filter_map(move |event: &TextInputEvent| match event {
+                    TextInputEvent::Changed(name) => Some(emit(Message::Filename(name.clone()))),
+                    _ => None,
+                }),
         );
-        file.selected = self.file_selected;
-        file.filename_action = ActionId(309);
-        file.filename = self.filename.clone();
-        file.mode = self.mode;
-        file.can_go_parent = self.subdir;
-        let mode = SegmentedControlView::themed(
-            theme,
-            vec![
-                SegmentOption::new(SegmentId(0), "打开"),
-                SegmentOption::new(SegmentId(1), "保存"),
-                SegmentOption::new(SegmentId(2), "目录"),
-            ],
-            f.to_vec(),
-            Some(SegmentId(match self.mode {
-                FilePickerMode::OpenFile => 0,
-                FilePickerMode::SaveFile => 1,
-                FilePickerMode::SelectDirectory => 2,
-            })),
-            ActionId(313),
-        );
+        let modes = [
+            (FilePickerMode::OpenFile, "打开"),
+            (FilePickerMode::SaveFile, "保存"),
+            (FilePickerMode::SelectDirectory, "目录"),
+        ];
+        let selected_mode = modes.iter().position(|(mode, _)| *mode == self.mode);
+        let mode = ui
+            .control(|action| {
+                let options = modes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (_, label))| SegmentOption::new(SegmentId(index as u64), *label))
+                    .collect();
+                SegmentedControlView::themed(
+                    theme,
+                    options,
+                    f.to_vec(),
+                    selected_mode.map(|i| SegmentId(i as u64)),
+                    action,
+                )
+            })
+            .on(move |event| {
+                emit(Message::Mode(
+                    modes.get(event.selected.0 as usize).unwrap_or(&modes[0]).0,
+                ))
+            });
         let file = GroupBoxView::themed(theme, "文件选择（演示数据，不读写磁盘）", f.to_vec())
-            .build(
-                column([View::new(mode), crumbs, file.build().unwrap()])
-                    .style(|s| s.gap = Size::new(0.0, 8.0))
-                    .build(),
-            );
-        let mut picker = ColorPickerView::themed(theme, self.color, f.to_vec(), ActionId(305));
-        picker.hsv = self.hsv;
+            .build(column([mode, crumbs, file]).gap_xy(0.0, 8.0).build());
+        let picker = ui.route_actions(
+            |action| {
+                let mut picker = ColorPickerView::themed(theme, self.color, f.to_vec(), action);
+                picker.hsv = self.hsv;
+                picker.build()
+            },
+            ActionRoutes::default()
+                .on(move |event: &ColorChanged| emit(Message::Color(event.color)))
+                .on(move |event: &HsvChanged| emit(Message::Hsv(*event))),
+        );
         let color = GroupBoxView::themed(theme, "颜色选择：HSV / RGBA / 十六进制", f.to_vec())
-            .build(picker.build());
+            .build(picker);
         let mut content = vec![
             text("补充控件：表单 / DataGrid / 日期时间 / 导航 / 通知 / 专用选择器".into()),
             toolbar,
@@ -433,28 +453,110 @@ impl State {
             color,
         ];
         if let Some((id, message)) = &self.toast {
-            let mut note =
-                NotificationView::themed(theme, *id, "提示", message.clone(), f.to_vec());
-            note.dismiss = Some(ActionId(312));
-            note.kind = NotificationKind::Success;
-            content.push(ToastView::new(note).build().keyed("toast"));
+            content.push(ui.route(
+                |action| {
+                    let mut note =
+                        NotificationView::themed(theme, *id, "提示", message.clone(), f.to_vec());
+                    note.dismiss = Some(action);
+                    note.kind = NotificationKind::Success;
+                    ToastView::new(note).build().keyed("toast")
+                },
+                move |_: &NotificationDismissed| Some(emit(Message::Dismiss)),
+            ));
         }
         content.push(StatusBarView::themed(theme).build(
             text(self.status.clone()),
             text(format!("第 {} / 3 页", self.page)),
         ));
-        column(content)
-            .style(|s| {
-                s.gap = Size::new(0.0, 12.0);
-                s.padding = Edges::all(4.0);
-            })
-            .build()
+        column(content).gap_xy(0.0, 12.0).padding(4.0).build()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zui::platform::{InputEvent, Key, KeyInput};
+
+    #[test]
+    fn file_picker_routes_edits_and_save_but_ignores_editor_submission() {
+        let mut text = zui_text::ParleyText::default();
+        let families = text
+            .register_font(std::sync::Arc::from(
+                include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
+            ))
+            .unwrap();
+        let mut state = State {
+            mode: FilePickerMode::SaveFile,
+            ..Default::default()
+        };
+        let theme = Theme::desktop_dark();
+        let mut routes = zui::ui::MessageRoutes::default();
+        let describe = |routes: &zui::ui::MessageRoutes<Message>, state: &State| {
+            routes.view(&theme, &families, |ui| state.view(ui, |message| message))
+        };
+        let mut tree =
+            zui_core::Tree::from_view(describe(&routes, &state), Default::default()).unwrap();
+        routes.commit();
+        let mut nodes = vec![tree.root()];
+        let filename = loop {
+            let node = nodes.pop().expect("missing file name editor");
+            if tree.key(node).unwrap() == Some(&"filename".into()) {
+                break node;
+            }
+            nodes.extend_from_slice(tree.children(node).unwrap());
+        };
+        let layout = |tree: &mut zui_core::Tree, text: &mut zui_text::ParleyText| {
+            tree.layout_with_text(
+                &mut zui_layout::TaffyLayout::default(),
+                text,
+                Size::new(1100.0, 1500.0),
+            )
+            .unwrap();
+        };
+        layout(&mut tree, &mut text);
+        tree.request_focus(Some(filename)).unwrap();
+        let key = |tree: &mut zui_core::Tree, key, text| {
+            tree.dispatch_input(InputEvent::Key(KeyInput {
+                key,
+                pressed: true,
+                repeat: false,
+                text,
+                modifiers: Default::default(),
+            }))
+            .unwrap()
+            .actions
+        };
+        key(&mut tree, Key::End, None);
+        let changed = key(&mut tree, Key::Character("x".into()), Some("x".into()));
+        state.apply(
+            routes
+                .resolve(&changed[0], &zui_app::view_context(&tree))
+                .unwrap(),
+        );
+        assert_eq!(state.filename, "settings.jsonx");
+        tree.reconcile(describe(&routes, &state)).unwrap();
+        routes.commit();
+        layout(&mut tree, &mut text);
+        let submitted = key(&mut tree, Key::Enter, None);
+        assert!(matches!(
+            submitted[0].action.payload::<TextInputEvent>(),
+            Some(TextInputEvent::Submitted(_))
+        ));
+        assert!(
+            routes
+                .resolve(&submitted[0], &zui_app::view_context(&tree))
+                .is_none()
+        );
+        key(&mut tree, Key::Tab, None);
+        let save = key(&mut tree, Key::Enter, None);
+        state.apply(
+            routes
+                .resolve(&save[0], &zui_app::view_context(&tree))
+                .unwrap(),
+        );
+        assert_eq!(state.status, "保存请求：settings.jsonx");
+    }
+
     #[test]
     fn forms_actions_validate_edit_and_link_navigation() {
         let mut state = State::default();
@@ -526,7 +628,8 @@ mod tests {
             state.toast = Some((1, "测试通知".into()));
             state.open_date(true, Rect::new(120.0, 180.0, 140.0, 28.0));
             for width in [480.0, 1100.0] {
-                let content = state.view(&theme, &f);
+                let routes = zui::ui::MessageRoutes::default();
+                let content = routes.view(&theme, &f, |ui| state.view(ui, |message| message));
                 let overlay = state.overlay(&theme, &f).unwrap();
                 let root = stack([ScrollView::vertical(content).build(), overlay])
                     .style(|s| {

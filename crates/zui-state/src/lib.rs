@@ -54,12 +54,7 @@ impl Scope {
         property
     }
     pub fn property<T>(&self, value: T) -> Property<T> {
-        Property {
-            name: None,
-            value: Rc::new(RefCell::new(value)),
-            revision: Rc::new(Cell::new(0)),
-            owner: self.token(),
-        }
+        self.token().property(value)
     }
 }
 impl Drop for Scope {
@@ -75,6 +70,16 @@ impl Drop for Scope {
 #[derive(Clone)]
 pub struct ScopeToken(Weak<Lifetime>);
 impl ScopeToken {
+    /// Create a property with this scope's lifetime. An expired scope yields
+    /// a readable property whose writes return `WriteError::Disposed`.
+    pub fn property<T>(&self, value: T) -> Property<T> {
+        Property {
+            name: None,
+            value: Rc::new(RefCell::new(value)),
+            revision: Rc::new(Cell::new(0)),
+            owner: self.clone(),
+        }
+    }
     pub fn is_alive(&self) -> bool {
         self.0.upgrade().is_some_and(|life| life.active.get())
     }

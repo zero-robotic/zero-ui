@@ -13,12 +13,10 @@ use zui::app::{Backend, ViewAction, ViewApplication, ViewUpdate};
 use zui::platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
-use zui::theme::{ColorRole, Theme, TypeRole};
+use zui::theme::{ColorRole, Theme};
 use zui::types::{Color, Size};
-use zui::widgets::{
-    ButtonActivated, ButtonView, CheckChanged, CheckState, RadioChanged, RadioOptionId,
-    SliderChanged, StepperChanged, TextInputEvent, TextView, column, row,
-};
+use zui::ui::{MessageRoutes, Ui};
+use zui::widgets::{ButtonView, CheckState, RadioOptionId, column, row};
 
 pub fn run(
     config: WindowConfig,
@@ -45,6 +43,7 @@ struct Demo {
     elapsed: Duration,
     overlays: overlays::State,
     data: data::State,
+    routes: MessageRoutes<Message>,
     forms: forms::State,
     interactions: interactions::State,
     extras: Extras,
@@ -56,7 +55,7 @@ struct Demo {
     deadline: Option<Duration>,
     switch_at: Option<Duration>,
 }
-enum Message {
+pub(crate) enum Message {
     OpenSelect(zui::types::Rect),
     OpenCombo(zui::types::Rect),
     OpenDate(bool, zui::types::Rect),
@@ -87,6 +86,7 @@ impl Demo {
             extras: Extras::new(),
             overlays: overlays::State::default(),
             data: data::State::default(),
+            routes: MessageRoutes::default(),
             forms: forms::State::default(),
             interactions: interactions::State::default(),
             families,
@@ -127,6 +127,14 @@ impl ViewApplication for Demo {
         }
         ViewUpdate::Root(self.view())
     }
+    fn view_committed(&mut self) {
+        self.routes.commit();
+        if self.page == Page::Dashboard {
+            self.dashboard.view_committed();
+        } else {
+            self.dashboard.retire_routes();
+        }
+    }
     fn action(&mut self, event: &ActionEvent, tree: &zui::app::ViewContext<'_>) -> ViewAction {
         if self.page == Page::Bindings {
             let mut node = Some(event.source);
@@ -145,44 +153,14 @@ impl ViewApplication for Demo {
         }
     }
     fn map_action(&self, event: &ActionEvent) -> Option<Message> {
-        if let Some(page) = Page::from_action(event) {
-            return Some(Message::Navigate(page));
-        }
-        if self.page == Page::Dashboard && (700..=702).contains(&event.action.id.0) {
-            return self.dashboard.map_action(event).map(Message::Dashboard);
-        }
-        match event.action.id {
-            ActionId(1) if event.action.payload::<ButtonActivated>().is_some() => {
-                Some(Message::ToggleTheme)
-            }
-            ActionId(2) => event
-                .action
-                .payload::<CheckChanged>()
-                .map(|change| Message::SetDetails(change.state)),
-            ActionId(3) => event
-                .action
-                .payload::<RadioChanged>()
-                .map(|change| Message::SetMode(change.selected)),
-            ActionId(4) => event
-                .action
-                .payload::<SliderChanged>()
-                .map(|change| Message::SetLevel(change.value)),
-            ActionId(6) => event
-                .action
-                .payload::<StepperChanged>()
-                .map(|change| Message::SetLevel(change.value)),
-            ActionId(5) => match event.action.payload::<TextInputEvent>() {
-                Some(TextInputEvent::Changed(text)) => Some(Message::SetInput(text.clone())),
-                _ => None,
-            },
-            _ => self
-                .overlays
-                .map(event)
-                .map(Message::Overlays)
-                .or_else(|| self.data.map(event).map(Message::DataViews))
-                .or_else(|| self.forms.map(event).map(Message::Catalog))
-                .or_else(|| self.interactions.map(event).map(Message::Advanced))
-                .or_else(|| self.extras.map_action(event).map(Message::Extra)),
+        match self.page {
+            Page::Overlays => self.overlays.map(event).map(Message::Overlays),
+            Page::Forms => self.forms.map_calendar_action(event).map(Message::Catalog),
+            Page::Interactions => self
+                .interactions
+                .map_popup_action(event)
+                .map(Message::Advanced),
+            _ => None,
         }
     }
     fn map_action_with_tree(
@@ -190,6 +168,15 @@ impl ViewApplication for Demo {
         event: &ActionEvent,
         tree: &zui::app::ViewContext<'_>,
     ) -> Option<Message> {
+        if let Some(message) = self.routes.resolve(event, tree) {
+            return Some(message);
+        }
+        if self.page == Page::Dashboard {
+            return self
+                .dashboard
+                .map_action_with_tree(event, tree)
+                .map(Message::Dashboard);
+        }
         let select = event.action.id == ActionId(100)
             && event.action.payload::<zui::widgets::SelectEvent>()
                 == Some(&zui::widgets::SelectEvent::Open);
@@ -243,11 +230,7 @@ impl ViewApplication for Demo {
                 self.dashboard
                     .set_active(page == Page::Dashboard, self.elapsed);
             }
-            Message::ToggleTheme => {
-                self.light = !self.light;
-                self.bindings.component().light.set(self.light).unwrap();
-                self.dashboard.light = self.light;
-            }
+            Message::ToggleTheme => self.light = !self.light,
             Message::SetDetails(state) => self.basic.details = state,
             Message::SetMode(mode) => self.basic.mode = mode,
             Message::SetLevel(level) => self.basic.level = level,
@@ -268,7 +251,8 @@ impl ViewApplication for Demo {
     }
     fn view(&self) -> View {
         self.force_root.set(false);
-        self.gallery()
+        self.routes
+            .view(&self.theme(), &self.families, |ui| self.gallery(ui))
     }
     fn update(
         &mut self,

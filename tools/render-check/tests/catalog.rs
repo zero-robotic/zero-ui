@@ -322,11 +322,10 @@ fn form_aligns_fields_and_renders_validation_without_intercepting_editors() {
     };
     let mut first = FormField::new("one", "名称", make("abc"));
     first.required = true;
-    first.error = Some("不能为空".into());
-    let form = FormView::themed(&Theme::dashboard(), f.clone()).build(vec![
-        first,
-        FormField::new("two", "较长的标签", make("def")),
-    ]);
+    let form = FormView::themed(&Theme::dashboard(), f.clone()).build_with_errors(
+        vec![first, FormField::new("two", "较长的标签", make("def"))],
+        &[("one".into(), "不能为空".into())].into_iter().collect(),
+    );
     let mut tree = Tree::from_view(
         GroupBoxView::themed(&Theme::dashboard(), "设置", f).build(form),
         Default::default(),
@@ -339,6 +338,8 @@ fn form_aligns_fields_and_renders_validation_without_intercepting_editors() {
     let rows = tree.children(form).unwrap();
     let first_editor = tree.children(rows[0]).unwrap()[1];
     let second_editor = tree.children(rows[1]).unwrap()[1];
+    assert_eq!(tree.children(first_editor).unwrap().len(), 2);
+    assert_eq!(tree.children(second_editor).unwrap().len(), 1);
     assert_eq!(
         tree.layout_box(first_editor).unwrap().bounds.origin.x,
         132.0

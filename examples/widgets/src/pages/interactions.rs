@@ -4,8 +4,9 @@ use zui::api::{
     layout::Dimension,
     view::View,
 };
-use zui::theme::{Theme, TypeRole};
+use zui::theme::Theme;
 use zui::types::{Rect, Size};
+use zui::ui::{ActionRoutes, Ui};
 use zui::widgets::*;
 #[derive(Clone)]
 pub struct State {
@@ -57,44 +58,14 @@ pub enum Message {
     Drop(TreeDropRequested),
 }
 impl State {
-    pub fn map(&self, e: &ActionEvent) -> Option<Message> {
-        let a = &e.action;
-        match a.id {
-            ActionId(404) => a.payload::<DataGridEvent>().and_then(|e| {
-                if let DataGridEvent::Selected(id) = e {
-                    Some(Message::GridSelected(*id))
-                } else {
-                    None
-                }
-            }),
-            ActionId(400) => a.payload::<ComboBoxEvent>().cloned().map(Message::Combo),
-            ActionId(401) => a.payload::<PopupDismissed>().map(|_| Message::Dismiss),
-            ActionId(402) => a
-                .payload::<TabChanged>()
-                .map(|e| Message::Tab(e.selected))
-                .or_else(|| {
-                    a.payload::<TabCloseRequested>()
-                        .map(|e| Message::Close(e.id))
-                })
-                .or_else(|| {
-                    a.payload::<TabReorderRequested>()
-                        .copied()
-                        .map(Message::Reorder)
-                }),
-            ActionId(403) => a
-                .payload::<TreeEvent>()
-                .copied()
-                .map(Message::Tree)
-                .or_else(|| {
-                    a.payload::<TreeLoadRequested>()
-                        .map(|e| Message::Load(e.id))
-                })
-                .or_else(|| {
-                    a.payload::<TreeSelectionChanged>()
-                        .cloned()
-                        .map(Message::Multi)
-                })
-                .or_else(|| a.payload::<TreeDropRequested>().cloned().map(Message::Drop)),
+    pub fn map_popup_action(&self, event: &ActionEvent) -> Option<Message> {
+        let action = &event.action;
+        match action.id {
+            ActionId(400) => action
+                .payload::<ComboBoxEvent>()
+                .cloned()
+                .map(Message::Combo),
+            ActionId(401) => action.payload::<PopupDismissed>().map(|_| Message::Dismiss),
             _ => None,
         }
     }
@@ -204,67 +175,89 @@ impl State {
         self.open
             .then(|| self.combo(t, f).popup(anchor, 300.0, ActionId(401)))
     }
-    pub fn view(&self, t: &Theme, f: &[String]) -> View {
-        let mut tabs = TabsView::themed(t, self.tabs.clone(), f.to_vec(), self.tab, ActionId(402));
-        tabs.closable = self.tabs.iter().map(|t| t.id).collect();
-        tabs.reorderable = true;
-        let tabs = tabs
-            .build(|id| {
-                View::new(TextView::themed(
-                    t,
-                    format!("页面 {}：可关闭、拖动排序", id.0),
-                    f.to_vec(),
-                    TypeRole::Body,
-                ))
-            })
-            .unwrap();
-        let mut tree = TreeView::themed(
-            t,
-            self.nodes.clone(),
-            f.to_vec(),
-            self.selected,
-            ActionId(403),
+    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+        let theme = ui.theme();
+        let families = ui.font_families();
+        let tabs = ui.route_actions(
+            |action| {
+                let mut tabs = TabsView::themed(
+                    theme,
+                    self.tabs.clone(),
+                    families.to_vec(),
+                    self.tab,
+                    action,
+                );
+                tabs.closable = self.tabs.iter().map(|t| t.id).collect();
+                tabs.reorderable = true;
+                tabs.build(|id| ui.text(format!("页面 {}：可关闭、拖动排序", id.0)))
+                    .unwrap()
+            },
+            ActionRoutes::default()
+                .on(move |event: &TabChanged| emit(Message::Tab(event.selected)))
+                .on(move |event: &TabCloseRequested| emit(Message::Close(event.id)))
+                .on(move |event: &TabReorderRequested| emit(Message::Reorder(*event))),
         );
-        tree.expanded = self.expanded.clone();
-        tree.selection = Some(self.selection.clone());
-        tree.draggable = true;
-        let mut table = TableView::themed(
-            t,
-            vec![TableColumn::new(
-                TableColumnId(1),
-                "虚拟表格：10000 行",
-                300.0,
-            )],
-            (0..10_000)
-                .map(|id| TableRow::new(TableRowId(id), vec![format!("记录 {id}")]))
-                .collect(),
-            f.to_vec(),
-            ActionId(404),
-        );
-        table.columns[0].sortable = false;
-        table.selected = self.grid_selected;
-        let mut grid = DataGridView::new(table);
-        grid.resizable = false;
-        grid.virtual_rows = Some(DataGridVirtualRows {
-            estimated_height: 40.0,
-            viewport_height: 160.0,
-            revision: 0,
-        });
-        GroupBoxView::themed(t, "增强交互", f.to_vec()).build(
-            column([
-                self.combo(t, f).build().keyed("device-combo"),
-                tabs,
+        let tree = ui.route_actions(
+            |action| {
+                let mut tree = TreeView::themed(
+                    theme,
+                    self.nodes.clone(),
+                    families.to_vec(),
+                    self.selected,
+                    action,
+                );
+                tree.expanded = self.expanded.clone();
+                tree.selection = Some(self.selection.clone());
+                tree.draggable = true;
                 tree.build().unwrap().styled(zui::api::layout::LayoutStyle {
                     height: Dimension::Length(200.0),
                     ..Default::default()
-                }),
-                grid.build().unwrap(),
-                View::new(TextView::themed(
-                    t,
-                    &self.status,
-                    f.to_vec(),
-                    TypeRole::Body,
-                )),
+                })
+            },
+            ActionRoutes::default()
+                .on(move |event: &TreeEvent| emit(Message::Tree(*event)))
+                .on(move |event: &TreeLoadRequested| emit(Message::Load(event.id)))
+                .on(move |event: &TreeSelectionChanged| emit(Message::Multi(event.clone())))
+                .on(move |event: &TreeDropRequested| emit(Message::Drop(event.clone()))),
+        );
+        let grid = ui.route(
+            |action| {
+                let mut table = TableView::themed(
+                    theme,
+                    vec![TableColumn::new(
+                        TableColumnId(1),
+                        "虚拟表格：10000 行",
+                        300.0,
+                    )],
+                    (0..10_000)
+                        .map(|id| TableRow::new(TableRowId(id), vec![format!("记录 {id}")]))
+                        .collect(),
+                    families.to_vec(),
+                    action,
+                );
+                table.columns[0].sortable = false;
+                table.selected = self.grid_selected;
+                let mut grid = DataGridView::new(table);
+                grid.resizable = false;
+                grid.virtual_rows = Some(DataGridVirtualRows {
+                    estimated_height: 40.0,
+                    viewport_height: 160.0,
+                    revision: 0,
+                });
+                grid.build().unwrap()
+            },
+            move |event: &DataGridEvent| match event {
+                DataGridEvent::Selected(id) => Some(emit(Message::GridSelected(*id))),
+                _ => None,
+            },
+        );
+        GroupBoxView::themed(theme, "增强交互", families.to_vec()).build(
+            column([
+                self.combo(theme, families).build().keyed("device-combo"),
+                tabs.keyed("interaction-tabs"),
+                tree,
+                grid,
+                ui.text(&self.status),
             ])
             .style(|s| s.gap = Size::new(0.0, 12.0))
             .build(),
@@ -297,6 +290,93 @@ fn take(nodes: &mut Vec<TreeItem>, id: TreeItemId) -> Option<TreeItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
+
+    #[test]
+    fn tab_selection_reorder_and_close_use_the_same_mounted_route() {
+        let mut text = zui_text::ParleyText::default();
+        let families = text
+            .register_font(std::sync::Arc::from(
+                include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
+            ))
+            .unwrap();
+        let mut model = State::default();
+        let mut routes = zui::ui::MessageRoutes::default();
+        let describe = |routes: &zui::ui::MessageRoutes<Message>, model: &State| {
+            routes.view(&Theme::dark(), &families, |ui| {
+                model.view(ui, |message| message)
+            })
+        };
+        let mut tree =
+            zui_core::Tree::from_view(describe(&routes, &model), Default::default()).unwrap();
+        routes.commit();
+        let mut nodes = vec![tree.root()];
+        let tabs = loop {
+            let node = nodes.pop().expect("missing interaction tabs");
+            if tree.key(node).unwrap() == Some(&"interaction-tabs".into()) {
+                break node;
+            }
+            nodes.extend_from_slice(tree.children(node).unwrap());
+        };
+        let header = tree.children(tabs).unwrap()[0];
+        for (key, modifiers, expected_tab, expected_last) in [
+            (Key::ArrowRight, Modifiers::default(), TabId(2), TabId(3)),
+            (
+                Key::ArrowRight,
+                Modifiers {
+                    control: true,
+                    shift: true,
+                    ..Default::default()
+                },
+                TabId(2),
+                TabId(2),
+            ),
+            (
+                Key::Character("w".into()),
+                Modifiers {
+                    control: true,
+                    ..Default::default()
+                },
+                TabId(1),
+                TabId(3),
+            ),
+        ] {
+            tree.layout_with_text(
+                &mut zui_layout::TaffyLayout::default(),
+                &mut text,
+                Size::new(1100.0, 800.0),
+            )
+            .unwrap();
+            tree.request_focus(Some(header)).unwrap();
+            let mut actions = tree
+                .dispatch_input(InputEvent::Key(KeyInput {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    text: None,
+                    modifiers,
+                }))
+                .unwrap()
+                .actions;
+            assert_eq!(actions.len(), 1);
+            model.apply(
+                routes
+                    .resolve(&actions.remove(0), &zui_app::view_context(&tree))
+                    .unwrap(),
+            );
+            assert_eq!(model.tab, Some(expected_tab));
+            assert_eq!(model.tabs.last().unwrap().id, expected_last);
+            tree.reconcile(describe(&routes, &model)).unwrap();
+            routes.commit();
+            assert_eq!(tree.children(tabs).unwrap()[0], header);
+        }
+        assert_eq!(
+            model.tabs.iter().map(|tab| tab.id).collect::<Vec<_>>(),
+            [TabId(1), TabId(3)]
+        );
+        assert_eq!(model.tab, Some(TabId(1)));
+    }
+
     #[test]
     fn enhanced_gallery_applies_control_requests_and_layouts_popup() {
         let mut state = State {
@@ -343,7 +423,9 @@ mod tests {
             .unwrap();
         for width in [480.0, 1100.0] {
             let t = Theme::dark();
-            let mut root = stack([state.view(&t, &f), state.overlay(&t, &f).unwrap()]).build();
+            let routes = zui::ui::MessageRoutes::default();
+            let content = routes.view(&t, &f, |ui| state.view(ui, |message| message));
+            let mut root = stack([content, state.overlay(&t, &f).unwrap()]).build();
             root.style.width = Dimension::Length(width as f32);
             root.style.height = Dimension::Length(800.0);
             let mut tree = zui_core::Tree::from_view(root, Default::default()).unwrap();

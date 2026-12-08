@@ -1,6 +1,5 @@
 use super::*;
 use std::sync::Arc;
-use zui::api::action::WidgetAction;
 #[test]
 fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     let mut text = zui_text::ParleyText::default();
@@ -18,16 +17,7 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     model.set_active(true, Duration::ZERO);
     model.update(WindowEvent::Resumed, metrics, Duration::ZERO);
     let mut tree = zui_core::Tree::from_view(model.view(), Default::default()).unwrap();
-    for action in [
-        WidgetAction::new(ActionId(702), SwitchChanged { checked: false }),
-        WidgetAction::new(ActionId(701), SliderChanged { value: 20.0 }),
-    ] {
-        let message = model
-            .map_action(&ActionEvent {
-                source: tree.root(),
-                action,
-            })
-            .unwrap();
+    for message in [Message::Running(false), Message::Bias(20.0)] {
         assert!(model.message(message).rebuild);
         tree.reconcile(model.view()).unwrap();
         for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
@@ -42,13 +32,7 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     assert_eq!(model.history.len(), 17);
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1));
     assert_eq!(model.history.len(), 17);
-    let message = model
-        .map_action(&ActionEvent {
-            source: tree.root(),
-            action: WidgetAction::new(ActionId(700), ButtonActivated),
-        })
-        .unwrap();
-    model.message(message);
+    model.message(Message::Toggle);
     assert!(model.running);
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1));
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1) + PERIOD);

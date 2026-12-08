@@ -1,11 +1,12 @@
 //! Menu, selection and dialog state and actions remain in the application layer.
 use zui::api::{
     action::{ActionEvent, ActionId},
-    layout::{Dimension, Edges},
+    layout::Dimension,
     view::View,
 };
 use zui::theme::{Theme, TypeRole};
-use zui::types::{Point, Rect, Size};
+use zui::types::{Point, Rect};
+use zui::ui::{ActionRoutes, Ui};
 use zui::widgets::*;
 #[derive(Clone)]
 pub(crate) struct State {
@@ -66,33 +67,12 @@ impl State {
 
     pub fn map(&self, e: &ActionEvent) -> Option<Message> {
         match e.action.id {
-            ActionId(107) => match e.action.payload::<TextInputEvent>() {
-                Some(TextInputEvent::Changed(s)) => Some(Message::Secret(s.clone())),
-                _ => None,
-            },
-            ActionId(108) => e
-                .action
-                .payload::<CheckChanged>()
-                .map(|e| Message::ReadOnly(e.state == CheckState::Checked)),
             ActionId(100) => e
                 .action
                 .payload::<SelectEvent>()
                 .copied()
                 .map(Message::Select),
-            ActionId(101) => e
-                .action
-                .payload::<NumberChanged>()
-                .map(|e| Message::Number(e.value))
-                .or_else(|| {
-                    e.action
-                        .payload::<NumberRejected>()
-                        .map(|_| Message::InvalidNumber)
-                }),
             ActionId(102) => e.action.payload::<MenuEvent>().cloned().map(Message::Menu),
-            ActionId(103) => e
-                .action
-                .payload::<ButtonActivated>()
-                .map(|_| Message::Dialog),
             ActionId(104) => e
                 .action
                 .payload::<DialogResult>()
@@ -179,7 +159,8 @@ impl State {
             }
         }
     }
-    fn select(&self, theme: &Theme, f: &[String], level: f64) -> SelectView {
+    fn select(&self, theme: &Theme, f: &[String]) -> SelectView {
+        let level = self.level;
         let mut select = SelectView::themed(
             theme,
             [25, 50, 75]
@@ -196,26 +177,42 @@ impl State {
         select.placeholder = format!("自定义 {level:.0}%");
         select
     }
-    pub fn controls(&self, theme: &Theme, f: &[String], level: f64) -> View {
+    pub fn controls<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+        let theme = ui.theme();
+        let f = ui.font_families();
+        let level = self.level;
         let fixed = |mut view: View, width| {
             view.style.width = Dimension::Length(width);
             view.style.height = Dimension::Length(44.0);
             view
         };
-        let mut number = NumberInputView::themed(
-            theme,
-            level,
-            NumericRange::new(0.0, 100.0, 5.0).unwrap(),
-            f.to_vec(),
-            ActionId(101),
+        let number = ui.route_actions(
+            |action| {
+                let mut number = NumberInputView::themed(
+                    theme,
+                    level,
+                    NumericRange::new(0.0, 100.0, 5.0).unwrap(),
+                    f.to_vec(),
+                    action,
+                );
+                number.precision = 0;
+                number.editor.placeholder = "0～100".into();
+                View::new(number).keyed("number-input")
+            },
+            ActionRoutes::default()
+                .on(move |event: &NumberChanged| emit(Message::Number(event.value)))
+                .on(move |_: &NumberRejected| emit(Message::InvalidNumber)),
         );
-        number.precision = 0;
-        number.editor.placeholder = "0～100".into();
-        let mut secret =
-            TextInputView::themed(theme, self.secret.clone(), f.to_vec(), ActionId(107));
-        secret.password = true;
-        secret.read_only = self.read_only;
-        secret.placeholder = "密码：按字素掩码，禁止复制和剪切".into();
+        let secret = ui
+            .control(|action| {
+                let mut secret =
+                    TextInputView::themed(theme, self.secret.clone(), f.to_vec(), action);
+                secret.password = true;
+                secret.read_only = self.read_only;
+                secret.placeholder = "密码：按字素掩码，禁止复制和剪切".into();
+                secret
+            })
+            .on_value(move |secret| emit(Message::Secret(secret)));
         let menu_bar = MenuBarView::themed(
             theme,
             vec![MenuItem::new(MenuId(0), "菜单 / 右键菜单")],
@@ -223,58 +220,47 @@ impl State {
             ActionId(102),
         )
         .build();
-        let dialog_button = View::new(ButtonView::themed(
-            theme,
-            "打开确认弹窗",
-            f.to_vec(),
-            ActionId(103),
-        ));
+        let dialog = ui
+            .control(|action| ButtonView::themed(theme, "打开确认弹窗", f.to_vec(), action))
+            .keyed("dialog-trigger")
+            .on(move |_| emit(Message::Dialog));
         let tools = row([
-            fixed(
-                self.select(theme, f, level).build().keyed("preset-select"),
-                180.0,
-            ),
+            fixed(self.select(theme, f).build().keyed("preset-select"), 180.0),
             fixed(menu_bar.keyed("menu-trigger"), 180.0),
-            fixed(dialog_button.keyed("dialog-trigger"), 160.0),
-            fixed(View::new(number).keyed("number-input"), 160.0),
+            fixed(dialog, 160.0),
+            fixed(number, 160.0),
         ])
-        .style(|s| {
-            s.wrap = true;
-            s.gap = Size::new(16.0, 12.0);
-        })
+        .wrap(true)
+        .gap_xy(16.0, 12.0)
         .build();
-        let read_only = View::new(CheckBoxView::themed(
-            theme,
-            "只读密码输入",
-            f.to_vec(),
-            if self.read_only {
-                CheckState::Checked
-            } else {
-                CheckState::Unchecked
-            },
-            ActionId(108),
-        ));
-        let inputs = row([fixed(View::new(secret), 360.0), read_only])
-            .style(|s| {
-                s.wrap = true;
-                s.gap = Size::new(16.0, 12.0);
+        let read_only = ui
+            .control(|action| {
+                CheckBoxView::themed(
+                    theme,
+                    "只读密码输入",
+                    f.to_vec(),
+                    if self.read_only {
+                        CheckState::Checked
+                    } else {
+                        CheckState::Unchecked
+                    },
+                    action,
+                )
             })
+            .on_value(move |state| emit(Message::ReadOnly(state == CheckState::Checked)));
+        let inputs = row([fixed(secret, 360.0), read_only])
+            .wrap(true)
+            .gap_xy(16.0, 12.0)
             .build();
         let help = format!(
             "数字 Enter 提交 / Escape 撤销；右键或 Shift+F10 打开菜单；Ctrl+Shift+R 设为 25%。{}",
             self.status
         );
-        column([
-            tools,
-            inputs,
-            View::new(TextView::themed(theme, help, f.to_vec(), TypeRole::Caption)),
-        ])
-        .style(|s| {
-            s.padding = Edges::all(24.0);
-            s.gap = Size::new(0.0, 10.0);
-            s.shrink = 0.0;
-        })
-        .build()
+        column([tools, inputs, ui.label(help, TypeRole::Caption)])
+            .padding(24.0)
+            .gap_xy(0.0, 10.0)
+            .style(|s| s.shrink = 0.0)
+            .build()
     }
     fn menu(theme: &Theme, f: &[String]) -> MenuView {
         let mut preset = MenuItem::new(MenuId(1), "设置为 25%");
@@ -308,13 +294,12 @@ impl State {
             .resolve_shortcut(key)
             .map(|id| Message::Menu(MenuEvent::Selected(id)))
     }
-    pub fn overlay(&self, theme: &Theme, f: &[String], level: f64) -> Option<View> {
+    pub fn overlay(&self, theme: &Theme, f: &[String]) -> Option<View> {
         let view = match &self.open {
             Open::None => return None,
-            Open::Select => {
-                self.select(theme, f, level)
-                    .popup(self.select_anchor?, 180.0, ActionId(105))
-            }
+            Open::Select => self
+                .select(theme, f)
+                .popup(self.select_anchor?, 180.0, ActionId(105)),
             Open::Dialog => {
                 let message = "确认后所有数值控件和进度展示恢复为 50%。取消或 Escape 保持原值。";
                 MessageBoxView::themed(

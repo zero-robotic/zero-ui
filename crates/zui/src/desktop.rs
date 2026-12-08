@@ -1,4 +1,5 @@
 //! Explicit default desktop assembly, without global services.
+pub use crate::application::{DesktopApplication, MessageApplication};
 use std::sync::Arc;
 use zui_api::text::TextError;
 use zui_app::{Application, ViewApplication, ViewContext, WidgetHost};
@@ -40,6 +41,11 @@ impl Default for Desktop {
     }
 }
 impl Desktop {
+    /// Start a message-driven desktop application with ordinary Rust state.
+    pub fn application<S, M>(state: S) -> DesktopApplication<S, M> {
+        DesktopApplication::new(state)
+    }
+
     /// Registers bundled fonts and returns the family names usable in text styles.
     pub fn register_font(&mut self, bytes: Arc<[u8]>) -> Result<Vec<String>, TextError> {
         self.text.register_font(bytes)

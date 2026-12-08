@@ -1423,10 +1423,6 @@ name = "minimal"
 version = "0.1.0"
 dependencies = [
  "zui",
- "zui-app",
- "zui-core",
- "zui-layout",
- "zui-text",
 ]
 
 [[package]]

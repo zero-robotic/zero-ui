@@ -9,17 +9,13 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 
 默认使用 GPU。点击“加一”更新计数；Tab 聚焦按钮，Space/Enter 激活，点击窗口关闭按钮退出。
 
-阅读顺序：
+1. `main` 选择后端，用 `Desktop::application` 设定初始计数并启动窗口。
+2. `view` 根据计数构建标题和按钮。点击按钮会发出 `Message::Increment`。
+3. `update` 更新普通 Rust 状态，宿主重新描述界面并刷新计数。
 
-1. `main` 使用 `Desktop` 选择系统字体并装配布局、文字和宿主，启动窗口。
-2. `Counter::create` 创建页面作用域中的计数属性，注册一次类型化按钮事件。
-3. `Counter::view` 读取计数属性，构建文字和按钮。
-4. 事件处理器修改属性；`ReactiveApplication` 追踪读取并自动通知宿主刷新，不需要手动消息映射或重建标记。
-5. `Component` 默认处理窗口关闭；需要额外窗口行为时覆盖 `update`。
+更多控件及共享状态的接入方式见 [应用状态与绑定](../../docs/guide.md#state)。
 
-状态与事件只创建一次，视图可以重复构建。完整机制与当前实施边界见 [应用状态与绑定](../../docs/guide.md#state)。
-
-本示例（含测试）只直接依赖 `zui`。系统字体由 `zui/system-fonts` 可选能力提供；没有中文字体的系统需先安装中文字体。复制到独立项目时按[统一应用入口](../../docs/guide.md#entry)配置单个依赖。默认仅 GPU；CPU-only 构建省略运行参数也会选择 CPU。
+应用入口只依赖 `zui`。系统字体由 `zui/system-fonts` 可选能力提供；没有中文字体的系统需先安装中文字体。复制到独立项目时按[统一应用入口](../../docs/guide.md#entry)配置单个依赖。默认仅 GPU；CPU-only 构建省略运行参数也会选择 CPU。
 
 无需窗口的回归测试：
 

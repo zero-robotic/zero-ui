@@ -1,11 +1,13 @@
 //! Optional state-driven application adapter. Core and controls only see the
 //! existing View and opaque action contracts.
 mod events;
+mod form;
 mod tasks;
 pub use tasks::{PostError, TaskSender, Tasks};
 mod region;
 use crate::{ViewAction, ViewApplication, ViewContext, ViewUpdate};
 pub use events::{Binding, Event, Events};
+pub use form::{FormBinding, FormErrors, FormField, FormSession, FormStatus, FormSubmission};
 pub use region::{Region, RegionChanges};
 use std::{
     cell::{Cell, RefCell},

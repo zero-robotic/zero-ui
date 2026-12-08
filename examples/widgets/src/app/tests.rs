@@ -28,13 +28,8 @@ mod gallery {
         let mut model = Demo::new(families, None);
         let mut tree = zui_core::Tree::from_view(model.view(), Default::default()).unwrap();
         let actions = [
-            WidgetAction::new(ActionId(300), ButtonActivated),
-            WidgetAction::new(ActionId(300), ButtonActivated),
-            WidgetAction::new(ActionId(312), NotificationDismissed { id: 2 }),
             WidgetAction::new(ActionId(100), SelectEvent::Open),
             WidgetAction::new(ActionId(100), SelectEvent::Selected(ListItemId(75))),
-            WidgetAction::new(ActionId(101), NumberChanged { value: 35.0 }),
-            WidgetAction::new(ActionId(103), ButtonActivated),
             WidgetAction::new(ActionId(104), DialogResult::Accept),
             WidgetAction::new(ActionId(102), MenuEvent::Open(MenuId(0))),
             WidgetAction::new(ActionId(102), MenuEvent::OpenPath(vec![MenuId(3)])),
@@ -45,41 +40,41 @@ mod gallery {
                 },
             ),
             WidgetAction::new(ActionId(102), MenuEvent::Selected(MenuId(1))),
-            WidgetAction::new(ActionId(4), SliderChanged { value: 75.0 }),
-            WidgetAction::new(ActionId(6), StepperChanged { value: 80.0 }),
-            WidgetAction::new(ActionId(5), TextInputEvent::Changed("同步内容".into())),
-            WidgetAction::new(ActionId(10), ToggleChanged { selected: false }),
-            WidgetAction::new(ActionId(11), SwitchChanged { checked: true }),
-            WidgetAction::new(ActionId(12), DisclosureChanged { expanded: false }),
-            WidgetAction::new(
-                ActionId(13),
-                SegmentChanged {
-                    selected: SegmentId(2),
-                },
-            ),
-            WidgetAction::new(
-                ActionId(14),
-                ListSelectionChanged {
-                    selected: ListItemId(3),
-                },
-            ),
-            WidgetAction::new(ActionId(15), TabChanged { selected: TabId(1) }),
-            WidgetAction::new(
-                ActionId(16),
-                AccordionChanged {
-                    item: AccordionId(2),
-                    expansion: AccordionExpansion::Single(Some(AccordionId(2))),
-                },
-            ),
-            WidgetAction::new(ActionId(1), ButtonActivated),
         ];
-        for action in actions {
-            let message = model
-                .map_action(&ActionEvent {
-                    source: tree.root(),
-                    action,
-                })
-                .expect("public action maps to app message");
+        let mut messages: Vec<_> = actions
+            .into_iter()
+            .map(|action| {
+                model.page = Page::Overlays;
+                model
+                    .map_action(&ActionEvent {
+                        source: tree.root(),
+                        action,
+                    })
+                    .expect("public action maps to app message")
+            })
+            .collect();
+        use composition::Message as Composition;
+        messages.extend([
+            Message::Catalog(forms::Message::Save),
+            Message::Catalog(forms::Message::Notify),
+            Message::Catalog(forms::Message::Dismiss),
+            Message::Overlays(overlays::Message::Number(35.0)),
+            Message::Overlays(overlays::Message::Dialog),
+            Message::SetLevel(75.0),
+            Message::SetLevel(80.0),
+            Message::SetInput("同步内容".into()),
+            Message::Extra(Composition::Expand(false)),
+            Message::Extra(Composition::Expand(true)),
+            Message::Extra(Composition::Expand(false)),
+            Message::Extra(Composition::Select(2)),
+            Message::Extra(Composition::Select(3)),
+            Message::Extra(Composition::Select(1)),
+            Message::Extra(Composition::Accordion(AccordionExpansion::Single(Some(
+                AccordionId(2),
+            )))),
+            Message::ToggleTheme,
+        ]);
+        for message in messages {
             assert!(model.message(message).rebuild);
             for page in Page::ALL {
                 model.page = page;
@@ -407,30 +402,17 @@ mod anchor_tests {
 
 #[test]
 fn navigation_preserves_page_values_and_closes_popups() {
-    use zui::api::action::WidgetAction;
     let mut demo = Demo::new(Vec::new(), None);
     demo.message(Message::SetLevel(80.0));
     demo.message(Message::SetInput("保留内容".into()));
     demo.message(Message::Navigate(Page::Overlays));
     demo.message(Message::Overlays(overlays::Message::Number(25.0)));
     demo.message(Message::Overlays(overlays::Message::Dialog));
-    assert!(
-        demo.overlays
-            .overlay(&demo.theme(), &[], demo.overlays.level)
-            .is_some()
-    );
-    for (i, page) in Page::ALL.into_iter().enumerate() {
-        let event = ActionEvent {
-            source: zui::types::NodeId(1),
-            action: WidgetAction::new(ActionId(900 + i as u64), zui::widgets::ButtonActivated),
-        };
-        demo.message(demo.map_action(&event).unwrap());
+    assert!(demo.overlays.overlay(&demo.theme(), &[]).is_some());
+    for page in Page::ALL {
+        demo.message(Message::Navigate(page));
         assert_eq!(demo.page, page);
-        assert!(
-            demo.overlays
-                .overlay(&demo.theme(), &[], demo.overlays.level)
-                .is_none()
-        );
+        assert!(demo.overlays.overlay(&demo.theme(), &[]).is_none());
         let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
         find(&tree, &format!("page-{}", page.key()));
     }
@@ -445,6 +427,7 @@ fn navigation_preserves_page_values_and_closes_popups() {
 #[test]
 fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
     use zui::api::action::WidgetAction;
+    use zui::widgets::{ButtonActivated, SliderChanged};
     let mut demo = Demo::new(Vec::new(), None);
     demo.message(Message::Navigate(Page::Bindings));
     let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
@@ -492,14 +475,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
     assert!(!demo.view_is_dirty());
     demo.message(Message::Navigate(Page::Bindings));
     let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
-    let theme = find(&tree, "toggle-theme");
-    demo.action(
-        &ActionEvent {
-            source: theme,
-            action: WidgetAction::new(ActionId(1), ButtonActivated),
-        },
-        &zui_app::view_context(&tree),
-    );
+    demo.message(Message::ToggleTheme);
     assert!(demo.light);
     assert!(demo.bindings.component().light.get());
     assert!(
@@ -678,6 +654,31 @@ mod basic_controls {
         assert!(host.model().light);
         assert!(host.tree().contains(increment));
         assert!(host.tree().contains(decrement));
+        assert_eq!(host.model().basic.level, 90.0);
+
+        use zui::platform::PointerButton;
+        for page in [Page::Composition, Page::Basic] {
+            host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
+                .unwrap();
+            let node = find(host.tree(), &format!("nav-{}", page.key()));
+            let bounds = host.tree().presented_bounds(node).unwrap();
+            for pressed in [true, false] {
+                host.update(
+                    WindowEvent::Input(InputEvent::PointerButton {
+                        button: PointerButton::Primary,
+                        pressed,
+                        position: Some(zui::types::Point::new(
+                            bounds.origin.x + 8.0,
+                            bounds.origin.y + 8.0,
+                        )),
+                    }),
+                    metrics,
+                    Duration::ZERO,
+                )
+                .unwrap();
+            }
+            assert_eq!(host.model().page, page);
+        }
         assert_eq!(host.model().basic.level, 90.0);
     }
 }

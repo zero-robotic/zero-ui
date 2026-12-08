@@ -4,6 +4,7 @@ pub use context::{ViewContext, view_context};
 #[cfg(feature = "clipboard")]
 pub mod clipboard;
 mod ime;
+pub mod messages;
 mod refresh;
 pub use refresh::{PhaseTiming, RefreshMetrics, RefreshPhase};
 mod presenter;

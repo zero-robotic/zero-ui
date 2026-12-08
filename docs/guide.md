@@ -54,18 +54,18 @@ CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注�
 
 ```rust,ignore
 use zui::prelude::*;
-use zui::app::reactive::ReactiveApplication;
-use zui::widgets::{ButtonView, TextView, column};
 
-let mut desktop = Desktop::default();
-let families = desktop.resolve_families(&[])?; // system-fonts
-let model = ReactiveApplication::new(|scope, events| {
-    Counter::create(scope, events, families) // 业务组件
-});
-desktop.run(WindowConfig::default(), Backend::default(), model)?;
+#[derive(Clone, Copy)]
+struct Increment;
+
+Desktop::application(0_u64)
+    .title("计数器")
+    .update(|count, Increment| *count = count.saturating_add(1))
+    .view(|count, ui| ui.button(format!("计数：{count}"), Increment))
+    .run()?;
 ```
 
-完整可运行组件见 `examples/minimal`，应用代码只依赖 `zui`。Desktop 持有自己的文字服务。关闭系统字体时可用 `desktop.register_font(...)` 注册字体，使用 `with_limits` 设置树预算。`host` 返回 `DesktopHost`，支持自定义驱动、离屏绘制和只读界面查询。
+完整应用见 [minimal](../examples/minimal/README.md)。`Desktop::application` 持有自己的文字服务，开启系统字体后自动选择字体族，应用也可用 `.font(bytes)?` 加载自带字体。`.host()` 可用于离屏绘制、自定义驱动和只读界面查询。`Desktop::host` 与 `Desktop::with_limits` 仍可用于手动装配宿主及设置树预算。
 
 常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui-app` 的 `WidgetHost` 和 `zui-core` 的 `Tree`。
 
@@ -73,21 +73,20 @@ desktop.run(WindowConfig::default(), Backend::default(), model)?;
 
 ## 应用状态与绑定
 
-推荐应用范式是声明式 View、有明确作用域的类型化状态、属性绑定与类型化事件。`zui-app::reactive` 适配现有 `ViewApplication` / `WidgetHost`，继续使用保留式控件树、原有布局与渲染管线。旧应用的 `map_action` / `message` 不需要迁移。
+`Desktop::application` 适用于普通 Rust 状态和类型化消息。收到消息后，宿主从当前状态重新描述界面，保留式控件树继续复用原有节点及其本地状态。需要共享字段、派生值、局部刷新或后台任务时，可用 `ReactiveApplication`、`Scope`、`Events` 和 `Region`。
 
-### 从最小应用开始
+### 类型化控件
 
-`ReactiveApplication::new` 调用一次创建闭包，传入 `Scope` 与 `Events<Model>`。组件实现 `Component::view` 描述界面；窗口关闭已有默认处理。状态和事件在创建阶段建立，视图构建只读取与描述。
+`ui.heading`、`ui.text` 和 `ui.button` 使用应用配置的主题与字体。已有控件可通过 `ui.control` 接入。通用入口会分配动作标识，`.on` 处理控件的类型化事件，`.on_value` 只处理 `ValueView` 的值变更。主题、样式和当前值仍通过原有控件配置传入。
 
 ```rust,ignore
-let count = scope.property(0_u64);
-let increment = events.on(|model: &mut Counter, _: &ButtonActivated| {
-    model.count.set(model.count.get() + 1).unwrap();
-    ViewAction::default()
-});
+ui.control(|action| SliderView::themed(&theme, range, settings.size, action))
+    .on_value(Message::SetSize)
 ```
 
-在 `view` 中读取 `count.get()` 即登记依赖。`increment.view(|action| ButtonView::themed(..., action))` 用类型化事件构造按钮；不需要自行分配 ActionId、匹配不透明载荷或发送重建消息。完整可运行代码见 [minimal](../examples/minimal/README.md)。
+同一个控件描述用于列表时，用 `.keyed(item.id)` 同时指定视图和消息路由的稳定身份。对使用快捷入口或组合控件的列表，可用 `ui.scoped(item.id, |ui| ...)` 区分路由，并给列表项根视图设置同一个业务键。
+
+组合控件可使用 `ui.route(build, map)`，由构建闭包把动作标识交给原有组件。若同一个标识承载多种事件，可用 `ui.route_actions(build, ActionRoutes::default().on(...).on(...))` 为各类型分别注册转换。现有 `ViewApplication` 可以按页面使用 `MessageRoutes`，在 `view_committed` 中提交对应的路由，在处理动作时通过 `resolve` 取得消息。数据页展示了表格、树、分栏和多行输入的接入方式。 [数据页源码](../examples/widgets/src/pages/data.rs)
 
 ### 状态归属和访问权限
 
@@ -119,6 +118,33 @@ number.view(|value, action| NumberInputView::themed(&theme, value, range, famili
 公共契约 `ActionView` 描述主要动作类型，`ValueView` 描述可控值和哪些动作请求修改它。当前按钮、滑块、数值输入、复选框、开关、切换按钮、单选组与文本输入已接入相应契约。第三方控件也能自行实现这些契约，核心无需注册或识别其类型。带显式构建错误的 Stepper，以及复合控件的弹层和多个动作，继续使用原有公开构建/动作接口，不隐藏它们的错误处理。
 
 数值输入中的 `-` 等未完成/无效文本留在控件内部，只有合法提交改变属性。文本输入的 Changed 更新绑定，Submitted / Rejected 不被误当作新值。若提交需要触发业务操作，可注册类型化事件处理器并明确区分动作。
+
+### 表单草稿与集中保存
+
+需要在同一页面维护多个字段、校验并统一保存时，在组件创建阶段建立 `FormSession<T>`。组件持有草稿和最近一次确认的值，业务提供校验与持久化。每个字段创建一次 `session.field(...)`，同一字段的多个编辑器或预览复用这个句柄。
+
+```rust,ignore
+let form = FormSession::new(scope, settings);
+let name = form.field(|data| &data.name, |data| &mut data.name);
+let size = form.field(|data| &data.font_size, |data| &mut data.font_size);
+let name_input = name.bind::<TextInputView, _>(events);
+let size_slider = size.bind::<SliderView, _>(events);
+
+// 在视图中，名称只在保存时由业务读取，预览仍实时观察字号。
+let name_view = name_input.local_view(|text, action, revision| {
+    let mut input = TextInputView::themed(&theme, text, families.clone(), action);
+    input.revision = revision;
+    input
+});
+let size_view = size_slider.view(|value, action| {
+    SliderView::themed(&theme, range, value, action)
+});
+```
+
+- `view` 和 `configured` 订阅单个字段，适用于受控控件和实时联动。`local_view` 适用于普通文本框等已经在控件内部处理即时编辑的控件。它仍接收 `Changed` 来收集草稿，单次编辑不会让只观察其他字段的视图重建。第三个参数用于取消和换记录时明确重置文本缓冲。需要在外部整体替换记录时调用 `reset`。
+- 在保存事件中调用 `form.save(&tasks, |model| &model.form, validate, persist)`。校验在 UI 线程运行，持久化闭包在后台只读取提交快照。自行选择执行器时可以用 `begin` 和 `finish` 管理同一提交。任务与表单应关联同一组件作用域。
+- `status().errors()` 可获取表单和字段错误。使用 `FormView::build_with_errors` 按字段 Key 显示错误。成功回执更新最近确认值，保留提交后继续修改的草稿；较旧草稿的失败回执不会覆盖当前错误。切换记录会使旧回执失效，已发出的持久化请求仍由业务按记录标识处理。
+- `cancel` 恢复最近确认值。视图可以显式调用 `is_dirty` 来实时控制保存按钮，这会订阅整份草稿。只需提交时读取值的页面，可以让保存按钮保持可用并在提交时校验。默认文本框和原有 `Property` 绑定的行为保持一致。
 
 ### 派生状态和更新边界
 
@@ -473,7 +499,7 @@ MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展
 
 | 场景 | 调用入口 |
 | --- | --- |
-| 普通桌面应用 | 使用 `Desktop::run`，应用实现 `ViewApplication`，或通过 `ReactiveApplication` 装配 `Component`。 |
+| 普通桌面应用 | 使用 `Desktop::application` 装配状态、更新函数和视图。也可用 `Desktop::run` 运行自定义的 `ViewApplication`。 |
 | 离屏快照 | 使用 `Desktop::host` 构建宿主，再调用 `Application::draw` 生成场景。`WidgetHost::draw` 不推进控件定时。 |
 | 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
 | 替换布局或文字服务 | 显式依赖底层 `zui-app`，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |

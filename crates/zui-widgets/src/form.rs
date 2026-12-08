@@ -1,6 +1,6 @@
 //! Form presentation only: applications own validation and field values.
 use crate::{TextView, column, grid};
-use alloc::{string::String, vec::Vec};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use zui_api::{
     layout::{Dimension, Edges, Track},
     view::View,
@@ -46,6 +46,25 @@ impl FormView {
         }
     }
     pub fn build(self, fields: Vec<FormField>) -> View {
+        self.build_fields(fields)
+    }
+
+    /// Apply submission errors by field key while building the normal form.
+    /// Fields absent from the map keep their own error message.
+    pub fn build_with_errors(
+        self,
+        fields: Vec<FormField>,
+        errors: &BTreeMap<String, String>,
+    ) -> View {
+        self.build_fields(fields.into_iter().map(|mut field| {
+            if let Some(error) = errors.get(&field.key) {
+                field.error = Some(error.clone());
+            }
+            field
+        }))
+    }
+
+    fn build_fields(self, fields: impl IntoIterator<Item = FormField>) -> View {
         let mut rows = Vec::new();
         for field in fields {
             let mut label = TextView::themed(
