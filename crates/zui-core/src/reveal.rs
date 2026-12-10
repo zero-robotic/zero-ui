@@ -77,17 +77,11 @@ impl Tree {
                 content_bounds: content_bounds(parent_node, bounds),
             };
             let invalidated = parent_node.widget.reveal_child(context, area);
-            if invalidated {
-                self.presentation_cache.invalidate();
-                self.paint_dirty.insert(parent);
-            }
-            self.dirty = self.dirty.max(if invalidated {
-                Invalidation::Paint
-            } else {
-                Invalidation::None
-            });
-            changed |= invalidated;
             let after = parent_node.widget.child_viewport(context);
+            if invalidated {
+                self.invalidate_node(parent, Invalidation::Paint);
+                changed = true;
+            }
             if !after.translation.is_finite() || after.clip.is_some_and(|clip| !clip.is_valid()) {
                 return Err(TreeError::InvalidChildViewport(parent));
             }

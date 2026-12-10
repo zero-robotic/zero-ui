@@ -201,6 +201,10 @@ impl Button {
     }
 }
 impl Widget for Button {
+    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
+        zui_api::widget::WidgetCapabilities::STATIC
+    }
+
     fn enabled(&self) -> bool {
         !self.properties.disabled
     }

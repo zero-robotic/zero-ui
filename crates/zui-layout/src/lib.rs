@@ -53,15 +53,13 @@ impl LayoutEngine for TaffyLayout {
         }
         // Take before validation: a failed pass must never publish reusable caches.
         let mut nodes = core::mem::take(&mut self.nodes);
-        let mut visited = std::collections::BTreeSet::new();
         let mut order = Vec::new();
-        let mut dirty = std::collections::BTreeSet::new();
-        let mut pending = vec![(root, 1, false)];
-        while let Some((id, depth, stacked)) = pending.pop() {
-            if visited.contains(&id) {
+        let mut pending = vec![(root, None, 1, false)];
+        while let Some((id, parent, depth, stacked)) = pending.pop() {
+            if nodes.get(&id).is_some_and(|entry| entry.visited) {
                 return Err(LayoutError::RepeatedNode(id));
             }
-            if visited.len() >= self.limits.max_nodes || depth > self.limits.max_depth {
+            if order.len() >= self.limits.max_nodes || depth > self.limits.max_depth {
                 return Err(LayoutError::BudgetExceeded);
             }
             let node = tree.node(id).ok_or(LayoutError::MissingNode(id))?;
@@ -69,7 +67,7 @@ impl LayoutEngine for TaffyLayout {
                 > self
                     .limits
                     .max_nodes
-                    .saturating_sub(visited.len() + pending.len())
+                    .saturating_sub(order.len() + pending.len())
                 || node.style.columns.len() > self.limits.max_tracks_per_axis
                 || node.style.rows.len() > self.limits.max_tracks_per_axis
                 || (node.style.kind == LayoutKind::Stack && self.limits.max_tracks_per_axis == 0)
@@ -105,33 +103,36 @@ impl LayoutEngine for TaffyLayout {
                 entry.ratio = ratio;
                 entry.stacked = stacked;
                 nodes.insert(id, entry);
-                dirty.insert(id);
             }
             let entry = nodes.get_mut(&id).expect("prepared node");
             let key = tree.cache_key(id);
-            if key.is_none() || entry.key != key || entry.children != node.children {
-                dirty.insert(id);
-            }
+            entry.dirty =
+                !same_style || key.is_none() || entry.key != key || entry.children != node.children;
+            entry.visited = true;
             entry.key = key;
             if entry.children != node.children {
                 entry.children = node.children.to_vec();
             }
-            visited.insert(id);
-            order.push(id);
-            pending.extend(
-                node.children
-                    .iter()
-                    .rev()
-                    .map(|child| (*child, depth + 1, node.style.kind == LayoutKind::Stack)),
-            );
+            order.push((id, parent));
+            pending.extend(node.children.iter().rev().map(|child| {
+                (
+                    *child,
+                    Some(id),
+                    depth + 1,
+                    node.style.kind == LayoutKind::Stack,
+                )
+            }));
         }
-        nodes.retain(|id, _| visited.contains(id));
-        // A changed descendant invalidates ancestors, while sibling caches remain.
-        for id in order.into_iter().rev() {
+        nodes.retain(|_, entry| core::mem::take(&mut entry.visited));
+        // Reverse traversal visits children before parents. Only dirty children
+        // propagate, so unchanged siblings retain their measurement caches.
+        for (id, parent) in order.into_iter().rev() {
             let entry = nodes.get_mut(&id).expect("validated node");
-            if dirty.contains(&id) || entry.children.iter().any(|id| dirty.contains(id)) {
+            if entry.dirty {
                 entry.cache.clear();
-                dirty.insert(id);
+                if let Some(parent) = parent {
+                    nodes.get_mut(&parent).expect("validated parent").dirty = true;
+                }
             }
         }
         let mut adapter = adapter::Adapter {

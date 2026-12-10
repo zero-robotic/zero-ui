@@ -43,10 +43,11 @@ impl ViewAction {
 }
 
 /// Description chosen at the coalesced rebuild boundary. Applications may select
-/// one affected subtree, or the root when changes span independent branches.
+/// independently affected subtrees, or a complete root description.
 pub enum ViewUpdate {
     Root(View),
     Subtree { root: NodeId, view: View },
+    Subtrees(Vec<(NodeId, View)>),
 }
 
 /// Application-owned state and typed messages. Only unhandled window input is
@@ -128,6 +129,7 @@ pub struct WidgetHost<M, L, T> {
     layout: L,
     text: T,
     rebuild: bool,
+    retry_root: bool,
     ime: Option<ImeRequest>,
     clipboard: Box<dyn zui_api::clipboard::Clipboard>,
     next_frame: Option<Duration>,
@@ -143,6 +145,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             layout,
             text,
             rebuild: false,
+            retry_root: false,
             ime: None,
             clipboard: Box::new(zui_api::clipboard::UnavailableClipboard),
             next_frame: None,
@@ -179,19 +182,28 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         self.rebuild |= self.model.view_is_dirty();
         if self.rebuild {
             let started = self.profiler.start();
-            let update = self.model.view_update(&self.view_context());
+            // Observing a region consumes its dirty state while building the view.
+            // If validation failed, retry from authoritative model state.
+            let update = if self.retry_root {
+                ViewUpdate::Root(self.model.view())
+            } else {
+                self.model.view_update(&self.view_context())
+            };
             self.profiler.finish(RefreshPhase::View, started);
             let started = self.profiler.start();
             let result = match update {
+                ViewUpdate::Subtrees(updates) => self.tree.reconcile_subtrees(updates),
                 ViewUpdate::Root(view) => self.tree.reconcile(view),
                 ViewUpdate::Subtree { root, view } => self.tree.reconcile_subtree(root, view),
             };
             self.profiler.finish(RefreshPhase::Reconcile, started);
             if let Err(error) = result {
+                self.retry_root = true;
                 self.ime = None;
                 self.next_frame = None;
                 return Err(error);
             }
+            self.retry_root = false;
             self.model.view_committed();
             self.rebuild = false;
         }

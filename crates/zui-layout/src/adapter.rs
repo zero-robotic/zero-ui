@@ -3,6 +3,9 @@ use taffy::{CacheTree, LayoutPartialTree};
 use zui_api::layout::{AvailableSpace, LayoutError, LayoutKind, LayoutTree, MeasureInput, NodeId};
 
 pub(crate) struct Entry {
+    /// Scratch flags for the current compute pass. Published entries are unvisited.
+    pub visited: bool,
+    pub dirty: bool,
     pub kind: LayoutKind,
     pub style: taffy::Style,
     pub cache: taffy::Cache,
@@ -17,6 +20,8 @@ pub(crate) struct Entry {
 impl Entry {
     pub fn new(kind: LayoutKind, style: taffy::Style) -> Self {
         Self {
+            visited: false,
+            dirty: true,
             kind,
             style,
             cache: taffy::Cache::new(),

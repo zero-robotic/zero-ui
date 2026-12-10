@@ -37,11 +37,7 @@ impl Tree {
                 .expect("layout node")
                 .widget
                 .children_prepared(context, &children)?;
-            self.dirty = self.dirty.max(invalidation);
-            if invalidation != zui_api::widget::Invalidation::None {
-                self.presentation_cache.invalidate();
-                self.paint_dirty.insert(id);
-            }
+            self.invalidate_node(id, invalidation);
         }
         Ok(())
     }

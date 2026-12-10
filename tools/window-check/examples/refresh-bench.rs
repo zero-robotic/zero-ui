@@ -42,6 +42,8 @@ fn main() {
         "burst32",
         "pointer32",
         "virtual_idle",
+        "two_labels_root",
+        "two_labels_scoped",
     ] {
         let mut text = zui_text::ParleyText::default();
         let families = text

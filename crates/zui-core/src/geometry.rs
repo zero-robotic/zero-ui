@@ -1,5 +1,5 @@
 use crate::{Tree, TreeError, presentation::Presentation, tree::Node};
-use alloc::collections::BTreeMap;
+use alloc::{collections::BTreeMap, vec::Vec};
 use zui_api::{
     layout::{LayoutBox, LayoutEngine, LayoutError, LayoutNode, LayoutTree, MeasureInput},
     text::{TextError, TextLayout, TextRequest, TextService},
@@ -16,7 +16,7 @@ pub struct Hit {
 
 struct LayoutAdapter<'a> {
     nodes: &'a mut BTreeMap<NodeId, Node>,
-    outputs: BTreeMap<NodeId, LayoutBox>,
+    outputs: Vec<(NodeId, LayoutBox)>,
     invalid: bool,
     text: &'a mut dyn TextService,
 }
@@ -49,14 +49,23 @@ impl LayoutTree for LayoutAdapter<'_> {
             })
     }
     fn set_layout(&mut self, id: NodeId, layout: LayoutBox) {
-        if !self.nodes.contains_key(&id)
+        let Some(node) = self.nodes.get_mut(&id) else {
+            self.invalid = true;
+            return;
+        };
+        if self
+            .outputs
+            .get(node.layout_output)
+            .is_some_and(|(seen, _)| *seen == id)
             || !layout.bounds.is_valid()
             || !layout.scroll_extent.is_valid()
             || layout.scroll_extent.width < layout.bounds.size.width
             || layout.scroll_extent.height < layout.bounds.size.height
-            || self.outputs.insert(id, layout).is_some()
         {
             self.invalid = true;
+        } else {
+            node.layout_output = self.outputs.len();
+            self.outputs.push((id, layout));
         }
     }
 }
@@ -150,15 +159,17 @@ impl Tree {
         if !viewport.is_valid() {
             return Err(LayoutError::InvalidViewport.into());
         }
-        for (&id, node) in &mut self.nodes {
-            if self.text_epoch != Some(epoch) || self.paint_dirty.contains(&id) {
+        if self.text_epoch != Some(epoch) {
+            for node in self.nodes.values_mut() {
+                node.needs_prepare = true;
                 node.layout_cache_key = Default::default();
             }
         }
         self.presentation_cache.invalidate();
+        let output_count = self.nodes.len();
         let mut adapter = LayoutAdapter {
             nodes: &mut self.nodes,
-            outputs: BTreeMap::new(),
+            outputs: Vec::with_capacity(output_count),
             invalid: false,
             text,
         };
@@ -166,25 +177,26 @@ impl Tree {
         if adapter.invalid || adapter.outputs.len() != adapter.nodes.len() {
             return Err(TreeError::IncompleteLayout);
         }
-        for (&id, layout) in &adapter.outputs {
-            let node = adapter.nodes.get_mut(&id).expect("validated layout node");
-            if node.layout != *layout {
+        for (&id, node) in &mut *adapter.nodes {
+            let layout = adapter.outputs[node.layout_output].1;
+            if node.layout != layout {
+                node.needs_prepare = true;
                 self.paint_dirty.insert(id);
+            }
+            if node.capabilities.cacheable_prepare && !node.needs_prepare {
+                continue;
             }
             let content_size = content_bounds(node, layout.bounds).size;
             node.widget.prepare(PrepareContext {
                 id,
-                layout: *layout,
+                layout,
                 content_size,
                 text: adapter.text,
             })?;
         }
-        for (id, layout) in adapter.outputs {
-            adapter
-                .nodes
-                .get_mut(&id)
-                .expect("validated layout node")
-                .layout = layout;
+        for node in adapter.nodes.values_mut() {
+            node.layout = adapter.outputs[node.layout_output].1;
+            node.needs_prepare = false;
         }
         self.viewport = Some(viewport);
         self.text_epoch = Some(epoch);

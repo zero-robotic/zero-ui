@@ -13,6 +13,10 @@ use zui_api::{
 use zui_types::{NodeId, Size};
 
 pub(crate) struct Node {
+    pub capabilities: zui_api::widget::WidgetCapabilities,
+    pub needs_prepare: bool,
+    /// Index into the current layout pass, verified against the emitted node ID.
+    pub layout_output: usize,
     pub marker: Option<zui_api::view::ViewMarker>,
     pub key: Option<Key>,
     pub layout_cache_key: zui_api::layout::LayoutCacheKey,
@@ -45,6 +49,7 @@ pub enum TreeError {
     MissingNode(NodeId),
     NotFocusable(NodeId),
     RootMutation,
+    OverlappingSubtrees,
     LeafHasChildren,
     InvalidOrder,
     ConflictingChildOwnership,
@@ -79,6 +84,8 @@ impl From<LayoutError> for TreeError {
 /// IDs are scoped to one tree and never reused during its lifetime. Topology can
 /// only change through validated operations; callers cannot mutate child arrays.
 pub struct Tree {
+    pub(crate) animation_nodes: BTreeSet<NodeId>,
+    pub(crate) scope_candidates: Option<Vec<NodeId>>,
     pub(crate) presentation_cache: crate::presentation::PresentationCache,
     pub(crate) paint_dirty: BTreeSet<NodeId>,
     pub(crate) paint_cache: crate::paint_cache::PaintCache,
@@ -107,6 +114,9 @@ impl Tree {
         let node = Node {
             marker: None,
             key: None,
+            capabilities: widget.capabilities(),
+            needs_prepare: true,
+            layout_output: 0,
             layout_cache_key: Default::default(),
             parent: None,
             children: Vec::new(),
@@ -117,7 +127,9 @@ impl Tree {
             layout: LayoutBox::default(),
             clip: false,
         };
-        Ok(Self {
+        let mut tree = Self {
+            animation_nodes: BTreeSet::new(),
+            scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
             paint_cache: Default::default(),
@@ -130,8 +142,47 @@ impl Tree {
             viewport: None,
             text_epoch: None,
             focus_scopes: Vec::new(),
-        })
+        };
+        tree.register_callbacks(root);
+        Ok(tree)
     }
+    pub(crate) fn register_callbacks(&mut self, id: NodeId) {
+        let capabilities = self.nodes[&id].capabilities;
+        if capabilities.animation {
+            self.animation_nodes.insert(id);
+        }
+        if capabilities.focus_scope {
+            self.scope_candidates = None;
+        }
+    }
+
+    pub(crate) fn unmount(&mut self, id: NodeId) {
+        self.paint_cache.remove(id);
+        self.detach_input(id);
+        self.animation_nodes.remove(&id);
+        if self.nodes[&id].capabilities.focus_scope {
+            self.scope_candidates = None;
+        }
+        let mut node = self.nodes.remove(&id).expect("mounted node");
+        node.widget.lifecycle(id, Lifecycle::Unmounted);
+    }
+
+    pub(crate) fn invalidate_node(&mut self, id: NodeId, change: Invalidation) {
+        if change == Invalidation::None {
+            return;
+        }
+        let node = self.nodes.get_mut(&id).expect("mounted node");
+        if change == Invalidation::Layout {
+            node.needs_prepare = true;
+            node.layout_cache_key = Default::default();
+        }
+        if change == Invalidation::Layout || node.capabilities.dynamic_viewport {
+            self.presentation_cache.invalidate();
+        }
+        self.paint_dirty.insert(id);
+        self.dirty = self.dirty.max(change);
+    }
+
     pub fn root(&self) -> NodeId {
         self.root
     }
@@ -156,6 +207,7 @@ impl Tree {
         if invalidation == Invalidation::Layout {
             for node in self.nodes.values_mut() {
                 node.layout_cache_key = Default::default();
+                node.needs_prepare = true;
             }
         }
         self.dirty = self.dirty.max(invalidation);
@@ -233,6 +285,9 @@ impl Tree {
             Node {
                 marker: None,
                 key: None,
+                capabilities: widget.capabilities(),
+                needs_prepare: true,
+                layout_output: 0,
                 layout_cache_key: Default::default(),
                 parent: Some(parent),
                 children: Vec::new(),
@@ -249,10 +304,9 @@ impl Tree {
             .expect("validated parent")
             .children
             .insert(index, id);
+        self.register_callbacks(id);
         self.next_id = next;
-        self.presentation_cache.invalidate();
-        self.paint_dirty.insert(parent);
-        self.dirty = Invalidation::Layout;
+        self.invalidate_node(parent, Invalidation::Layout);
         Ok(id)
     }
     pub fn set_style(&mut self, id: NodeId, style: LayoutStyle) -> Result<(), TreeError> {
@@ -263,20 +317,16 @@ impl Tree {
             return Err(TreeError::LeafHasChildren);
         }
         if node.style != style {
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(id);
             node.style = style;
-            self.dirty = Invalidation::Layout;
+            self.invalidate_node(id, Invalidation::Layout);
         }
         Ok(())
     }
     pub fn set_clip(&mut self, id: NodeId, clip: bool) -> Result<(), TreeError> {
         let node = self.nodes.get_mut(&id).ok_or(TreeError::MissingNode(id))?;
         if node.clip != clip {
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(id);
             node.clip = clip;
-            self.dirty = self.dirty.max(Invalidation::Paint);
+            self.invalidate_node(id, Invalidation::Paint);
         }
         Ok(())
     }
@@ -292,12 +342,8 @@ impl Tree {
         let widget = (node.widget.as_mut() as &mut dyn Any)
             .downcast_mut::<W>()
             .ok_or(TreeError::TypeMismatch(id))?;
-        self.dirty = self.dirty.max(invalidation);
         update(widget);
-        if invalidation != Invalidation::None {
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(id);
-        }
+        self.invalidate_node(id, invalidation);
         self.prune_input();
         Ok(())
     }
@@ -309,13 +355,12 @@ impl Tree {
             return Err(TreeError::InvalidOrder);
         }
         if node.children != order {
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(parent);
+            self.scope_candidates = None;
+            self.invalidate_node(parent, Invalidation::Layout);
             self.nodes
                 .get_mut(&parent)
                 .expect("validated parent")
                 .children = order.to_vec();
-            self.dirty = Invalidation::Layout;
         }
         Ok(())
     }
@@ -361,29 +406,23 @@ impl Tree {
             .children
             .insert(index, id);
         self.nodes.get_mut(&id).expect("validated node").parent = Some(parent);
-        self.presentation_cache.invalidate();
-        self.paint_dirty.insert(old);
-        self.paint_dirty.insert(parent);
-        self.dirty = Invalidation::Layout;
+        self.scope_candidates = None;
+        self.invalidate_node(old, Invalidation::Layout);
+        self.invalidate_node(parent, Invalidation::Layout);
         Ok(())
     }
     pub fn remove(&mut self, id: NodeId) -> Result<(), TreeError> {
         let parent = self.get(id)?.parent.ok_or(TreeError::RootMutation)?;
         let subtree = self.subtree(id);
-        self.presentation_cache.invalidate();
-        self.paint_dirty.insert(parent);
+        self.invalidate_node(parent, Invalidation::Layout);
         self.nodes
             .get_mut(&parent)
             .expect("validated parent")
             .children
             .retain(|&child| child != id);
         for id in subtree.into_iter().rev() {
-            self.paint_cache.remove(id);
-            self.detach_input(id);
-            let mut node = self.nodes.remove(&id).expect("validated node");
-            node.widget.lifecycle(id, Lifecycle::Unmounted);
+            self.unmount(id);
         }
-        self.dirty = Invalidation::Layout;
         Ok(())
     }
 }

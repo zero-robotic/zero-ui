@@ -29,6 +29,8 @@ struct Plan {
 impl Tree {
     pub fn from_view(view: View, limits: TreeLimits) -> Result<Self, TreeError> {
         let mut tree = Self {
+            animation_nodes: BTreeSet::new(),
+            scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
             paint_cache: Default::default(),
@@ -61,12 +63,7 @@ impl Tree {
         self.root = plan.id;
         self.next_id = next_id;
         apply(self, plan, None, &mut report);
-        self.prune_input();
-        if report.created != 0 || report.removed != 0 {
-            self.dirty = Invalidation::Layout;
-        }
-        report.invalidation = self.dirty;
-        Ok(report)
+        Ok(self.finish_reconcile(report))
     }
 
     /// Reconcile one subtree using the same identity and validation rules as a
@@ -77,12 +74,11 @@ impl Tree {
         root: NodeId,
         view: View,
     ) -> Result<ReconcileReport, TreeError> {
-        let parent = self.get(root)?.parent;
-        if parent.is_none() {
+        let Some(parent) = self.get(root)?.parent else {
             return self.reconcile(view);
-        }
-        let parent = parent.unwrap();
+        };
         if let Some(key) = &view.key
+            && self.nodes[&root].key.as_ref() != Some(key)
             && self.nodes[&parent]
                 .children
                 .iter()
@@ -101,9 +97,102 @@ impl Tree {
         let mut next_id = self.next_id;
         let plan = plan(self, view, Some(root), &mut next_id)?;
         validate_planned(self, core::slice::from_ref(&plan), outside)?;
-        let replacement = plan.id;
         let mut report = ReconcileReport::default();
-        remove_unretained(self, old_nodes, core::slice::from_ref(&plan), &mut report);
+        self.next_id = next_id;
+        self.commit_subtree(root, parent, old_nodes, plan, &mut report);
+        Ok(self.finish_reconcile(report))
+    }
+
+    /// Validate the complete batch against the final tree budget and sibling keys
+    /// before invoking any widget callbacks. Targets must be disjoint.
+    pub fn reconcile_subtrees(
+        &mut self,
+        mut updates: Vec<(NodeId, View)>,
+    ) -> Result<ReconcileReport, TreeError> {
+        if updates.len() == 1 {
+            let (id, view) = updates.pop().expect("single update");
+            return self.reconcile_subtree(id, view);
+        }
+        let roots = self.validate_batch_targets(&updates)?;
+        let mut next_id = self.next_id;
+        let mut planned = Vec::with_capacity(updates.len());
+        let mut removed_count = 0;
+        let mut planned_count = 0;
+        for (root, view) in updates {
+            let parent = self.nodes[&root].parent.expect("non-root target");
+            let mut ancestor = Some(parent);
+            while let Some(id) = ancestor {
+                if roots.contains(&id) {
+                    return Err(TreeError::OverlappingSubtrees);
+                }
+                ancestor = self.nodes[&id].parent;
+            }
+            validate_forest(
+                core::slice::from_ref(&view),
+                self.depth(root),
+                0,
+                self.limits,
+            )?;
+            let plan = plan(self, view, Some(root), &mut next_id)?;
+            planned_count = validate_planned(self, core::slice::from_ref(&plan), planned_count)?;
+            let old = self.subtree(root);
+            removed_count += old.len();
+            planned.push((root, parent, old, plan));
+        }
+        if planned_count > self.limits.max_nodes - (self.len() - removed_count) {
+            return Err(TreeError::BudgetExceeded);
+        }
+        self.next_id = next_id;
+        let mut report = ReconcileReport::default();
+        for (root, parent, old, plan) in planned {
+            self.commit_subtree(root, parent, old, plan, &mut report);
+        }
+        Ok(self.finish_reconcile(report))
+    }
+
+    fn validate_batch_targets(
+        &self,
+        updates: &[(NodeId, View)],
+    ) -> Result<BTreeSet<NodeId>, TreeError> {
+        let mut roots = BTreeSet::new();
+        let mut new_keys = BTreeMap::new();
+        let mut rekeyed_parents = BTreeSet::new();
+        for (root, view) in updates {
+            let node = self.get(*root)?;
+            if !roots.insert(*root) || node.parent.is_none() {
+                return Err(TreeError::OverlappingSubtrees);
+            }
+            if node.key != view.key {
+                rekeyed_parents.insert(node.parent.expect("non-root target"));
+                new_keys.insert(*root, view.key.as_ref());
+            }
+        }
+        for parent in rekeyed_parents {
+            let mut keys = BTreeSet::new();
+            for id in &self.nodes[&parent].children {
+                if let Some(key) = new_keys
+                    .get(id)
+                    .copied()
+                    .unwrap_or(self.nodes[id].key.as_ref())
+                    && !keys.insert(key)
+                {
+                    return Err(TreeError::DuplicateKey(key.clone()));
+                }
+            }
+        }
+        Ok(roots)
+    }
+
+    fn commit_subtree(
+        &mut self,
+        root: NodeId,
+        parent: NodeId,
+        old_nodes: Vec<NodeId>,
+        plan: Plan,
+        report: &mut ReconcileReport,
+    ) {
+        let replacement = plan.id;
+        remove_unretained(self, old_nodes, core::slice::from_ref(&plan), report);
         if replacement != root {
             let siblings = &mut self
                 .nodes
@@ -114,17 +203,18 @@ impl Tree {
                 .iter_mut()
                 .find(|id| **id == root)
                 .expect("attached subtree") = replacement;
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(parent);
+            self.invalidate_node(parent, Invalidation::Layout);
         }
-        self.next_id = next_id;
-        apply(self, plan, Some(parent), &mut report);
+        apply(self, plan, Some(parent), report);
+    }
+
+    fn finish_reconcile(&mut self, mut report: ReconcileReport) -> ReconcileReport {
         self.prune_input();
         if report.created != 0 || report.removed != 0 {
             self.dirty = Invalidation::Layout;
         }
         report.invalidation = self.dirty;
-        Ok(report)
+        report
     }
 
     /// Replace one parent's child descriptions, preserving the parent and all
@@ -160,9 +250,8 @@ impl Tree {
         let mut report = ReconcileReport::default();
         remove_unretained(self, old_nodes, &plans, &mut report);
         if order != old_children {
-            self.presentation_cache.invalidate();
-            self.paint_dirty.insert(parent);
-            self.dirty = Invalidation::Layout;
+            self.scope_candidates = None;
+            self.invalidate_node(parent, Invalidation::Layout);
         }
         self.nodes
             .get_mut(&parent)
@@ -172,12 +261,7 @@ impl Tree {
         for plan in plans {
             apply(self, plan, Some(parent), &mut report);
         }
-        self.prune_input();
-        if report.created != 0 || report.removed != 0 {
-            self.dirty = Invalidation::Layout;
-        }
-        report.invalidation = self.dirty;
-        Ok(report)
+        Ok(self.finish_reconcile(report))
     }
 }
 
@@ -296,7 +380,7 @@ fn plan_children(
 }
 
 // Declared views omit realized owned descendants; include those before callbacks.
-fn validate_planned(tree: &Tree, plans: &[Plan], mut count: usize) -> Result<(), TreeError> {
+fn validate_planned(tree: &Tree, plans: &[Plan], mut count: usize) -> Result<usize, TreeError> {
     let mut pending: Vec<_> = plans.iter().collect();
     while let Some(plan) = pending.pop() {
         count = count.checked_add(1).ok_or(TreeError::BudgetExceeded)?;
@@ -310,7 +394,7 @@ fn validate_planned(tree: &Tree, plans: &[Plan], mut count: usize) -> Result<(),
         }
         pending.extend(&plan.children);
     }
-    Ok(())
+    Ok(count)
 }
 
 fn remove_unretained(
@@ -332,10 +416,7 @@ fn remove_unretained(
     }
     for id in old_nodes.into_iter().rev() {
         if !retained.contains(&id) {
-            tree.paint_cache.remove(id);
-            tree.detach_input(id);
-            let mut node = tree.nodes.remove(&id).expect("planned node");
-            node.widget.lifecycle(id, Lifecycle::Unmounted);
+            tree.unmount(id);
             report.removed += 1;
         }
     }
@@ -359,24 +440,19 @@ fn apply(tree: &mut Tree, plan: Plan, parent: Option<NodeId>, report: &mut Recon
         let invalidation = view
             .update_widget(node.widget.as_mut())
             .expect("type checked during planning");
-        tree.dirty = tree.dirty.max(invalidation);
-        if invalidation != Invalidation::None {
-            tree.presentation_cache.invalidate();
-            tree.paint_dirty.insert(id);
+        let mut change = invalidation;
+        if node.children != order {
+            tree.scope_candidates = None;
         }
         if node.style != view.style
             || node.children != order
             || node.child_ownership != view.child_ownership
             || node.layout_tag != view.layout_tag
         {
-            tree.presentation_cache.invalidate();
-            tree.paint_dirty.insert(id);
-            tree.dirty = Invalidation::Layout;
+            change = Invalidation::Layout;
         }
         if node.clip != view.clip {
-            tree.presentation_cache.invalidate();
-            tree.paint_dirty.insert(id);
-            tree.dirty = tree.dirty.max(Invalidation::Paint);
+            change = change.max(Invalidation::Paint);
         }
         node.marker = view.marker;
         node.layout_tag = view.layout_tag;
@@ -385,6 +461,7 @@ fn apply(tree: &mut Tree, plan: Plan, parent: Option<NodeId>, report: &mut Recon
         node.children = order;
         node.clip = view.clip;
         node.parent = parent;
+        tree.invalidate_node(id, change);
         report.reused += 1;
     } else {
         let mut widget = view.build_widget();
@@ -394,6 +471,9 @@ fn apply(tree: &mut Tree, plan: Plan, parent: Option<NodeId>, report: &mut Recon
             Node {
                 marker: view.marker,
                 key: view.key,
+                capabilities: widget.capabilities(),
+                needs_prepare: true,
+                layout_output: 0,
                 layout_cache_key: Default::default(),
                 parent,
                 children: order,
@@ -405,6 +485,7 @@ fn apply(tree: &mut Tree, plan: Plan, parent: Option<NodeId>, report: &mut Recon
                 layout: LayoutBox::default(),
             },
         );
+        tree.register_callbacks(id);
         tree.presentation_cache.invalidate();
         report.created += 1;
     }

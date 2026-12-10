@@ -119,19 +119,26 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
         self.observer.borrow().is_dirty() || region::is_dirty(&self.regions.borrow())
     }
     fn view_update(&self, tree: &ViewContext<'_>) -> ViewUpdate {
-        let mut dirty = Vec::new();
-        region::dirty(&self.regions.borrow(), &mut dirty);
-        if !self.force_root.get()
-            && !self.observer.borrow().is_dirty()
-            && dirty.len() == 1
-            && let Some(root) = region::locate(tree.tree, &dirty[0])
-        {
-            let view = dirty[0].render();
-            region::validate_mounts(&self.regions.borrow());
-            return ViewUpdate::Subtree { root, view };
+        if !self.force_root.get() && !self.observer.borrow().is_dirty() {
+            let mut dirty = Vec::new();
+            region::dirty(&self.regions.borrow(), &mut dirty);
+            // Resolve every marker before rendering mutates observer subscriptions.
+            if !dirty.is_empty()
+                && let Some(targets) = region::locate(tree.tree, &dirty)
+            {
+                let mut updates: Vec<_> = targets
+                    .into_iter()
+                    .zip(dirty)
+                    .map(|(root, region)| (root, region.render()))
+                    .collect();
+                region::validate_mounts(&self.regions.borrow());
+                if updates.len() == 1 {
+                    let (root, view) = updates.pop().expect("single region");
+                    return ViewUpdate::Subtree { root, view };
+                }
+                return ViewUpdate::Subtrees(updates);
+            }
         }
-        // Multiple independently dirty branches or explicit non-observable
-        // changes conservatively rebuild the root using the existing contract.
         ViewUpdate::Root(self.view())
     }
     fn action(&mut self, event: &ActionEvent, _: &ViewContext<'_>) -> ViewAction {

@@ -89,10 +89,40 @@ pub struct TextInputState {
     pub cursor_area: Rect,
 }
 
+/// Stable capabilities of a mounted widget. The conservative default supports
+/// arbitrary custom widgets, including scope changes driven by shared state.
+#[derive(Clone, Copy)]
+pub struct WidgetCapabilities {
+    pub animation: bool,
+    pub focus_scope: bool,
+    /// Paint invalidation can change the child transform or clip.
+    pub dynamic_viewport: bool,
+    /// Preparation depends only on Layout invalidation, geometry and font epoch.
+    pub cacheable_prepare: bool,
+}
+impl WidgetCapabilities {
+    pub const CONSERVATIVE: Self = Self {
+        animation: true,
+        focus_scope: true,
+        dynamic_viewport: true,
+        cacheable_prepare: false,
+    };
+    pub const STATIC: Self = Self {
+        animation: false,
+        focus_scope: false,
+        dynamic_viewport: false,
+        cacheable_prepare: true,
+    };
+}
+
 /// Persistent widget state lives in the implementing object. Layout style and
 /// child ownership live in the runtime. All drawing/hits use local coordinates.
 /// Services are borrowed only during callbacks, never retained.
 pub trait Widget: Any {
+    /// Queried once at mount. Declare capabilities for the entire widget lifetime.
+    fn capabilities(&self) -> WidgetCapabilities {
+        WidgetCapabilities::CONSERVATIVE
+    }
     /// Pure description query, called after valid layout only for views opting
     /// into widget-owned children. May run repeatedly while geometry converges.
     /// Return the complete desired set, using stable keys to retain local state.

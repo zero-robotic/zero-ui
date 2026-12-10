@@ -2,6 +2,7 @@
 //! to retained nodes; core transports markers as uninterpreted associations.
 use std::{
     cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
     rc::{Rc, Weak},
 };
 use zui_api::view::{View, ViewMarker};
@@ -87,17 +88,16 @@ pub(super) fn collect<T>(build: impl FnOnce() -> T) -> (T, Vec<Weak<RegionInner>
     let value = build();
     let mounts = MOUNTS.with_borrow_mut(|stack| stack.pop().unwrap());
     guard.0 = false;
-    let mut seen = Vec::new();
+    let mut seen = HashSet::new();
     validate(&mounts, &mut seen);
     (value, mounts)
 }
-fn validate(mounts: &[Weak<RegionInner>], seen: &mut Vec<*const RegionInner>) {
+fn validate(mounts: &[Weak<RegionInner>], seen: &mut HashSet<*const RegionInner>) {
     for mount in mounts {
         assert!(
-            !seen.contains(&mount.as_ptr()),
+            seen.insert(mount.as_ptr()),
             "a region cannot be mounted more than once"
         );
-        seen.push(mount.as_ptr());
         if let Some(region) = mount.upgrade() {
             validate(&region.children.borrow(), seen);
         }
@@ -121,25 +121,35 @@ pub(super) fn dirty(mounts: &[Weak<RegionInner>], output: &mut Vec<Rc<RegionInne
         }
     }
 }
-pub(super) fn locate(tree: &Tree, region: &RegionInner) -> Option<NodeId> {
-    if let Some(node) = region.node.get()
-        && tree.view_marker(node).ok().flatten() == Some(&region.marker)
-    {
-        return Some(node);
+/// Resolve all cold markers in one tree traversal. Cached locations still need
+/// an identity check because a region can be moved or replaced.
+pub(super) fn locate(tree: &Tree, regions: &[Rc<RegionInner>]) -> Option<Vec<NodeId>> {
+    let mut missing = HashMap::new();
+    for region in regions {
+        if region
+            .node
+            .get()
+            .and_then(|id| tree.view_marker(id).ok().flatten())
+            != Some(&region.marker)
+        {
+            region.node.set(None);
+            missing.insert(&region.marker, region);
+        }
     }
-    let mut todo = vec![tree.root()];
-    let mut found = None;
-    while let Some(node) = todo.pop() {
-        if tree.view_marker(node).ok().flatten() == Some(&region.marker) {
-            if found.is_some() {
+    if !missing.is_empty() {
+        let mut todo = vec![tree.root()];
+        while let Some(id) = todo.pop() {
+            if let Some(marker) = tree.view_marker(id).ok()?
+                && let Some(region) = missing.get(marker)
+                && region.node.replace(Some(id)).is_some()
+            {
+                region.node.set(None);
                 return None;
             }
-            found = Some(node);
+            todo.extend_from_slice(tree.children(id).ok()?);
         }
-        todo.extend_from_slice(tree.children(node).ok()?);
     }
-    region.node.set(found);
-    found
+    regions.iter().map(|region| region.node.get()).collect()
 }
 
 /// Pending property changes for one independently observed region.
@@ -163,5 +173,5 @@ pub(super) fn changes(mounts: &[Weak<RegionInner>], output: &mut Vec<RegionChang
     }
 }
 pub(super) fn validate_mounts(mounts: &[Weak<RegionInner>]) {
-    validate(mounts, &mut Vec::new());
+    validate(mounts, &mut HashSet::new());
 }

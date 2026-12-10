@@ -38,6 +38,11 @@ impl PartialEq for ViewMarker {
     }
 }
 impl Eq for ViewMarker {}
+impl core::hash::Hash for ViewMarker {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        core::ptr::hash(Arc::as_ptr(&self.0), state)
+    }
+}
 
 /// Implement alongside a widget to separate current properties from local state.
 /// `build` is called only for new instances. `update` must preserve local state

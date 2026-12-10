@@ -550,3 +550,46 @@ fn subtree_reconcile_respects_absolute_depth_and_total_budget() {
     assert_eq!(stats.borrow().updates, updates);
     assert_eq!(tree.len(), 3);
 }
+
+#[test]
+fn disjoint_updates_validate_the_final_keys_and_budget_before_callbacks() {
+    let stats = Shared::default();
+    let mut tree = Tree::from_view(
+        parent(&stats, vec![keyed(&stats, 1), keyed(&stats, 2)]),
+        TreeLimits {
+            max_nodes: 4,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ids = tree.children(tree.root()).unwrap().to_vec();
+    for (updates, error) in [
+        (
+            vec![(ids[0], keyed(&stats, 3)), (ids[1], keyed(&stats, 3))],
+            TreeError::DuplicateKey(Key::from(3_u64)),
+        ),
+        (
+            vec![
+                (ids[0], parent(&stats, vec![leaf(&stats, 3)])),
+                (ids[1], parent(&stats, vec![leaf(&stats, 4)])),
+            ],
+            TreeError::BudgetExceeded,
+        ),
+        (
+            vec![(ids[0], keyed(&stats, 3)), (ids[0], keyed(&stats, 4))],
+            TreeError::OverlappingSubtrees,
+        ),
+    ] {
+        assert_eq!(tree.reconcile_subtrees(updates), Err(error));
+        assert_eq!(tree.children(tree.root()).unwrap(), ids);
+        assert_eq!(stats.borrow().updates, 0);
+        assert_eq!(stats.borrow().lifecycle.len(), 3);
+    }
+    let report = tree
+        .reconcile_subtrees(vec![(ids[0], keyed(&stats, 2)), (ids[1], keyed(&stats, 1))])
+        .unwrap();
+    assert_eq!((report.created, report.removed), (2, 2));
+    let children = tree.children(tree.root()).unwrap();
+    assert_eq!(tree.key(children[0]).unwrap(), Some(&Key::from(2_u64)));
+    assert_eq!(tree.key(children[1]).unwrap(), Some(&Key::from(1_u64)));
+}

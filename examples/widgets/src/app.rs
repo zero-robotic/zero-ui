@@ -121,7 +121,8 @@ impl ViewApplication for Demo {
     fn view_update(&self, tree: &zui::app::ViewContext<'_>) -> ViewUpdate {
         if self.page == Page::Bindings
             && !self.force_root.get()
-            && let update @ ViewUpdate::Subtree { .. } = self.bindings.view_update(tree)
+            && let update @ (ViewUpdate::Subtree { .. } | ViewUpdate::Subtrees(_)) =
+                self.bindings.view_update(tree)
         {
             return update;
         }

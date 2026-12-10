@@ -210,3 +210,81 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
         132.0
     );
 }
+
+#[test]
+fn independent_reactive_regions_commit_together_without_rebuilding_the_root() {
+    use std::cell::Cell;
+    use zui_app::{
+        reactive::{Component, ReactiveApplication, Region},
+        state::Property,
+    };
+    struct Panels {
+        width: Property<u32>,
+        regions: [Region; 2],
+        root_builds: Cell<u32>,
+    }
+    impl Component for Panels {
+        fn view(&self) -> View {
+            self.root_builds.set(self.root_builds.get() + 1);
+            column(self.regions.iter().map(Region::view)).build()
+        }
+    }
+    let app = ReactiveApplication::new(|scope, _| {
+        let width = scope.property(10_u32);
+        let regions = std::array::from_fn(|index| {
+            let width = width.clone();
+            Region::new(move || {
+                let width = width.get();
+                column([])
+                    .keyed(if width == 0 { 0 } else { index as u64 })
+                    .style(|s| {
+                        s.width = Dimension::Length((width + index as u32) as f32);
+                    })
+                    .build()
+            })
+        });
+        Panels {
+            width,
+            regions,
+            root_builds: Cell::new(0),
+        }
+    });
+    let mut host = WidgetHost::new(
+        app,
+        zui_layout::TaffyLayout::default(),
+        ParleyText::default(),
+        Default::default(),
+    )
+    .unwrap();
+    let children = host.tree().children(host.tree().root()).unwrap().to_vec();
+    host.model().component().width.set(40).unwrap();
+    host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
+        .unwrap();
+    assert_eq!(host.model().component().root_builds.get(), 1);
+    for (index, &child) in children.iter().enumerate() {
+        assert_eq!(
+            host.tree().layout_box(child).unwrap().bounds.size.width,
+            40.0 + index as f64
+        );
+    }
+    // An invalid second proposal must leave both previous regions mounted.
+    host.model().component().width.set(0).unwrap();
+    assert!(
+        host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
+            .is_err()
+    );
+    assert_eq!(host.tree().children(host.tree().root()).unwrap(), children);
+    host.model().component().width.set(50).unwrap();
+    host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
+        .unwrap();
+    assert_eq!(host.model().component().root_builds.get(), 2);
+    assert_eq!(
+        host.tree()
+            .layout_box(children[1])
+            .unwrap()
+            .bounds
+            .size
+            .width,
+        51.0
+    );
+}

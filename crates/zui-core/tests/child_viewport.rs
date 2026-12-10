@@ -502,3 +502,66 @@ fn presentation_snapshot_is_reused_and_paint_only_scroll_invalidates_it() {
     tree.presented_bounds(child).unwrap();
     assert_eq!(calls.get(), count + 2);
 }
+
+#[test]
+fn static_widgets_reuse_geometry_and_preparation_until_inputs_change() {
+    use std::cell::Cell;
+    #[derive(Default)]
+    struct Calls {
+        viewport: Cell<usize>,
+        prepare: Cell<usize>,
+    }
+    struct Static(Rc<Calls>);
+    impl Widget for Static {
+        fn capabilities(&self) -> WidgetCapabilities {
+            WidgetCapabilities::STATIC
+        }
+        fn focus_scope(&self) -> bool {
+            panic!("static widget queried for a focus scope")
+        }
+        fn animate(&mut self, _: std::time::Duration) -> AnimationUpdate {
+            panic!("static widget polled for animation")
+        }
+        fn child_viewport(&self, _: PaintContext) -> ChildViewport {
+            self.0.viewport.set(self.0.viewport.get() + 1);
+            ChildViewport::default()
+        }
+        fn prepare(&mut self, _: PrepareContext) -> Result<(), LayoutError> {
+            self.0.prepare.set(self.0.prepare.get() + 1);
+            Ok(())
+        }
+        fn paint(&self, _: PaintContext, _: &mut Painter<'_>) {}
+    }
+    let calls = Rc::new(Calls::default());
+    let mut tree = Tree::new(
+        Static(calls.clone()),
+        LayoutStyle {
+            kind: LayoutKind::Column,
+            ..Default::default()
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let root = tree.root();
+    let child = tree
+        .insert(root, 0, Probe::default(), Default::default())
+        .unwrap();
+    let box_ = Rect::new(0., 0., 10., 10.);
+    let mut engine = FixedLayout(vec![(root, box_), (child, box_)]);
+    tree.layout(&mut engine, box_.size).unwrap();
+    tree.scene().unwrap();
+    let snapshots = calls.viewport.get();
+    tree.update_widget::<Static>(root, Invalidation::Paint, |_| {})
+        .unwrap();
+    tree.scene().unwrap();
+    assert_eq!(calls.viewport.get(), snapshots);
+    tree.advance_animations(std::time::Duration::ZERO).unwrap();
+    tree.update_widget::<Probe>(child, Invalidation::Layout, |_| {})
+        .unwrap();
+    tree.layout(&mut engine, box_.size).unwrap();
+    assert_eq!(calls.prepare.get(), 1);
+    tree.update_widget::<Static>(root, Invalidation::Layout, |_| {})
+        .unwrap();
+    tree.layout(&mut engine, box_.size).unwrap();
+    assert_eq!(calls.prepare.get(), 2);
+}

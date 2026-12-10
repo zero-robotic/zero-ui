@@ -79,6 +79,10 @@ impl ViewSpec for TextView {
     }
 }
 impl Widget for Text {
+    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
+        zui_api::widget::WidgetCapabilities::STATIC
+    }
+
     fn measure(&mut self, context: MeasureContext) -> Result<Size, LayoutError> {
         let input = context.input;
         let width = match (input.known_width, input.available_width) {

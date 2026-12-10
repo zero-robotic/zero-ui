@@ -23,7 +23,10 @@ impl Tree {
     ) -> Result<AnimationUpdate, TreeError> {
         let mut update = AnimationUpdate::default();
         let mut emitted = alloc::vec::Vec::new();
-        for (&id, node) in &mut self.nodes {
+        let mut changes = alloc::vec::Vec::new();
+        let mut error = None;
+        for &id in &self.animation_nodes {
+            let node = self.nodes.get_mut(&id).expect("mounted animator");
             let mut pending = alloc::vec::Vec::new();
             let frame = if emit_actions {
                 node.widget.animate_with_actions(elapsed, &mut pending)
@@ -35,19 +38,24 @@ impl Tree {
                     .into_iter()
                     .map(|action| zui_api::action::ActionEvent { source: id, action }),
             );
-            self.dirty = self.dirty.max(frame.invalidation);
             if frame.invalidation != zui_api::widget::Invalidation::None {
-                self.presentation_cache.invalidate();
-                self.paint_dirty.insert(id);
+                changes.push((id, frame.invalidation));
             }
             update.invalidation = update.invalidation.max(frame.invalidation);
             if let Some(deadline) = frame.next_frame {
                 if deadline <= elapsed {
-                    return Err(TreeError::InvalidAnimationDeadline(id));
+                    error = Some(TreeError::InvalidAnimationDeadline(id));
+                    break;
                 }
                 update.next_frame =
                     Some(update.next_frame.map_or(deadline, |old| old.min(deadline)));
             }
+        }
+        for (id, change) in changes {
+            self.invalidate_node(id, change);
+        }
+        if let Some(error) = error {
+            return Err(error);
         }
         actions.extend(emitted);
         Ok(update)

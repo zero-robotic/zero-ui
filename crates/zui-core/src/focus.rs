@@ -81,11 +81,7 @@ impl Tree {
                 candidate,
                 candidate_child: path.get(index + 1).copied(),
             });
-            self.dirty = self.dirty.max(response.invalidation);
-            if response.invalidation != zui_api::widget::Invalidation::None {
-                self.presentation_cache.invalidate();
-                self.paint_dirty.insert(id);
-            }
+            self.invalidate_node(id, response.invalidation);
             actions.extend(
                 response
                     .actions
@@ -122,11 +118,7 @@ impl Tree {
                     continue;
                 }
                 let response = node.widget.navigate_focus(navigation);
-                self.dirty = self.dirty.max(response.invalidation);
-                if response.invalidation != zui_api::widget::Invalidation::None {
-                    self.presentation_cache.invalidate();
-                    self.paint_dirty.insert(id);
-                }
+                self.invalidate_node(id, response.invalidation);
                 actions.extend(
                     response
                         .actions
@@ -170,11 +162,31 @@ impl Tree {
         }
     }
     pub(crate) fn sync_focus_scopes(&mut self) {
-        let scopes: Vec<_> = self
-            .subtree(self.root)
-            .into_iter()
-            .filter(|id| self.nodes[id].widget.enabled() && self.nodes[id].widget.focus_scope())
+        // Cache candidates in traversal order. A custom widget may toggle its
+        // active scope through shared state between any two input events.
+        if self.scope_candidates.is_none() {
+            self.scope_candidates = Some(
+                self.subtree(self.root)
+                    .into_iter()
+                    .filter(|id| self.nodes[id].capabilities.focus_scope)
+                    .collect(),
+            );
+        }
+        let candidates = self
+            .scope_candidates
+            .as_ref()
+            .expect("initialized scope order");
+        let scopes: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|id| {
+                let widget = &self.nodes[id].widget;
+                widget.enabled() && widget.focus_scope()
+            })
             .collect();
+        if scopes.is_empty() && self.focus_scopes.is_empty() {
+            return;
+        }
         let common = scopes
             .iter()
             .zip(&self.focus_scopes)

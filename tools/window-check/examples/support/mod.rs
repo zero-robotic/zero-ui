@@ -16,12 +16,12 @@ pub(crate) struct Model {
 }
 impl Model {
     fn label(&self, i: u64, theme: &Theme) -> View {
-        let value = if i == 0 && matches!(self.kind, "local_text" | "local_text_scoped" | "burst32")
-        {
-            self.value
-        } else {
-            i
+        let changes = match self.kind {
+            "local_text" | "local_text_scoped" | "burst32" => i == 0,
+            "two_labels_root" | "two_labels_scoped" => i == 0 || i == 119,
+            _ => false,
         };
+        let value = if changes { self.value } else { i };
         let mut label = TextView::themed(
             theme,
             format!("T{i:03}: {value:05}"),
@@ -47,6 +47,16 @@ impl Model {
 impl ViewApplication for Model {
     type Message = ();
     fn view_update(&self, tree: &zui_app::ViewContext<'_>) -> zui_app::ViewUpdate {
+        if self.kind == "two_labels_scoped" {
+            let grid = tree.children(tree.root()).unwrap()[0];
+            let labels = tree.children(grid).unwrap();
+            return zui_app::ViewUpdate::Subtrees(
+                [0, 119]
+                    .into_iter()
+                    .map(|i| (labels[i], self.label(i as u64, &Theme::dark())))
+                    .collect(),
+            );
+        }
         if self.kind == "local_text_scoped" {
             let grid = tree.children(tree.root()).unwrap()[0];
             let root = tree.children(grid).unwrap()[0];

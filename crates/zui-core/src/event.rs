@@ -304,11 +304,7 @@ impl Tree {
                     &WidgetEvent::Input(localized),
                     services,
                 );
-                self.dirty = self.dirty.max(response.invalidation);
-                if response.invalidation != Invalidation::None {
-                    self.presentation_cache.invalidate();
-                    self.paint_dirty.insert(id);
-                }
+                let requester_enabled = node.widget.enabled();
                 handled |= response.handled;
                 actions.extend(
                     response
@@ -319,9 +315,7 @@ impl Tree {
                 if requests.capture.is_none() {
                     match response.capture {
                         CaptureRequest::Capture
-                            if mouse
-                                && node.widget.enabled()
-                                && !self.events.buttons.is_empty() =>
+                            if mouse && requester_enabled && !self.events.buttons.is_empty() =>
                         {
                             requests.capture = Some(Some(id))
                         }
@@ -331,7 +325,7 @@ impl Tree {
                         _ => {}
                     }
                 }
-                let requester_enabled = node.widget.enabled();
+                self.invalidate_node(id, response.invalidation);
                 if requests.focus.is_none() {
                     let candidate = match response.focus {
                         FocusRequest::Focus => Some(id),
@@ -422,11 +416,7 @@ impl Tree {
                 &event,
             );
             // Ownership requests from notifications are ignored to avoid recursive transfers.
-            self.dirty = self.dirty.max(response.invalidation);
-            if response.invalidation != Invalidation::None {
-                self.presentation_cache.invalidate();
-                self.paint_dirty.insert(id);
-            }
+            self.invalidate_node(id, response.invalidation);
         }
     }
     pub(crate) fn set_focus(&mut self, focus: Option<NodeId>) {

@@ -152,6 +152,10 @@ pub fn grid(
 
 struct Surface(Option<Color>, Option<Color>, u16);
 impl Widget for Surface {
+    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
+        zui_api::widget::WidgetCapabilities::STATIC
+    }
+
     fn paint(&self, context: PaintContext, painter: &mut Painter<'_>) {
         if let Some(color) = self.0 {
             painter.fill(
