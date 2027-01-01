@@ -82,12 +82,14 @@ struct Registry<M> {
 pub struct Events<M> {
     registry: Rc<Registry<M>>,
     scope: ScopeToken,
+    active: Option<Rc<dyn Fn() -> bool>>,
 }
 impl<M> Clone for Events<M> {
     fn clone(&self) -> Self {
         Self {
             registry: self.registry.clone(),
             scope: self.scope.clone(),
+            active: self.active.clone(),
         }
     }
 }
@@ -99,13 +101,24 @@ impl<M: 'static> Events<M> {
                 handlers: RefCell::new(BTreeMap::new()),
             }),
             scope: scope.token(),
+            active: None,
         }
     }
     /// Share routing while tying new registrations to a child component's scope.
     pub fn scoped(&self, scope: &Scope) -> Self {
         Self {
-            registry: self.registry.clone(),
             scope: scope.token(),
+            ..self.clone()
+        }
+    }
+    /// Temporarily suppress input to a mounted component without destroying its subscriptions.
+    pub fn when_active(&self, active: impl Fn() -> bool + 'static) -> Self {
+        let parent = self.active.clone();
+        Self {
+            active: Some(Rc::new(move || {
+                parent.as_ref().is_none_or(|f| f()) && active()
+            })),
+            ..self.clone()
         }
     }
     /// Diagnostic count, useful for detecting accidental per-build registration.
@@ -126,10 +139,11 @@ impl<M: 'static> Events<M> {
         let id = ActionId(number);
         if self.scope.is_alive() {
             let owner = self.scope.clone();
+            let active = self.active.clone();
             self.registry.handlers.borrow_mut().insert(
                 id,
                 Rc::new(move |model, event| {
-                    if !owner.is_alive() {
+                    if !owner.is_alive() || active.as_ref().is_some_and(|f| !f()) {
                         return None;
                     }
                     event
@@ -195,6 +209,25 @@ mod tests {
             source: NodeId(1),
             action: WidgetAction::new(id, value),
         }
+    }
+    #[test]
+    fn hidden_scopes_ignore_stale_input_without_reconnecting() {
+        let scope = Scope::new();
+        let events = Events::<usize>::new(&scope);
+        let visible = Rc::new(Cell::new(true));
+        let gate = visible.clone();
+        let nested = events.when_active(move || gate.get()).scoped(&scope);
+        let route = nested.on(|count, _: &()| {
+            *count += 1;
+            ViewAction::default()
+        });
+        let mut count = 0;
+        for shown in [true, false, false, true] {
+            visible.set(shown);
+            events.dispatch(&mut count, &action(route.id(), ()));
+        }
+        assert_eq!(count, 2);
+        assert_eq!(events.subscription_count(), 1);
     }
     #[test]
     fn cloned_handlers_disconnect_on_last_drop_or_scope_disposal() {

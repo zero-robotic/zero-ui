@@ -9,6 +9,7 @@
 - [依赖与启动](#entry)
 - [选择绘制引擎](#renderers)
 - [状态、事件与后台任务](#state)
+- [多页面导航和状态共享](#pages)
 - [布局与滚动](#layout)
 - [虚拟列表](#virtual-list)
 - [控件选择与交互](#controls)
@@ -157,6 +158,92 @@ fn run<R: OffscreenRenderer + 'static>(
 
 `Desktop::application` 适用于普通 Rust 状态和类型化消息。收到消息后，宿主从当前状态重新描述界面，保留式控件树继续复用原有节点及其本地状态。需要共享字段、派生值、局部刷新或后台任务时，可用 `ReactiveApplication`、`Scope`、`Events` 和 `Region`。
 
+### 从控件联动开始
+
+音量滑块、输入框和预览共用一个属性。用 `Desktop::reactive` 创建窗口时只描述一次控件，框架会为每个控件记录它读到的状态。下例可直接使用本指南开头的依赖配置运行。
+
+```rust
+use zui::{desktop::Desktop, widgets::NumericRange};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Desktop::reactive(|scope, ui| {
+        let enabled = scope.property(true);
+        let volume = scope.property(50.0);
+        let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
+        let editors = ui.enabled_by(&enabled);
+
+        ui.column([
+            ui.checkbox("允许编辑", &enabled),
+            editors.slider(&volume, range),
+            editors.number_input(&volume, range),
+            ui.display(&volume, |v| format!("音量 {v:.0}%")),
+            ui.button("重置", move |_| { volume.set(50.0).unwrap(); }),
+        ], 12.0)
+    })
+    .title("音量设置")
+    .size(360.0, 260.0)
+    .run()
+}
+```
+
+- `ui.enabled_by(&enabled)` 让同组编辑器共享可用状态。复杂条件可用 `ui.disabled_when(move || …)`。只读预览可使用 `ui.display(&field, format)`，读取多个属性时可使用 `ui.text(move || …)`。
+- `ui.on_change(&field, callback)` 返回可交给多个编辑器的字段。通过该字段写入新值成功后调用一次回调。直接写原属性也会更新界面，但不会触发这个回调。
+- `ui.text_input_on_submit(&query, "搜索", |model, text| …)` 在编辑时同步字段，按 Enter 时单独执行提交逻辑。数字输入框只在合法提交时回写，未完成的草稿留在控件内部。
+- `ui.view` 可描述自定义视图，`ui.editor` 可给现有编辑器绑定字段。它们的闭包在依赖变化时重新执行。闭包持有的数据需满足 `'static`，可以克隆属性句柄后移入。
+- 已有 `Component` 可以在创建时用 `ReactiveUi::new(events, families)`，将返回的区域保存在组件中，在 `view` 中挂载。可参考[设置表单](../examples/widgets/src/pages/bindings.rs)。
+
+<a id="pages"></a>
+
+### 多页面导航和状态共享
+
+从仓库根目录运行 `cargo run -p zui --example pages --locked`。在[声音设置示例](../crates/zui/examples/pages.rs)里，首页和开关页共用同一个布尔属性。音量编辑页单独持有草稿，进入开关页再返回仍能继续编辑。保存时首页接收新值，取消时丢弃草稿。
+
+使用枚举表达页面和参数，为它实现 `zui::navigation::Route`。关联类型 `State` 声明窗口共享的数据和服务，`Output` 声明返回类型。无返回值时使用 `()`，多种返回值可以用一个业务枚举区分。编译器检查路由分支、参数和返回类型。
+
+```rust,ignore
+Desktop::pages(Screen::Home, |scope| Audio {
+    enabled: scope.property(true),
+    volume: scope.property(50.),
+}).run()
+```
+
+共享状态工厂每个窗口执行一次，框架把同一份状态注入各页的 `ui.state()` 和事件里的 `nav.state()`。页面私有值用 `ui.property(initial)` 创建，表单可以使用 `FormSession::new(ui.scope(), initial)`。重复打开同一路由也有独立的页面作用域。页面的 `build` 在创建实例时执行一次，动态显示请用 `ui.display`、`ui.text` 或 `ui.view` 读取属性。
+
+| 调用 | 行为 |
+| --- | --- |
+| `ui.link("开关", Screen::Sound)` | 创建导航按钮，要求路由实现 Clone |
+| `nav.push(route)` | 压入新页面，原页面进入历史 |
+| `nav.open(route, callback)` | 压入页面并登记一次性返回处理，回调接收共享状态和可选结果 |
+| `nav.finish(value)` / `nav.back()` | 分别返回 `Some(value)` / `None`，在根页调用无操作 |
+| `nav.replace(route)` | 替换当前页，延续原调用方的返回通道 |
+| `nav.reset(route)` | 清除全部页面与待返回回调，从新根页开始，保留窗口共享状态 |
+
+```rust,ignore
+ui.button("编辑", |nav| {
+    let initial = nav.state().volume.get();
+    nav.open(Screen::EditVolume(initial), |audio, result| {
+        if let Some(volume) = result {
+            audio.volume.set(volume).unwrap();
+        }
+    });
+})
+```
+
+返回回调在子页面销毁之后、父页面重新显示或重建之前执行。父页面使用 `Dispose` 时，回调应写入共享状态，原页面的局部属性已经失效。关闭窗口或重置整个栈时，调用方也会销毁，框架直接释放待返回回调。
+
+#### 页面生命周期与缓存
+
+在 `build` 中用 `ui.on_lifecycle(move |event| …)` 注册处理器。事件描述导航栈顶的变化，窗口遮挡与恢复不会切换页面。重写 `Route::cache` 可按页面选择策略。
+
+| 策略 | 切换到子页面 | 返回 |
+| --- | --- | --- |
+| `PageCache::KeepAlive`（默认） | 收到 Hidden，保留页面属性、区域和订阅，停止视图刷新与输入处理 | 原实例收到 Shown，读取最新共享状态 |
+| `PageCache::Dispose` | 收到 Hidden、Disposed，释放作用域，仅保留路由参数与返回通道 | 创建新实例，收到 Created、Shown |
+
+退出栈或替换时销毁页面实例。缓存按栈条目保存，反复 `push` 会增加历史深度，同层替换用 `replace`。两种策略都会卸载离开的控件树，焦点、光标和未提交的控件内部草稿不会自动保存。需要跨页保留的内容请放在页面属性或表单中。
+
+`ui.tasks()` 的任务结果跟随页面作用域。保留页隐藏期间仍可处理后台结果，销毁后待处理结果会被丢弃，后续投递返回 `PostError::Disposed`。已经运行的工作线程不会被强制终止。
+
 ### 类型化控件
 
 `ui.heading`、`ui.text` 和 `ui.button` 使用应用配置的主题与字体。已有控件可通过 `ui.control` 接入。通用入口会分配动作标识，`.on` 处理控件的类型化事件，`.on_value` 只处理 `ValueView` 的值变更。主题、样式和当前值仍通过原有控件配置传入。
@@ -179,10 +266,8 @@ use zui::prelude::EditField;
 
 let level = ui.field(settings.level, Message::SetLevel);
 column([
-    level.editor(|value, id| SliderView::themed(ui.theme(), range, value, id)),
-    level.editor(|value, id| NumberInputView::themed(
-        ui.theme(), value, range, ui.font_families().to_vec(), id,
-    )),
+    ui.slider(&level, range),
+    ui.number_input(&level, range),
     ui.text(format!("当前值 {}", level.value())),
 ]).build()
 ```
@@ -191,7 +276,21 @@ column([
 
 普通消息模型的 `field.button(label, change)` 将当前视图展示的值传给 `change`，激活按钮时发送请求值。计数器和仪表盘分别用它表达加一和切换采样。需要接管窗口事件或离屏绘制时，可以用 `MessageApplication::new(...).on_window_event(...)` 装配同一套类型化消息路由。窗口回调负责处理关闭事件。
 
-当页签、列表等组合控件各自使用专用 ID 时，`field.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
+单选列表、分段选择器和页签可以共享一个 `u64` 字段和一组稳定的业务 ID。下例使用消息页面，切换任意控件都会发送同一种消息。
+
+```rust,ignore
+let choice = ui.field(self.selection, Message::Select);
+let items = [(10, "草稿"), (40, "已发布")];
+column([
+    ui.segmented(&choice, &items),
+    ui.list(&choice, &items),
+    ui.tabs(&choice, &items, |id| ui.text(format!("当前分类 {id}"))).unwrap(),
+]).build()
+```
+
+响应式页面通过 `ui.editor(&selection, move |ui, field| ui.list(field, &items))` 使用相同的组合控件。页签 ID 重复或选中值不存在时，`ui.tabs` 返回 `TabsError`，动态数据需要处理该错误。
+
+当组合控件需要自定义事件转换时，`field.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
 
 子页面使用自己的消息类型，例如 `Settings::view(&self, ui: &Ui<'_, SettingsMessage>)`。父页面在组合处写 `ui.map(Message::Settings, |ui| settings.view(ui))`。页面里的按钮、字段编辑和组合控件事件会通过这一个转换进入父页面。循环中重复挂载同一个子组件时，使用 `ui.scoped(item.id, ...)` 并为子视图设置对应的稳定 Key。
 

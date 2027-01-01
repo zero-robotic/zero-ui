@@ -1,11 +1,9 @@
 //! Application-owned state coordinates independent controls through public actions.
 use zui::api::{
-    action::ActionView,
     layout::{Dimension, Edges, LayoutStyle, Track},
     view::View,
 };
 use zui::paint::{ImageLimits, ImageResource, Path};
-use zui::prelude::EditField;
 use zui::theme::TypeRole;
 use zui::types::{Color, Extent, Rect, Size};
 use zui::ui::Ui;
@@ -87,27 +85,14 @@ impl Extras {
         })
         .build();
         let scheme = ui.field(self.selection, Message::Select);
-        let tabs = scheme.route(
-            |value, action| {
-                TabsView::themed(
-                    theme,
-                    (1..=3)
-                        .map(|n| TabOption::new(TabId(n), format!("方案 {n}")))
-                        .collect(),
-                    families.to_vec(),
-                    Some(TabId(value)),
-                    action,
-                )
-                .build(|id| {
-                    ui.text(format!(
-                        "页签 {} · 组合说明：{} · 当前设定 {:.0}%",
-                        id.0, note, level
-                    ))
-                })
-                .unwrap()
-            },
-            |event: &TabChanged| event.selected.0,
-        );
+        let choices = [(1, "方案 1"), (2, "方案 2"), (3, "方案 3")];
+        let tabs = ui
+            .tabs(&scheme, &choices, |id| {
+                ui.text(format!(
+                    "页签 {id} · 组合说明：{note} · 当前设定 {level:.0}%"
+                ))
+            })
+            .unwrap();
         let mut image = ImageView::new(self.image.clone());
         image.fit = match self.selection {
             1 => ImageFit::Contain,
@@ -147,15 +132,11 @@ impl Extras {
             move |event: &ListMultiSelectionChanged| Some(Message::Multi(event.selected.clone())),
         );
         let expanded = ui.field(self.expanded, Message::Expand);
-        let toggle = expanded
-            .editor(|value, action| {
-                ToggleButtonView::themed(theme, "显示详情", families.to_vec(), value, action)
-            })
-            .styled(LayoutStyle {
-                padding: Edges::all(10.0),
-                ..Default::default()
-            });
-        let switch = expanded.editor(|value, action| SwitchView::themed(theme, value, action));
+        let toggle = ui.toggle("显示详情", &expanded).styled(LayoutStyle {
+            padding: Edges::all(10.0),
+            ..Default::default()
+        });
+        let switch = ui.switch(&expanded);
         let disclosure = expanded.route(
             |value, action| {
                 DisclosureView::themed(
@@ -169,41 +150,11 @@ impl Extras {
             },
             |event: &DisclosureChanged| event.expanded,
         );
-        let segmented = scheme.route(
-            |value, action| {
-                SegmentedControlView::themed(
-                    theme,
-                    (1..=3)
-                        .map(|n| SegmentOption::new(SegmentId(n), format!("方案 {n}")))
-                        .collect(),
-                    families.to_vec(),
-                    Some(SegmentId(value)),
-                    action,
-                )
-                .into_view()
-            },
-            |event: &SegmentChanged| event.selected.0,
-        );
-        let list = scheme
-            .route(
-                |value, action| {
-                    ListBoxView::themed(
-                        theme,
-                        (1..=3)
-                            .map(|n| ListItem::new(ListItemId(n), format!("方案 {n}")))
-                            .collect(),
-                        families.to_vec(),
-                        Some(ListItemId(value)),
-                        action,
-                    )
-                    .into_view()
-                },
-                |event: &ListSelectionChanged| event.selected.0,
-            )
-            .styled(LayoutStyle {
-                height: Dimension::Length(120.0),
-                ..Default::default()
-            });
+        let segmented = ui.segmented(&scheme, &choices);
+        let list = ui.list(&scheme, &choices).styled(LayoutStyle {
+            height: Dimension::Length(120.0),
+            ..Default::default()
+        });
         let accordion = ui.route(
             |action| {
                 AccordionView::themed(

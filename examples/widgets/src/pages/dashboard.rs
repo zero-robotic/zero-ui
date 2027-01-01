@@ -9,12 +9,9 @@ use zui::app::ViewAction;
 use zui::extras::charts::{ChartRange, SparklineHistory, SparklineSeries, SparklineView};
 use zui::extras::dashboard::{DashboardPanelView, MetricCardView, MetricChange, MetricTone};
 use zui::platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui::prelude::EditField;
 use zui::types::Size;
 use zui::ui::Ui;
-use zui::widgets::{
-    NumericRange, ProgressBarView, ProgressValue, SliderView, SwitchView, column, row,
-};
+use zui::widgets::{NumericRange, ProgressBarView, ProgressValue, column, row};
 const PERIOD: Duration = Duration::from_millis(250);
 const CAPACITY: usize = 120;
 pub(crate) struct Demo {

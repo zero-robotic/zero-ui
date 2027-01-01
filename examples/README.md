@@ -5,6 +5,7 @@
 | 分类 | 示例 | 学习目标 | 启动方式 |
 | --- | --- | --- | --- |
 | 入门 | [minimal](minimal/README.md) | 窗口、状态、事件与视图 | `cargo run -p minimal --locked` |
+| 多页面 | [pages](../crates/zui/examples/pages.rs) | 共享状态、页面草稿、导航与返回结果 | `cargo run -p zui --example pages --locked` |
 | 控件查询 | [widgets](widgets/README.md) | 控件、状态绑定、后台任务和图表监控 | `cargo run -p widgets --locked` |
 | 完整应用 | [rich-editor](rich-editor/README.md) | 编辑事务、文档版本与 Markdown 投影 | `cargo run -p rich-editor --locked` |
 | 扩展集成 | [custom-widget](custom-widget/README.md) | 自定义仪表与滑块共享一个字段 | `cargo run -p custom-widget --example linked --locked` |
@@ -12,9 +13,9 @@
 
 ## 运行约定
 
-`minimal` 默认只启用 Vello GPU。`widgets`、`rich-editor` 和 `opengl` 默认启用 Vello GPU 和 CPU，省略参数时选择 GPU。`custom-widget` 的 `linked` 示例固定使用 Vello CPU。
+`minimal` 和 `pages` 默认只启用 Vello GPU。`widgets`、`rich-editor` 和 `opengl` 默认启用 Vello GPU 和 CPU，省略参数时选择 GPU。`custom-widget` 的 `linked` 示例固定使用 Vello CPU。
 
-除 `linked` 外，其余四个示例均支持 `gpu`、`cpu`、`skia`、`skia-metal`（仅 macOS）和 `skia-opengl`。用 `--no-default-features --features` 指定要编译的窗口后端。启用多个后端时，在 `--` 后先写后端名，再写示例选项。
+除 `linked` 外，其余示例均支持 `gpu`、`cpu`、`skia`、`skia-metal`（仅 macOS）和 `skia-opengl`。用 `--no-default-features --features` 指定要编译的窗口后端。启用多个后端时，在 `--` 后先写后端名，再写示例选项。
 
 ```sh
 # 仅启用 Skia CPU
@@ -26,7 +27,7 @@ cargo run -p widgets --no-default-features --features skia,skia-opengl --locked 
 
 选择未编译的后端会报错。默认顺序和注入方式见[选择绘制引擎](../docs/guide.md#renderers)。`opengl` 示例的三角形控件始终需要原生 GL 环境，快照导出还会引入 Vello CPU。
 
-`minimal`、`widgets`、`rich-editor` 和 `opengl` 启用系统字体。中文内容需要中文字体，Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
+`minimal`、`pages`、`widgets`、`rich-editor` 和 `opengl` 启用系统字体。运行 `pages` 时若关闭默认特性，需显式启用 `system-fonts`。中文内容需要中文字体，Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
 
 `widgets`、`rich-editor` 和 `opengl` 支持 `--smoke-ms <毫秒>` 自动退出：
 

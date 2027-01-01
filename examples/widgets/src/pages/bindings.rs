@@ -7,12 +7,9 @@ use zui::app::{
     state::{Property, Scope},
 };
 use zui::platform::{WindowEvent, WindowMetrics};
-use zui::prelude::EditField;
 use zui::theme::{Theme, TypeRole};
-use zui::widgets::{
-    ButtonActivated, ButtonView, CheckBoxView, CheckState, NumberInputView, NumericRange,
-    SliderView, TextView, column,
-};
+use zui::ui::ReactiveUi;
+use zui::widgets::{NumericRange, TextView, column};
 
 pub(crate) struct Settings {
     pub(crate) light: Property<bool>,
@@ -20,7 +17,6 @@ pub(crate) struct Settings {
     session: FormSession<f64>,
     tasks: Tasks<Self>,
     form: Region,
-    families: Vec<String>,
     smoke: Option<Duration>,
     deadline: Option<Duration>,
     external_completion: bool,
@@ -45,81 +41,68 @@ impl Settings {
         let light = scope.property(false);
         let session = FormSession::new(scope, 18.0);
         let size = session.field(|size| size, |size| size);
-        let enabled = scope.property(CheckState::Checked);
-        let size_editors = events.field(&size);
-        let check = events.field(&enabled);
-        let save = events.on(|model: &mut Self, _: &ButtonActivated| {
-            model.save();
-            ViewAction::default()
+        let enabled = scope.property(true);
+        let range = NumericRange::new(12.0, 48.0, 1.0).unwrap();
+        let appearance = light.clone();
+        let ui = ReactiveUi::new(events, families).with_theme(move || {
+            if appearance.get() {
+                Theme::desktop_light()
+            } else {
+                Theme::desktop_dark()
+            }
         });
-        let form = {
-            let light = light.clone();
-            let (size, session, families) = (size.clone(), session.clone(), families.clone());
-            Region::named("设置表单", move || {
-                let theme = if light.get() {
-                    Theme::desktop_light()
-                } else {
-                    Theme::desktop_dark()
-                };
-                let range = NumericRange::new(12.0, 48.0, 1.0).unwrap();
-                let busy = session.is_saving();
-                let disabled = enabled.get() != CheckState::Checked || busy;
-                let mut preview = TextView::themed(
-                    &theme,
-                    "共享字号 · Shared font size",
-                    families.clone(),
-                    TypeRole::Body,
-                );
-                preview.style.font_size = size.get() as f32;
-                preview.style.line_height = 1.4;
-                column([
-                    check.editor(|value, action| {
-                        CheckBoxView::themed(&theme, "允许编辑", families.clone(), value, action)
-                    }),
-                    size_editors
-                        .editor(|value, action| {
-                            let mut spec = SliderView::themed(&theme, range, value, action);
-                            spec.disabled = disabled;
-                            spec
-                        })
-                        .keyed("binding-size"),
-                    size_editors.editor(|value, action| {
-                        let mut spec =
-                            NumberInputView::themed(&theme, value, range, families.clone(), action);
-                        spec.editor.disabled = disabled;
-                        spec.precision = 0;
-                        spec
-                    }),
-                    View::new(preview),
-                    save.view(|action| {
-                        let mut spec = ButtonView::themed(
-                            &theme,
-                            if busy { "正在保存…" } else { "保存" },
-                            families.clone(),
-                            action,
-                        );
-                        spec.disabled = busy || !session.is_dirty();
-                        spec
-                    })
-                    .keyed("binding-save"),
-                    View::new(TextView::themed(
-                        &theme,
-                        status_text(&session),
-                        families.clone(),
-                        TypeRole::Body,
-                    )),
-                ])
-                .gap_xy(0.0, 14.0)
-                .build()
-            })
-        };
+        let check = ui.checkbox("允许编辑", &enabled);
+        let saving = session.clone();
+        let editors = ui
+            .enabled_by(&enabled)
+            .disabled_when(move || saving.is_saving());
+        let preview_size = size.clone();
+        let preview = ui.view(move |ui| {
+            let mut label = TextView::themed(
+                ui.theme(),
+                "共享字号 · Shared font size",
+                ui.font_families().to_vec(),
+                TypeRole::Body,
+            );
+            label.style.font_size = preview_size.get() as f32;
+            label.style.line_height = 1.4;
+            View::new(label)
+        });
+        let draft = session.clone();
+        let progress = session.clone();
+        let save = ui
+            .keyed("binding-save")
+            .disabled_when(move || draft.is_saving() || !draft.is_dirty())
+            .button_with(
+                move || {
+                    if progress.is_saving() {
+                        "正在保存…"
+                    } else {
+                        "保存"
+                    }
+                    .into()
+                },
+                Self::save,
+            );
+        let status = session.clone();
+        let form = ui.column(
+            [
+                ui.heading("字体设置"),
+                check,
+                editors.keyed("binding-size").slider(&size, range),
+                editors.number_input(&size, range),
+                preview,
+                save,
+                ui.text(move || status_text(&status)),
+            ],
+            14.0,
+        );
         Self {
             light,
             size,
             session,
             tasks,
             form,
-            families,
             smoke,
             deadline: None,
             external_completion: false,
@@ -151,22 +134,7 @@ fn status_text(session: &FormSession<f64>) -> String {
 
 impl Component for Settings {
     fn view(&self) -> View {
-        column([
-            View::new(TextView::themed(
-                &if self.light.get() {
-                    Theme::desktop_light()
-                } else {
-                    Theme::desktop_dark()
-                },
-                "字体设置",
-                self.families.clone(),
-                TypeRole::Heading,
-            )),
-            self.form.view(),
-        ])
-        .padding(24.0)
-        .gap_xy(0.0, 20.0)
-        .build()
+        column([self.form.view()]).padding(24.0).build()
     }
     fn update(&mut self, event: WindowEvent, _: WindowMetrics, elapsed: Duration) -> ViewAction {
         if event == WindowEvent::ExternalWake

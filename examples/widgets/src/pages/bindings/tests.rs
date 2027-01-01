@@ -3,6 +3,7 @@ use std::sync::Arc;
 use zui::app::reactive::ReactiveApplication;
 use zui::app::{Application, ViewApplication};
 use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
+use zui::widgets::SliderView;
 use zui_desktop::app::WidgetHost;
 
 type Host = WidgetHost<

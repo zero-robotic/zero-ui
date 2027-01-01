@@ -110,8 +110,7 @@ impl State {
             row([
                 column([
                     ui.label(format!("设定值：{:.0}%", self.level), TypeRole::Caption),
-                    level
-                        .editor(|value, id| SliderView::themed(theme, range, value, id))
+                    ui.slider(&level, range)
                         .keyed("level")
                         .styled(zui::api::layout::LayoutStyle {
                             height: Dimension::Length(36.0),
@@ -128,19 +127,13 @@ impl State {
                 .gap(8.0)
                 .width(Dimension::Length(320.0))
                 .build(),
-                ui.control(|action| {
-                    let mut input =
-                        TextInputView::themed(theme, self.input.clone(), families.to_vec(), action);
-                    input.placeholder = "输入文字".into();
-                    input
-                })
-                .keyed("input")
-                .on_value(Message::SetInput)
-                .styled(zui::api::layout::LayoutStyle {
-                    width: Dimension::Length(320.0),
-                    min_height: Dimension::Length(28.0),
-                    ..Default::default()
-                }),
+                ui.text_input(&ui.field(self.input.clone(), Message::SetInput), "输入文字")
+                    .keyed("input")
+                    .styled(zui::api::layout::LayoutStyle {
+                        width: Dimension::Length(320.0),
+                        min_height: Dimension::Length(28.0),
+                        ..Default::default()
+                    }),
             ])
             .gap_xy(24.0, 12.0)
             .wrap(true)

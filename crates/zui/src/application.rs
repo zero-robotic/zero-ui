@@ -1,18 +1,29 @@
-//! Desktop startup for an ordinary Rust model and typed messages.
+//! Shared desktop assembly for message-driven and reactive applications.
 use crate::{
+    app::{
+        reactive::{Component, ReactiveApplication, Region},
+        state::Scope,
+    },
     desktop::{Desktop, DesktopHost},
+    navigation::{Route, Router},
     platform::{WindowConfig, WindowEvent, WindowMetrics},
     theme::Theme,
     types::Size,
-    ui::{MessageRoutes, Ui},
+    ui::{MessageRoutes, ReactiveUi, Ui},
 };
 use std::{error::Error, sync::Arc, time::Duration};
 use zui_core::api::{action::ActionEvent, text::TextError, view::View};
 use zui_desktop::app::{ViewAction, ViewApplication, ViewContext};
 use zui_render::renderer::{RenderLimits, RendererFactory};
 
-pub struct DesktopApplication<S, M, U = (), V = ()> {
+pub type DesktopApplication<S, M, U = (), V = ()> = WindowBuilder<Messages<S, M, U, V>>;
+
+pub struct WindowBuilder<A> {
     settings: Settings,
+    app: A,
+}
+
+pub struct Messages<S, M, U, V> {
     state: S,
     update: U,
     view: V,
@@ -32,6 +43,17 @@ type Prepared<S, M, U, V> = (Settings, MessageApplication<S, M, U, V>);
 
 impl<S, M> DesktopApplication<S, M> {
     pub(crate) fn new(state: S) -> Self {
+        Self::configure(Messages {
+            state,
+            update: (),
+            view: (),
+            marker: std::marker::PhantomData,
+        })
+    }
+}
+
+impl<A> WindowBuilder<A> {
+    fn configure(app: A) -> Self {
         Self {
             settings: Settings {
                 desktop: Desktop::default(),
@@ -41,15 +63,9 @@ impl<S, M> DesktopApplication<S, M> {
                 theme: Theme::desktop_dark(),
                 families: None,
             },
-            state,
-            update: (),
-            view: (),
-            marker: std::marker::PhantomData,
+            app,
         }
     }
-}
-
-impl<S, M, U, V> DesktopApplication<S, M, U, V> {
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.settings.window.title = title.into();
         self
@@ -85,24 +101,51 @@ impl<S, M, U, V> DesktopApplication<S, M, U, V> {
             .extend(families);
         Ok(self)
     }
+}
 
-    pub fn update<F: Fn(&mut S, M)>(self, update: F) -> DesktopApplication<S, M, F, V> {
-        DesktopApplication {
-            settings: self.settings,
-            state: self.state,
-            update,
-            view: self.view,
-            marker: self.marker,
+impl Settings {
+    fn fonts(&mut self) -> Result<Vec<String>, TextError> {
+        match self.families.take() {
+            Some(families) => Ok(families),
+            #[cfg(feature = "system-fonts")]
+            None => self.desktop.resolve_families(&[]),
+            #[cfg(not(feature = "system-fonts"))]
+            None => Ok(Vec::new()),
         }
     }
+    fn run(self, application: impl ViewApplication) -> Result<(), Box<dyn Error>> {
+        let renderer: &dyn RendererFactory = match self.renderer.as_deref() {
+            Some(factory) => factory,
+            None => {
+                crate::render::Renderer::preferred().ok_or("select a renderer with .renderer()")?
+            }
+        };
+        self.desktop.run(self.window, renderer, application)?;
+        Ok(())
+    }
+}
 
-    pub fn view<F: Fn(&S, &Ui<'_, M>) -> View>(self, view: F) -> DesktopApplication<S, M, U, F> {
-        DesktopApplication {
+impl<S, M, U, V> DesktopApplication<S, M, U, V> {
+    pub fn update<F: Fn(&mut S, M)>(self, update: F) -> DesktopApplication<S, M, F, V> {
+        WindowBuilder {
             settings: self.settings,
-            state: self.state,
-            update: self.update,
-            view,
-            marker: self.marker,
+            app: Messages {
+                update,
+                state: self.app.state,
+                view: self.app.view,
+                marker: self.app.marker,
+            },
+        }
+    }
+    pub fn view<F: Fn(&S, &Ui<'_, M>) -> View>(self, view: F) -> DesktopApplication<S, M, U, F> {
+        WindowBuilder {
+            settings: self.settings,
+            app: Messages {
+                view,
+                state: self.app.state,
+                update: self.app.update,
+                marker: self.app.marker,
+            },
         }
     }
 }
@@ -111,19 +154,13 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
     DesktopApplication<S, M, U, V>
 {
     fn assemble(mut self) -> Result<Prepared<S, M, U, V>, TextError> {
-        let families = match self.settings.families.take() {
-            Some(families) => families,
-            #[cfg(feature = "system-fonts")]
-            None => self.settings.desktop.resolve_families(&[])?,
-            #[cfg(not(feature = "system-fonts"))]
-            None => Vec::new(),
-        };
+        let families = self.settings.fonts()?;
         let mut application = MessageApplication::new(
-            self.state,
+            self.app.state,
             self.settings.theme.clone(),
             families,
-            self.update,
-            self.view,
+            self.app.update,
+            self.app.view,
         );
         application.limits = self.settings.limits;
         Ok((self.settings, application))
@@ -136,16 +173,120 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
 
     pub fn run(self) -> Result<(), Box<dyn Error>> {
         let (settings, application) = self.assemble()?;
-        let renderer: &dyn RendererFactory = match settings.renderer.as_deref() {
-            Some(factory) => factory,
-            None => {
-                crate::render::Renderer::preferred().ok_or("select a renderer with .renderer()")?
+        settings.run(application)
+    }
+}
+
+/// Root of a reactive window. Business state is held by the captured properties.
+pub struct Panel {
+    root: Region,
+    limits: RenderLimits,
+}
+impl Component for Panel {
+    fn view(&self) -> View {
+        self.root.view()
+    }
+    fn render_limits(&self) -> RenderLimits {
+        self.limits
+    }
+}
+
+pub struct Reactive<F>(F);
+
+impl Desktop {
+    /// Describe controls once. Each resulting region observes its own state.
+    ///
+    /// ```no_run
+    /// use zui::{desktop::Desktop, widgets::NumericRange};
+    ///
+    /// fn main() -> Result<(), Box<dyn std::error::Error>> {
+    ///     Desktop::reactive(|scope, ui| {
+    ///         let enabled = scope.property(true);
+    ///         let volume = scope.property(50.0);
+    ///         let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
+    ///         let editors = ui.enabled_by(&enabled);
+    ///
+    ///         ui.column([
+    ///             ui.checkbox("允许编辑", &enabled),
+    ///             editors.slider(&volume, range),
+    ///             editors.number_input(&volume, range),
+    ///             ui.display(&volume, |v| format!("音量 {v:.0}%")),
+    ///             ui.button("重置", move |_| { volume.set(50.0).unwrap(); }),
+    ///         ], 12.0)
+    ///     })
+    ///     .title("音量设置")
+    ///     .size(360.0, 260.0)
+    ///     .run()
+    /// }
+    /// ```
+    pub fn reactive<F: FnOnce(&Scope, &ReactiveUi<'_, Panel>) -> Region>(
+        build: F,
+    ) -> WindowBuilder<Reactive<F>> {
+        WindowBuilder::configure(Reactive(build))
+    }
+}
+
+impl<F: FnOnce(&Scope, &ReactiveUi<'_, Panel>) -> Region> WindowBuilder<Reactive<F>> {
+    fn assemble(mut self) -> Result<(Settings, ReactiveApplication<Panel>), TextError> {
+        let families = self.settings.fonts()?;
+        let theme = self.settings.theme.clone();
+        let limits = self.settings.limits;
+        let build = self.app.0;
+        let app = ReactiveApplication::new(|scope, events| {
+            let ui = ReactiveUi::new(events, families).with_theme(move || theme.clone());
+            Panel {
+                root: build(scope, &ui),
+                limits,
             }
-        };
-        settings
-            .desktop
-            .run(settings.window, renderer, application)?;
-        Ok(())
+        });
+        Ok((self.settings, app))
+    }
+    pub fn host(self) -> Result<impl DesktopHost<ReactiveApplication<Panel>>, Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        Ok(settings.desktop.host(application)?)
+    }
+    pub fn run(self) -> Result<(), Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        settings.run(application)
+    }
+}
+
+pub struct Pages<R, F> {
+    initial: R,
+    provide: F,
+}
+
+impl Desktop {
+    /// Create one typed state provider and navigation stack per window.
+    pub fn pages<R: Route, F: FnOnce(&Scope) -> R::State>(
+        initial: R,
+        provide: F,
+    ) -> WindowBuilder<Pages<R, F>> {
+        WindowBuilder::configure(Pages { initial, provide })
+    }
+}
+
+impl<R: Route, F: FnOnce(&Scope) -> R::State> WindowBuilder<Pages<R, F>> {
+    fn assemble(mut self) -> Result<(Settings, ReactiveApplication<Router<R>>), TextError> {
+        let style = (
+            self.settings.theme.clone(),
+            self.settings.fonts()?,
+            self.settings.limits,
+        );
+        let Pages { initial, provide } = self.app;
+        let app = ReactiveApplication::with_tasks(|scope, events, tasks| {
+            Router::new(initial, provide(scope), scope, events, tasks, style)
+        });
+        Ok((self.settings, app))
+    }
+
+    pub fn host(self) -> Result<impl DesktopHost<ReactiveApplication<Router<R>>>, Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        Ok(settings.desktop.host(application)?)
+    }
+    pub fn run(self) -> Result<(), Box<dyn Error>> {
+        let (settings, application) = self.assemble()?;
+        settings.run(application)
     }
 }
 

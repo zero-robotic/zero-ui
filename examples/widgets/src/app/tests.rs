@@ -477,12 +477,16 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         demo.basic.level, 50.0,
         "binding action must not update another page"
     );
-    let ViewUpdate::Subtree { root, view } =
-        demo.view_update(&zui_desktop::app::view_context(&tree))
+    let ViewUpdate::Subtrees(updates) = demo.view_update(&zui_desktop::app::view_context(&tree))
     else {
-        panic!("a field edit should only rebuild the settings region");
+        panic!("a field edit should refresh only dependent controls");
     };
-    tree.reconcile_subtree(root, view).unwrap();
+    assert_eq!(
+        updates.len(),
+        4,
+        "slider, number input, preview and save button"
+    );
+    tree.reconcile_subtrees(updates).unwrap();
     demo.view_committed();
     tree.layout_with_text(&mut layout, &mut text, size).unwrap();
     tree.request_focus(Some(find(&tree, "binding-save")))

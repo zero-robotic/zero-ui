@@ -1,5 +1,5 @@
 //! Explicit default desktop assembly, without global services.
-pub use crate::application::{DesktopApplication, MessageApplication};
+pub use crate::application::{DesktopApplication, MessageApplication, Pages, Panel, WindowBuilder};
 use std::sync::Arc;
 use zui_core::api::text::TextError;
 use zui_desktop::app::{Application, ViewApplication, ViewContext, WidgetHost};

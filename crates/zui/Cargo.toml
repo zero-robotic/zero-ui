@@ -33,3 +33,7 @@ zui-extras = { workspace = true, optional = true }
 
 [lints]
 workspace = true
+
+[[example]]
+name = "pages"
+required-features = ["desktop", "system-fonts"]

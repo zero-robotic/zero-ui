@@ -57,23 +57,16 @@ impl Demo {
                     "负载偏移 {:+.0}% · 拖动滑块同步指标、进度条与趋势；暂停后仍可手动调整。",
                     self.bias
                 )),
-                ui.field(self.bias, Message::Bias)
-                    .editor(|value, action| {
-                        SliderView::themed(
-                            theme,
-                            NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
-                            value,
-                            action,
-                        )
-                    })
-                    .keyed("bias")
-                    .styled(LayoutStyle {
-                        height: Dimension::Length(36.0),
-                        ..Default::default()
-                    }),
-                running
-                    .editor(|value, action| SwitchView::themed(theme, value, action))
-                    .keyed("running"),
+                ui.slider(
+                    &ui.field(self.bias, Message::Bias),
+                    NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
+                )
+                .keyed("bias")
+                .styled(LayoutStyle {
+                    height: Dimension::Length(36.0),
+                    ..Default::default()
+                }),
+                ui.switch(&running).keyed("running"),
                 running
                     .button(
                         if self.running {

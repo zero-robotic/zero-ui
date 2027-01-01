@@ -1,12 +1,16 @@
-//! Typed control composition for message-driven views.
+//! Typed control composition for message-driven and reactive views.
+mod controls;
+mod reactive;
+pub use controls::Controls;
+pub use reactive::ReactiveUi;
 use std::panic::Location;
 use zui_core::api::{
     action::{ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction},
     view::{Key, View},
 };
 use zui_desktop::app::{ViewContext, messages::MessageBuilder};
-use zui_widgets::theme::{Theme, TypeRole};
-use zui_widgets::{ButtonActivated, ButtonView, TextView};
+use zui_widgets::theme::Theme;
+use zui_widgets::{ButtonActivated, ButtonView};
 
 /// Typed routes for a view owned by an existing ViewApplication. Use one
 /// instance per independently rebuilt view. Each description replaces that
@@ -28,8 +32,7 @@ impl<M> MessageRoutes<M> {
     ) -> View {
         self.0.build(|routes| {
             describe(&Ui {
-                theme,
-                families,
+                controls: Controls::new(theme, families),
                 routes,
             })
         })
@@ -50,44 +53,27 @@ impl<M> MessageRoutes<M> {
 }
 
 pub struct Ui<'a, M> {
-    theme: &'a Theme,
-    families: &'a [String],
+    controls: Controls<'a>,
     routes: &'a MessageBuilder<'a, M>,
 }
 
-impl<'a, M: 'static> Ui<'a, M> {
-    pub fn theme(&self) -> &Theme {
-        self.theme
+impl<'a, M> std::ops::Deref for Ui<'a, M> {
+    type Target = Controls<'a>;
+    fn deref(&self) -> &Self::Target {
+        &self.controls
     }
+}
 
+impl<'a, M: 'static> Ui<'a, M> {
     /// Override the theme for a subtree while sharing its action routes.
     pub fn with_theme<R>(&self, theme: &Theme, describe: impl FnOnce(&Ui<'_, M>) -> R) -> R {
         describe(&Ui {
-            theme,
-            families: self.families,
+            controls: Controls {
+                theme,
+                ..self.controls
+            },
             routes: self.routes,
         })
-    }
-
-    pub fn font_families(&self) -> &[String] {
-        self.families
-    }
-
-    pub fn heading(&self, text: impl Into<String>) -> View {
-        self.label(text, TypeRole::Heading)
-    }
-
-    pub fn text(&self, text: impl Into<String>) -> View {
-        self.label(text, TypeRole::Body)
-    }
-
-    pub fn label(&self, text: impl Into<String>, role: TypeRole) -> View {
-        View::new(TextView::themed(
-            self.theme,
-            text,
-            self.families.to_vec(),
-            role,
-        ))
     }
 
     #[track_caller]
@@ -151,8 +137,7 @@ impl<'a, M: 'static> Ui<'a, M> {
         self.routes.map(message, |routes| {
             describe(&Ui {
                 routes,
-                theme: self.theme,
-                families: self.families,
+                controls: self.controls,
             })
         })
     }
@@ -176,8 +161,7 @@ impl<'a, M: 'static> Ui<'a, M> {
         self.routes.scoped(key.into(), |routes| {
             describe(&Ui {
                 routes,
-                theme: self.theme,
-                families: self.families,
+                controls: self.controls,
             })
         })
     }

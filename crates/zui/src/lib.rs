@@ -167,6 +167,8 @@ mod application;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 #[cfg(feature = "desktop")]
+pub mod navigation;
+#[cfg(feature = "desktop")]
 pub mod ui;
 pub mod widgets;
 
