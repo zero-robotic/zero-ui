@@ -5,9 +5,12 @@
 ```sh
 cargo run -p widgets --locked
 cargo run -p widgets --no-default-features --features cpu --locked -- cpu
+cargo run -p widgets --no-default-features --features skia --locked -- skia
+cargo run -p widgets --no-default-features --features skia-metal --locked
+cargo run -p widgets --no-default-features --features skia-opengl --locked
 ```
 
-默认构建 CPU/GPU 两种后端，省略运行参数使用 GPU。第二条命令仅构建 CPU 后端。窗口自动验收可追加 `--smoke-ms 1600`，中途切换主题并进入菜单与弹窗页打开确认框，结束后退出。
+默认构建 Vello CPU/GPU，省略运行参数使用 Vello GPU。其余命令依次选择 Vello CPU、Skia CPU、Skia Metal（仅 macOS）和 Skia OpenGL。窗口自动验收可追加 `--smoke-ms 1600`，中途切换主题并进入菜单与弹窗页打开确认框，结束后退出。
 
 | 分类 | 演示内容 | 源码 |
 | --- | --- | --- |

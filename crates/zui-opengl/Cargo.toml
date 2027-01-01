@@ -29,7 +29,7 @@ harness = false
 zui-core.workspace = true
 zui-layout.workspace = true
 zui-text.workspace = true
-zui-render-cpu.workspace = true
+zui-render-vello = { workspace = true, features = ["cpu"] }
 
 # Raw GL calls are isolated in this optional desktop adapter.
 [lints.rust]

@@ -4,7 +4,7 @@
 
 **用 Rust 构建桌面界面与数据可视化**
 
-声明式视图 · 持久控件状态 · GPU / CPU 双后端 · 可选图表与大屏
+声明式视图 · 持久控件状态 · Vello / Skia 渲染 · 可选图表与大屏
 
 [![CI](https://github.com/zero-robotic/zero-ui/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zero-robotic/zero-ui/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/Rust-1.95%2B-CE422B?logo=rust&logoColor=white)](Cargo.toml)
@@ -73,7 +73,7 @@ cargo run -p minimal --locked
 cargo run -p minimal --no-default-features --features cpu --locked
 ```
 
-仅启用 CPU 时自动选择 CPU，默认配置选择 GPU，初始化失败会报告错误。双后端配置及依赖裁剪见[功能开关](docs/guide.md#entry)。
+使用 Skia 可运行 `cargo run -p widgets --no-default-features --features skia-opengl`。在 macOS 上将特性改为 `skia-metal` 可使用 Metal，改为 `skia` 可使用 CPU。默认配置使用 Vello GPU，初始化失败会报告错误。后端选择及依赖裁剪见[功能开关](docs/guide.md#entry)。
 
 ### 接入现有项目
 
@@ -173,6 +173,6 @@ cargo run -p zui-render-check --no-default-features --features cpu --locked -- c
 
 ## 致谢与许可
 
-ZUI 基于 [Vello](https://github.com/linebender/vello)、[Parley](https://github.com/linebender/parley)、[Taffy](https://github.com/DioxusLabs/taffy) 和 [winit](https://github.com/rust-windowing/winit) 构建渲染、文字、布局与窗口适配。
+ZUI 基于 [Vello](https://github.com/linebender/vello)、[Skia](https://skia.org/)、[Parley](https://github.com/linebender/parley)、[Taffy](https://github.com/DioxusLabs/taffy) 和 [winit](https://github.com/rust-windowing/winit) 构建渲染、文字、布局与窗口适配。
 
 工作区声明 `MIT OR Apache-2.0`，见 [Cargo.toml](Cargo.toml)。示例与测试中的 Noto Sans SC 字体使用独立的 SIL Open Font License 1.1，见[字体来源与许可](assets/fonts/README.md)。

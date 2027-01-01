@@ -1,4 +1,4 @@
-use crate::{
+use super::{
     kurbo::{Affine, Rect, Shape},
     lower_path,
 };
@@ -55,6 +55,7 @@ pub struct DamagePlan {
 }
 
 impl DamagePlan {
+    #[cfg(feature = "cpu")]
     pub fn full(frame: Frame) -> Self {
         Self {
             regions: vec![PixelRegion::full(frame)],
@@ -330,7 +331,7 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
             let mut bounds: Option<Rect> = None;
             for glyph in &run.glyphs {
                 let area = if let Some(color) = font.color_glyphs().get(GlyphId::new(glyph.id)) {
-                    let Some(area) = crate::color_bounds::bounds(
+                    let Some(area) = super::color_bounds::bounds(
                         &font,
                         &color,
                         LocationRef::new(&coords),
@@ -375,7 +376,7 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
                     f64::from(run.synthesis.embolden) * 4.0,
                 );
                 let area = (Affine::translate((f64::from(glyph.x), f64::from(glyph.y)))
-                    * crate::glyph_transform(run))
+                    * super::glyph_transform(run))
                 .transform_rect_bbox(local);
                 bounds = Some(bounds.map_or(area, |old| old.union(area)));
             }

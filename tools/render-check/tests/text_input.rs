@@ -299,13 +299,15 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn text_input_selection_caret_and_clip_render_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn text_input_selection_caret_and_clip_render_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }
 
 #[test]
@@ -399,7 +401,7 @@ fn invalid_preedit_is_atomic_and_external_updates_cancel_temporary_text() {
 fn preedit_paints_and_cancel_restores_original_pixels() {
     fn pixels(f: &mut Fixture) -> Vec<u8> {
         f.prepare();
-        zui_render_cpu::CpuRenderer::default()
+        zui_render_vello::CpuRenderer::default()
             .render(
                 &f.tree.scene().unwrap(),
                 Frame {
@@ -708,7 +710,7 @@ fn caret_animation_changes_only_paint_and_input_restarts_visible_phase() {
     use std::time::Duration;
     fn pixels(f: &mut Fixture) -> Vec<u8> {
         f.prepare();
-        zui_render_cpu::CpuRenderer::default()
+        zui_render_vello::CpuRenderer::default()
             .render(
                 &f.tree.scene().unwrap(),
                 Frame {

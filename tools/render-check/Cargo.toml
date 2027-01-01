@@ -9,8 +9,8 @@ publish = false
 [features]
 system-fonts = ["zui-text/system-fonts"]
 default = ["gpu", "cpu"]
-cpu = ["dep:zui-render-cpu"]
-gpu = ["dep:zui-render-gpu", "dep:pollster"]
+cpu = ["zui-render-vello/cpu"]
+gpu = ["zui-render-vello/gpu", "dep:pollster"]
 
 [dependencies]
 zui-extras = { workspace = true, features = ["dashboard"] }
@@ -22,8 +22,7 @@ zui-core.workspace = true
 zui-text.workspace = true
 zui-widgets.workspace = true
 zui-theme.workspace = true
-zui-render-cpu = { workspace = true, optional = true }
-zui-render-gpu = { workspace = true, optional = true }
+zui-render-vello = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 png.workspace = true
 

@@ -1,7 +1,7 @@
 //! Lower embedded bitmap glyphs to portable images before backend submission.
 //! Both backends use the same decoding, strike selection and placement. In
 //! particular, Vello GPU must never receive its unsupported Pixmap paint path.
-use crate::kurbo::Affine;
+use super::kurbo::Affine;
 use skrifa::{
     GlyphId, MetadataProvider,
     bitmap::{BitmapData, BitmapFormat, Origin},
@@ -34,6 +34,7 @@ impl PreparedScene {
     }
 }
 impl ScenePreparer {
+    #[cfg(feature = "gpu")]
     pub fn with_max_bitmap_dimension(maximum: u32) -> Self {
         Self {
             max_bitmap_dimension: Some(maximum),
@@ -194,7 +195,7 @@ impl ScenePreparer {
                             Err(GlyphIssueKind::ImageBudget)
                         }
                     } else {
-                        crate::glyph_bitmap::decode(
+                        super::glyph_bitmap::decode(
                             &bitmap,
                             *color,
                             remaining,
@@ -271,7 +272,7 @@ impl ScenePreparer {
                 // bearings and strike pixels only affect the painted image.
                 let placed = Affine::new(t)
                     * Affine::translate((glyph.x as f64, glyph.y as f64))
-                    * crate::glyph_transform(run)
+                    * super::glyph_transform(run)
                     * Affine::translate(outer)
                     * Affine::scale_non_uniform(
                         f64::from(run.font_size / bitmap.ppem_x),

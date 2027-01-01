@@ -134,13 +134,15 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn theme_switch_preserves_identity_and_selects_invalidation_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn theme_switch_preserves_identity_and_selects_invalidation_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }
 #[test]
 fn invalid_tokens_do_not_mutate_theme_and_overrides_are_local() {

@@ -53,6 +53,26 @@ fn typed_counter_activates_with_the_keyboard_draws_and_closes() {
     host.draw_frame(&mut scene, metrics, Duration::ZERO)
         .unwrap();
     scene.validate(Default::default()).unwrap();
+    #[cfg(feature = "skia")]
+    {
+        use zui::paint::{Frame, OffscreenRenderer};
+        let frame = Frame {
+            extent: metrics.extent,
+            scale: metrics.scale,
+            background: host.background(),
+        };
+        let pixels = zui::render::SkiaRenderer::new(Default::default())
+            .render(&scene, frame)
+            .unwrap();
+        assert!(
+            pixels
+                .pixels()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p != &pixels.pixels()[..4])
+        );
+    }
     assert!(
         host.update(WindowEvent::CloseRequested, metrics, Duration::ZERO)
             .unwrap()

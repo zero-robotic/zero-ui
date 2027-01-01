@@ -1,12 +1,12 @@
 use std::{error::Error, time::Duration};
-use zui::app::Backend;
 use zui::platform::WindowConfig;
+use zui::render::Renderer;
 use zui::types::Size;
 mod app;
 mod pages;
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
+    let renderer = Renderer::from_args(&mut args)?;
     let mut smoke = None;
     let mut page = pages::Page::Basic;
     let mut config = WindowConfig {
@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => return Err(format!("unknown option: {arg}").into()),
         }
     }
-    let report = app::run(config, backend, smoke, page)?;
+    let report = app::run(config, &renderer, smoke, page)?;
     println!("events={}, redraws={}", report.events, report.redraws);
     if report.redraws == 0 {
         return Err("window never drew".into());

@@ -18,7 +18,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-pub use vello_common::{TextureId, geometry, kurbo, paint, peniko};
+#[cfg(feature = "gpu")]
+pub use vello_common::{TextureId, geometry, paint};
+pub use vello_common::{kurbo, peniko};
 
 /// Retains identities across frames, while dropping fonts absent from the current scene.
 #[derive(Default)]
@@ -91,31 +93,6 @@ pub fn dimensions(frame: Frame, limits: RenderLimits) -> Result<(u16, u16), Rend
     let width = u16::try_from(frame.extent.width).map_err(|_| RenderError::TargetTooLarge)?;
     let height = u16::try_from(frame.extent.height).map_err(|_| RenderError::TargetTooLarge)?;
     Ok((width, height))
-}
-
-pub fn replay(
-    scene: &Scene,
-    frame: Frame,
-    fonts: &mut FontCache,
-    canvas: &mut impl Canvas,
-) -> Result<(), RenderError> {
-    replay_region(
-        scene,
-        frame,
-        damage::PixelRegion::full(frame),
-        fonts,
-        canvas,
-    )
-}
-
-pub fn replay_region(
-    scene: &Scene,
-    frame: Frame,
-    region: damage::PixelRegion,
-    fonts: &mut FontCache,
-    canvas: &mut impl Canvas,
-) -> Result<(), RenderError> {
-    replay_filtered(scene, frame, region, fonts, canvas, |_| true)
 }
 
 pub fn replay_filtered(

@@ -1,5 +1,6 @@
 //! Small interactive example using ordinary state and typed messages.
 use std::error::Error;
+use zui::render::Renderer;
 use zui::{prelude::*, ui::Ui, widgets::column};
 
 fn update(count: &mut u64, value: u64) {
@@ -19,14 +20,14 @@ fn view(count: &u64, ui: &Ui<'_, u64>) -> View {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
+    let renderer = Renderer::from_args(&mut args)?;
     if let Some(arg) = args.next() {
-        return Err(format!("unknown argument: {arg}; expected optional cpu or gpu").into());
+        return Err(format!("unexpected argument: {arg}").into());
     }
     Desktop::application(0)
         .title("ZUI · 最小计数器")
         .size(360.0, 180.0)
-        .backend(backend)
+        .renderer(renderer)
         .update(update)
         .view(view)
         .run()

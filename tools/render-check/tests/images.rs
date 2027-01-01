@@ -152,14 +152,14 @@ fn verify_bilinear(renderer: &mut impl zui_paint::OffscreenRenderer) -> (Scene, 
 #[test]
 fn bilinear_sampling_interpolates_and_budget_failure_leaves_target_untouched() {
     use zui_paint::PixelBuffer;
-    let (scene, frame) = verify_bilinear(&mut zui_render_cpu::CpuRenderer::default());
+    let (scene, frame) = verify_bilinear(&mut zui_render_vello::CpuRenderer::default());
     let mut target = PixelBuffer::new(frame.extent, RenderLimits::default()).unwrap();
     target.pixels_mut().fill(17);
     let limits = RenderLimits {
         max_images: 0,
         ..Default::default()
     };
-    let mut renderer = zui_render_cpu::CpuRenderer::new(limits);
+    let mut renderer = zui_render_vello::CpuRenderer::new(limits);
     assert!(matches!(
         renderer.render_into(&scene, frame, &mut target),
         Err(RenderError::SceneTooComplex)
@@ -170,7 +170,7 @@ fn bilinear_sampling_interpolates_and_budget_failure_leaves_target_untouched() {
 #[cfg(feature = "cpu")]
 #[test]
 fn images_render_scaled_clipped_transparent_and_clear_between_frames_cpu() {
-    verify_images(&mut zui_render_cpu::CpuRenderer::default());
+    verify_images(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
@@ -178,7 +178,7 @@ fn images_render_scaled_clipped_transparent_and_clear_between_frames_cpu() {
 fn images_render_scaled_clipped_transparent_and_clear_between_frames_gpu() {
     use zui_paint::{Frame, OffscreenRenderer};
     let mut renderer =
-        pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap();
+        pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     verify_images(&mut renderer);
     verify_bilinear(&mut renderer);
     let width = renderer.device().limits().max_texture_dimension_2d + 1;

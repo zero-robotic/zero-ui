@@ -86,11 +86,13 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn selection_caret_and_glyphs_render_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn selection_caret_and_glyphs_render_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }

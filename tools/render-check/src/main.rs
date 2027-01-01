@@ -58,11 +58,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let pixels = match backend.as_str() {
         #[cfg(feature = "cpu")]
-        "cpu" => zui_render_cpu::CpuRenderer::default().render(&scene, frame)?,
+        "cpu" => zui_render_vello::CpuRenderer::default().render(&scene, frame)?,
         #[cfg(feature = "gpu")]
         "gpu" => {
             let mut renderer =
-                pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default()))?;
+                pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default()))?;
             eprintln!("GPU adapter: {}", renderer.adapter_name());
             renderer.render(&scene, frame)?
         }

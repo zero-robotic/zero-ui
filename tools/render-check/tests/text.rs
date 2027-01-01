@@ -78,23 +78,25 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn cpu_renders_shaped_text_after_service_drop() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn gpu_renders_shaped_text_after_service_drop() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }
 #[cfg(all(feature = "cpu", feature = "gpu"))]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn text_matches_across_backends() {
     let scene = zui_render_check::text_preview().unwrap();
-    let cpu = zui_render_cpu::CpuRenderer::default()
+    let cpu = zui_render_vello::CpuRenderer::default()
         .render(&scene, frame(1.0))
         .unwrap();
-    let gpu = pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default()))
+    let gpu = pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default()))
         .unwrap()
         .render(&scene, frame(1.0))
         .unwrap();
@@ -167,7 +169,7 @@ fn invalid_font_does_not_modify_caller_pixels() {
     let mut target = PixelBuffer::new(frame(1.0).extent, RenderLimits::default()).unwrap();
     target.pixels_mut().fill(42);
     let result =
-        zui_render_cpu::CpuRenderer::default().render_into(&scene, frame(1.0), &mut target);
+        zui_render_vello::CpuRenderer::default().render_into(&scene, frame(1.0), &mut target);
     assert!(matches!(result, Err(RenderError::InvalidFont)));
     assert!(target.pixels().iter().all(|&b| b == 42));
 }
@@ -227,13 +229,13 @@ fn verify_missing_glyph(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn missing_glyph_placeholder_renders_cpu() {
-    verify_missing_glyph(&mut zui_render_cpu::CpuRenderer::default());
+    verify_missing_glyph(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn missing_glyph_placeholder_renders_gpu() {
     verify_missing_glyph(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }

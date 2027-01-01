@@ -245,7 +245,7 @@ fn pagination_current_page_is_accented_but_cannot_be_activated() {
                 .is_empty()
             );
             for scale in [1_u32, 2] {
-                let pixels = zui_render_cpu::CpuRenderer::default()
+                let pixels = zui_render_vello::CpuRenderer::default()
                     .render(
                         &tree.scene().unwrap(),
                         Frame {
@@ -565,14 +565,14 @@ fn verify_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn picker_and_separator_pixels_cpu() {
-    verify_pixels(&mut zui_render_cpu::CpuRenderer::default());
+    verify_pixels(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn picker_and_separator_pixels_gpu() {
     verify_pixels(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -593,7 +593,7 @@ fn grid_resize_divider_is_thin_and_highlights_without_filling_hit_target() {
         )))
         .unwrap();
         for scale in [1_u32, 2] {
-            let pixels = zui_render_cpu::CpuRenderer::default()
+            let pixels = zui_render_vello::CpuRenderer::default()
                 .render(
                     &tree.scene().unwrap(),
                     Frame {

@@ -8,7 +8,8 @@ use crate::{
 };
 use std::{error::Error, sync::Arc, time::Duration};
 use zui_api::{action::ActionEvent, text::TextError, view::View};
-use zui_app::{Backend, ViewAction, ViewApplication, ViewContext};
+use zui_app::{ViewAction, ViewApplication, ViewContext};
+use zui_render::RendererFactory;
 
 pub struct DesktopApplication<S, M, U = (), V = ()> {
     settings: Settings,
@@ -21,7 +22,7 @@ pub struct DesktopApplication<S, M, U = (), V = ()> {
 struct Settings {
     desktop: Desktop,
     window: WindowConfig,
-    backend: Backend,
+    renderer: Option<Box<dyn RendererFactory>>,
     theme: Theme,
     families: Option<Vec<String>>,
 }
@@ -34,7 +35,7 @@ impl<S, M> DesktopApplication<S, M> {
             settings: Settings {
                 desktop: Desktop::default(),
                 window: WindowConfig::default(),
-                backend: Backend::default(),
+                renderer: None,
                 theme: Theme::desktop_dark(),
                 families: None,
             },
@@ -57,8 +58,9 @@ impl<S, M, U, V> DesktopApplication<S, M, U, V> {
         self
     }
 
-    pub fn backend(mut self, backend: Backend) -> Self {
-        self.settings.backend = backend;
+    /// Select the renderer for this window.
+    pub fn renderer(mut self, renderer: impl RendererFactory + 'static) -> Self {
+        self.settings.renderer = Some(Box::new(renderer));
         self
     }
 
@@ -126,9 +128,15 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
 
     pub fn run(self) -> Result<(), Box<dyn Error>> {
         let (settings, application) = self.assemble()?;
+        let renderer: &dyn RendererFactory = match settings.renderer.as_deref() {
+            Some(factory) => factory,
+            None => {
+                crate::render::Renderer::preferred().ok_or("select a renderer with .renderer()")?
+            }
+        };
         settings
             .desktop
-            .run(settings.window, settings.backend, application)?;
+            .run(settings.window, renderer, application)?;
         Ok(())
     }
 }

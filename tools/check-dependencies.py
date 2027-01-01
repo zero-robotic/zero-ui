@@ -13,9 +13,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALLOWED = {
     "rich-editor": {"zui"},
     "minimal": {"zui"},
-    "zui": {"zui-api", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
-    "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-cpu"},
-    "opengl": {"zui", "zui-opengl", "zui-render-cpu"},
+    "zui": {"zui-render", "zui-render-vello", "zui-render-skia", "zui-backend-winit", "zui-api", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
+    "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-vello"},
+    "opengl": {"zui", "zui-opengl", "zui-render-vello"},
     "widgets": {"zui"},
 
     "zui-types": set(),
@@ -30,18 +30,18 @@ ALLOWED = {
     "zui-widgets": {"zui-types", "zui-api", "zui-paint", "zui-theme"},
     "zui-core": {"zui-types", "zui-api", "zui-paint"},
     "zui-paint": {"zui-types"},
-    "zui-vello": {"zui-types", "zui-paint", "zui-image"},
-    "zui-render-cpu": {"zui-types", "zui-paint", "zui-vello"},
-    "zui-render-gpu": {"zui-types", "zui-paint", "zui-vello"},
+    "zui-render-vello": {"zui-types", "zui-paint", "zui-image", "zui-render", "zui-platform"},
+    "zui-render-skia": {"zui-types", "zui-paint", "zui-render", "zui-platform"},
     "zui-platform": {"zui-types", "zui-paint", "zui-input"},
     "zui-backend-winit": {"zui-types", "zui-paint", "zui-platform"},
     "zui-app": {
         "zui-api", "zui-core", "zui-state",
         "zui-types", "zui-paint", "zui-platform", "zui-backend-winit",
-        "zui-render-cpu", "zui-render-gpu",
+        "zui-render",
     },
-    "zui-window-check": {"zui-render-cpu", "zui-render-gpu", "zui-image", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-app", "zui-api", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
-    "zui-render-check": {"zui-image", "zui-extras", "zui-types", "zui-paint", "zui-api", "zui-layout", "zui-core", "zui-text", "zui-widgets", "zui-theme", "zui-render-cpu", "zui-render-gpu", "custom-widget"},
+    "zui-render": {"zui-paint", "zui-platform"},
+    "zui-window-check": {"zui", "zui-render-vello", "zui-image", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-app", "zui-api", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
+    "zui-render-check": {"zui-image", "zui-extras", "zui-types", "zui-paint", "zui-api", "zui-layout", "zui-core", "zui-text", "zui-widgets", "zui-theme", "zui-render-vello", "custom-widget"},
     "custom-widget": {"zui-api", "zui-paint", "zui-types"},
 }
 
@@ -106,8 +106,8 @@ def main():
     # Inspect selected transitive dependencies too: an isolated CPU application
     # must not acquire a GPU stack through a renamed or external dependency.
     for feature, forbidden in (
-        ("cpu", {"wgpu", "wgpu-core", "wgpu-hal", "vello_gpu", "zui-render-gpu"}),
-        ("gpu", {"vello_cpu", "zui-render-cpu"}),
+        ("cpu", {"skia-safe", "wgpu", "wgpu-core", "wgpu-hal", "vello_gpu"}),
+        ("gpu", {"skia-safe", "vello_cpu"}),
     ):
         for application in ("zui", "minimal", "rich-editor", "zui-render-check", "zui-window-check", "widgets"):
             selected = selected_dependencies(application, ["--features", feature])
@@ -116,21 +116,30 @@ def main():
     for features, forbidden in (
         ([], {"zui-api", "zui-types", "zui-paint", "zui-theme", "zui-widgets"}),
         (["--features", "charts"], {"zui-widgets", "zui-core", "zui-app"}),
-        (["--features", "dashboard"], {"zui-core", "zui-app", "zui-render-cpu", "zui-render-gpu"}),
+        (["--features", "dashboard"], {"zui-core", "zui-app", "zui-render-vello", "zui-render-skia"}),
     ):
         selected = selected_dependencies("zui-extras", features)
         for dependency in selected & forbidden:
             failures.append(f"zui-extras {features or 'empty'} unexpectedly depends on {dependency}")
     for features, clipboard_expected in (
         ([], False),
-        (["--features", "cpu"], False),
-        (["--features", "gpu"], False),
         (["--features", "clipboard"], True),
         (["--features", "clipboard-wayland"], True),
     ):
         selected = selected_dependencies("zui-app", features)
         if ("arboard" in selected) != clipboard_expected:
             failures.append(f"zui-app {features or 'empty'} has unexpected clipboard dependencies")
+    # Window contracts and application runtime must not pull in either engine.
+    vello = {"zui-render-vello", "vello_common", "vello_cpu", "vello_gpu", "wgpu"}
+    skia = {"zui-render-skia", "skia-safe", "skia-bindings"}
+    for package in ("zui-render", "zui-app"):
+        for dependency in selected_dependencies(package) & (vello | skia):
+            failures.append(f"{package} unexpectedly depends on {dependency}")
+    for feature in ("desktop", "software", "skia", "skia-metal", "skia-opengl"):
+        selected = selected_dependencies("zui", ["--features", feature])
+        forbidden = vello if feature.startswith("skia") else vello | skia
+        for dependency in selected & forbidden:
+            failures.append(f"zui {feature} unexpectedly depends on {dependency}")
     # The facade without desktop must not pull windowing, shaping or renderers.
     selected = selected_dependencies("zui")
     for dependency in selected & {"zui-app", "zui-core", "winit", "zui-layout", "zui-text", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
@@ -144,12 +153,12 @@ def main():
         "--edges", "normal,build", "--prefix", "none", "--format", "{p}",
     ], cwd=ROOT, text=True)
     default_names = {line.split()[0] for line in default_tree.splitlines() if line.strip()}
-    for dependency in default_names & {"zui-render-cpu", "vello_cpu", "arboard", "zui-extras"}:
+    for dependency in default_names & {"skia-safe", "vello_cpu", "arboard", "zui-extras"}:
         failures.append(f"zui defaults unexpectedly depend on {dependency}")
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
-    print(f"Dependency policy passed: {len(packages)} packages; internal edges and CPU/GPU isolation checked.")
+    print(f"Dependency policy passed: {len(packages)} packages; internal edges and Vello CPU/GPU and Skia isolation checked.")
     return 0
 
 

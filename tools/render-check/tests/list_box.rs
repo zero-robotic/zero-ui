@@ -228,13 +228,13 @@ fn verify_selected_rows(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn selected_rows_render_and_external_selection_scrolls_without_relayout() {
-    verify_selected_rows(&mut zui_render_cpu::CpuRenderer::default());
+    verify_selected_rows(&mut zui_render_vello::CpuRenderer::default());
 }
 
 #[cfg(feature = "cpu")]
 #[test]
 fn scrollbar_thumb_renders_at_scroll_endpoints_and_style_validation_recovers() {
-    verify_scrollbar(&mut zui_render_cpu::CpuRenderer::default());
+    verify_scrollbar(&mut zui_render_vello::CpuRenderer::default());
 }
 
 #[cfg(feature = "gpu")]
@@ -242,7 +242,7 @@ fn scrollbar_thumb_renders_at_scroll_endpoints_and_style_validation_recovers() {
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn list_box_selection_scrollbar_and_frame_updates_render_gpu() {
     let mut renderer =
-        pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap();
+        pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     verify_selected_rows(&mut renderer);
     verify_scrollbar(&mut renderer);
 }

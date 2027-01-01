@@ -79,13 +79,13 @@ fn verify_scales(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn desktop_cpu_fractional_and_retina_scales() {
-    verify_scales(&mut zui_render_cpu::CpuRenderer::default());
+    verify_scales(&mut zui_render_vello::CpuRenderer::default());
 }
 
 #[cfg(feature = "gpu")]
 #[test]
 fn desktop_gpu_fractional_and_retina_scales() {
     let mut renderer =
-        pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap();
+        pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     verify_scales(&mut renderer);
 }

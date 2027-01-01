@@ -375,14 +375,14 @@ fn verify_popup_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn popup_pixels_cpu() {
-    verify_popup_pixels(&mut zui_render_cpu::CpuRenderer::default());
+    verify_popup_pixels(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn popup_pixels_gpu() {
     verify_popup_pixels(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 

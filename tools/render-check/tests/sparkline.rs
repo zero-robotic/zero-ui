@@ -122,13 +122,15 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn sparkline_gaps_area_empty_single_point_and_updates_render_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn sparkline_gaps_area_empty_single_point_and_updates_render_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }
 
 #[cfg(feature = "cpu")]
@@ -147,7 +149,7 @@ fn bounded_history_snapshots_update_plot_without_changing_old_frames() {
         Size::new(120.0, 60.0),
     )
     .unwrap();
-    let mut renderer = zui_render_cpu::CpuRenderer::default();
+    let mut renderer = zui_render_vello::CpuRenderer::default();
     let frame = Frame {
         extent: Extent::new(120, 60),
         scale: 1.0,

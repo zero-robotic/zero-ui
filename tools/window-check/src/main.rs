@@ -1,5 +1,6 @@
 use std::{error::Error, time::Duration};
-use zui_app::{Application, Backend};
+use zui::render::Renderer;
+use zui_app::Application;
 use zui_paint::{Path, Scene};
 use zui_platform::{
     InputEvent, Key, NativeWindow, PointerButton, WindowAction, WindowConfig, WindowEvent,
@@ -11,7 +12,7 @@ mod tabs;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
+    let renderer = Renderer::from_args(&mut args)?;
     let mut smoke = None;
     let mut tabs = false;
     let mut images = false;
@@ -31,18 +32,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("choose one of --tabs or --images".into());
     }
     let config = WindowConfig {
-        title: format!("ZUI {backend:?} — click / space / resize"),
+        title: format!("ZUI {renderer:?} — click / space / resize"),
         size: Size::new(800.0, 480.0),
         ..Default::default()
     };
     let report = if images {
-        images::run(config, backend, smoke)?
+        images::run(config, &renderer, smoke)?
     } else if tabs {
-        tabs::run(config, backend, smoke)?
+        tabs::run(config, &renderer, smoke)?
     } else {
         zui_app::run(
             config,
-            backend,
+            &renderer,
             Preview {
                 pointer: None,
                 active: false,

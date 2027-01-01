@@ -1,11 +1,12 @@
 //! Application-owned page data survives tab unmounts; controls remain portable.
 use std::{error::Error, sync::Arc, time::Duration};
+use zui::render::RendererFactory;
 use zui_api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
+use zui_app::{ViewAction, ViewApplication, WidgetHost};
 use zui_platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
@@ -18,7 +19,7 @@ use zui_widgets::{
 
 pub fn run(
     config: WindowConfig,
-    backend: Backend,
+    renderer: &dyn RendererFactory,
     smoke: Option<Duration>,
 ) -> Result<RunReport, Box<dyn Error>> {
     let mut text = zui_text::ParleyText::default();
@@ -32,7 +33,7 @@ pub fn run(
         Default::default(),
     )?
     .with_clipboard(zui_app::clipboard::NativeClipboard::default());
-    Ok(zui_app::run(config, backend, host)?)
+    Ok(zui_app::run(config, renderer, host)?)
 }
 struct Demo {
     families: Vec<String>,

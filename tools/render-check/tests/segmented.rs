@@ -21,7 +21,7 @@ struct Fixture {
 #[cfg(feature = "cpu")]
 #[test]
 fn joined_segments_round_only_outer_corners_and_draw_each_seam_once() {
-    verify_joined(&mut zui_render_cpu::CpuRenderer::default());
+    verify_joined(&mut zui_render_vello::CpuRenderer::default());
 }
 
 #[cfg(feature = "gpu")]
@@ -29,7 +29,7 @@ fn joined_segments_round_only_outer_corners_and_draw_each_seam_once() {
 #[ignore = "requires a real GPU adapter"]
 fn joined_segments_round_only_outer_corners_and_draw_each_seam_once_gpu() {
     verify_joined(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -378,11 +378,13 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn segmented_selection_disabled_and_spacing_render_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn segmented_selection_disabled_and_spacing_render_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }

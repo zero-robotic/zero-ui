@@ -194,14 +194,14 @@ fn render_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn rich_selection_and_glyphs_cpu() {
-    render_verify(&mut zui_render_cpu::CpuRenderer::default());
+    render_verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn rich_selection_and_glyphs_gpu() {
     render_verify(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -289,14 +289,14 @@ fn synthesis_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn synthesis_cpu() {
-    synthesis_verify(&mut zui_render_cpu::CpuRenderer::default());
+    synthesis_verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn synthesis_gpu() {
     synthesis_verify(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -355,13 +355,13 @@ fn inline_image_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn inline_image_cpu() {
-    inline_image_verify(&mut zui_render_cpu::CpuRenderer::default());
+    inline_image_verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn inline_image_gpu() {
     inline_image_verify(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }

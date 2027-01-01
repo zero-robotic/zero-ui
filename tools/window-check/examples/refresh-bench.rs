@@ -77,7 +77,7 @@ fn main() {
             scale: 1.0,
             background: Color::BLACK,
         };
-        let mut renderer = zui_render_cpu::RetainedCpuRenderer::default();
+        let mut renderer = zui_render_vello::RetainedCpuRenderer::default();
         let mut scene = zui_paint::Scene::new();
         host.draw_frame(&mut scene, metrics, Duration::ZERO)
             .unwrap();

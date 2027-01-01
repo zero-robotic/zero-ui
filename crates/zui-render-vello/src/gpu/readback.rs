@@ -1,4 +1,4 @@
-use crate::backend;
+use super::backend;
 use std::sync::mpsc;
 use zui_paint::{PixelBuffer, RenderError, RenderLimits};
 use zui_types::Extent;

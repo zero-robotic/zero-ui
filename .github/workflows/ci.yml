@@ -2,12 +2,19 @@ name: Rust
 on: [push, pull_request]
 
 jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check -p widgets --no-default-features --features skia-metal,skia-opengl --locked
+
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p zui-backend-winit -p zui-app --all-features --locked
+      - run: cargo test -p zui-backend-winit -p zui-app -p zui -p zui-render-vello -p zui-render-skia --all-features --locked
 
   msrv:
     runs-on: ubuntu-latest
@@ -31,6 +38,7 @@ jobs:
       - run: cargo test -p zui-text --features system-fonts --locked -- --ignored
       - run: cargo test -p zui-render-check --no-default-features --features cpu,system-fonts --test system_fonts --locked -- --ignored
       - run: cargo check -p zui-app --no-default-features --locked
+      - run: cargo test -p zui -p minimal --no-default-features --features skia --locked
       - run: cargo test -p zui-app --no-default-features --features clipboard --lib clipboard --locked
       - run: cargo check -p zui-app --no-default-features --features clipboard-wayland --locked
       - run: cargo check -p zui-extras --no-default-features --locked

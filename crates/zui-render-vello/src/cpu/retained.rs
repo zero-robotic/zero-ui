@@ -1,6 +1,6 @@
-use crate::CpuRenderer;
+use super::CpuRenderer;
+use crate::common::damage::{DamagePlan, DamageTracker, PixelRegion};
 use zui_paint::{DamageConfig, DamageStats, Frame, PixelBuffer, RenderError, RenderLimits, Scene};
-use zui_vello::damage::{DamagePlan, DamageTracker, PixelRegion};
 
 pub struct RetainedCpuRenderer {
     renderer: CpuRenderer,
@@ -56,7 +56,7 @@ impl RetainedCpuRenderer {
         Ok(self.pixels.as_ref().expect("successful render has target"))
     }
     fn update(&mut self, scene: &Scene, frame: Frame) -> Result<(), RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
+        crate::common::dimensions(frame, self.limits)?;
         let prepared = self.renderer.prepare(scene, frame)?;
         let scene = prepared.scene();
         let bytes = frame.extent.rgba_len().ok_or(RenderError::TargetTooLarge)?;

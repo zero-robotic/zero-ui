@@ -7,6 +7,9 @@ license.workspace = true
 publish = false
 
 [features]
+skia = ["zui/skia"]
+skia-metal = ["zui/skia-metal"]
+skia-opengl = ["zui/skia-opengl"]
 default = ["gpu", "cpu"]
 cpu = ["zui/cpu"]
 gpu = ["zui/gpu"]

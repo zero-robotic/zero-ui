@@ -1,6 +1,6 @@
 #![cfg(feature = "cpu")]
 use zui_paint::{Frame, OffscreenRenderer, RenderLimits, Scene};
-use zui_render_cpu::{CpuRenderer, RetainedCpuRenderer};
+use zui_render_vello::{CpuRenderer, RetainedCpuRenderer};
 use zui_types::{Affine, Color, Extent, Rect};
 
 fn frame() -> Frame {

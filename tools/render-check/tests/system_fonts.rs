@@ -33,7 +33,7 @@ fn system_fallback_fonts_render_after_text_service_is_dropped() {
         scale: 1.0,
         background: Color::BLACK,
     };
-    let pixels = zui_render_cpu::CpuRenderer::default()
+    let pixels = zui_render_vello::CpuRenderer::default()
         .render(&scene, frame)
         .unwrap();
     assert!(
@@ -139,9 +139,9 @@ fn cpu_system_emoji_renders_with_zero_embedded_font_budget() {
         max_font_bytes: 0,
         ..Default::default()
     };
-    let mut cpu = zui_render_cpu::CpuRenderer::new(limits);
+    let mut cpu = zui_render_vello::CpuRenderer::new(limits);
     verify_emoji(|scene, frame| cpu.render(scene, frame).unwrap().pixels().to_vec());
-    let mut retained = zui_render_cpu::RetainedCpuRenderer::new(limits);
+    let mut retained = zui_render_vello::RetainedCpuRenderer::new(limits);
     verify_emoji(|scene, frame| retained.render(scene, frame).unwrap().pixels().to_vec());
 }
 
@@ -149,10 +149,12 @@ fn cpu_system_emoji_renders_with_zero_embedded_font_budget() {
 #[test]
 #[ignore = "requires installed system emoji fonts and GPU"]
 fn gpu_system_emoji_renders_with_zero_embedded_font_budget() {
-    let mut gpu = pollster::block_on(zui_render_gpu::GpuRenderer::new(zui_paint::RenderLimits {
-        max_font_bytes: 0,
-        ..Default::default()
-    }))
+    let mut gpu = pollster::block_on(zui_render_vello::GpuRenderer::new(
+        zui_paint::RenderLimits {
+            max_font_bytes: 0,
+            ..Default::default()
+        },
+    ))
     .unwrap();
     verify_emoji(|scene, frame| gpu.render(scene, frame).unwrap().pixels().to_vec());
     verify_emoji(|scene, frame| gpu.render_retained(scene, frame).unwrap().pixels().to_vec());

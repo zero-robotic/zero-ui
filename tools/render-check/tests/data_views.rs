@@ -373,14 +373,14 @@ fn verify_split_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn splitter_pixels_cpu() {
-    verify_split_pixels(&mut zui_render_cpu::CpuRenderer::default());
+    verify_split_pixels(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn splitter_pixels_gpu() {
     verify_split_pixels(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 

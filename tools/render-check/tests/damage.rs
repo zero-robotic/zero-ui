@@ -135,8 +135,8 @@ fn same_pixels(expected: &[u8], actual: &[u8], label: &str) {
 #[cfg(feature = "cpu")]
 #[test]
 fn damage_matches_full_cpu_with_alpha_clips_motion_removal_text_and_scales() {
-    let mut retained = zui_render_cpu::RetainedCpuRenderer::default();
-    let mut full = zui_render_cpu::CpuRenderer::default();
+    let mut retained = zui_render_vello::RetainedCpuRenderer::default();
+    let mut full = zui_render_vello::CpuRenderer::default();
     for scale in [1.0, 1.25, 1.5, 2.0] {
         for (step, scene) in scenes().iter().enumerate() {
             let expected = full.render(scene, frame(scale)).unwrap();
@@ -160,7 +160,7 @@ fn damage_matches_full_cpu_with_alpha_clips_motion_removal_text_and_scales() {
 #[cfg(feature = "cpu")]
 #[test]
 fn cache_budgets_fall_back_and_invisible_changes_do_not_rasterize() {
-    let mut retained = zui_render_cpu::RetainedCpuRenderer::default();
+    let mut retained = zui_render_vello::RetainedCpuRenderer::default();
     let mut scene = Scene::new();
     retained.render(&scene, frame(1.0)).unwrap();
     scene.painter().with_clip(
@@ -182,7 +182,7 @@ fn cache_budgets_fall_back_and_invisible_changes_do_not_rasterize() {
         },
     ] {
         let mut limited =
-            zui_render_cpu::RetainedCpuRenderer::with_damage_config(Default::default(), config);
+            zui_render_vello::RetainedCpuRenderer::with_damage_config(Default::default(), config);
         for _ in 0..2 {
             limited.render(&scene, frame(1.0)).unwrap();
             assert_eq!(limited.damage_stats().rasterized_pixels, 320 * 240);
@@ -217,8 +217,8 @@ fn shaped_text_color_and_content_changes_remain_local() {
         })
     };
     let mut tree = zui_core::Tree::from_view(make("T000: 00001"), Default::default()).unwrap();
-    let mut retained = zui_render_cpu::RetainedCpuRenderer::default();
-    let mut full = zui_render_cpu::CpuRenderer::default();
+    let mut retained = zui_render_vello::RetainedCpuRenderer::default();
+    let mut full = zui_render_vello::CpuRenderer::default();
     for content in ["T000: 00001", "T000: 00002"] {
         tree.reconcile(make(content)).unwrap();
         tree.layout_with_text(
@@ -261,10 +261,10 @@ fn disjoint_damage_preserves_untouched_pixels_and_region_limit_falls_back() {
             ..Default::default()
         };
         let mut retained =
-            zui_render_cpu::RetainedCpuRenderer::with_damage_config(Default::default(), config);
+            zui_render_vello::RetainedCpuRenderer::with_damage_config(Default::default(), config);
         retained.render(&make(Color::WHITE), frame(1.0)).unwrap();
         let changed = make(Color::rgb(90, 160, 230));
-        let expected = zui_render_cpu::CpuRenderer::default()
+        let expected = zui_render_vello::CpuRenderer::default()
             .render(&changed, frame(1.0))
             .unwrap();
         assert!(expected.pixels() == retained.render(&changed, frame(1.0)).unwrap().pixels());
@@ -283,7 +283,7 @@ fn disjoint_damage_preserves_untouched_pixels_and_region_limit_falls_back() {
 #[ignore = "requires a GPU adapter"]
 fn damage_matches_full_gpu_with_alpha_clips_motion_removal_text_and_scales() {
     let mut renderer =
-        pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap();
+        pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     for scale in [1.0, 1.25, 1.5, 2.0] {
         for (step, scene) in scenes().iter().enumerate() {
             let expected = renderer.render(scene, frame(scale)).unwrap();

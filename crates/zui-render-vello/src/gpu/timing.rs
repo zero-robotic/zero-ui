@@ -1,4 +1,4 @@
-use crate::{GpuRenderer, backend};
+use super::{GpuRenderer, backend};
 use std::{cell::Cell, sync::mpsc, time::Duration};
 use zui_paint::RenderError;
 

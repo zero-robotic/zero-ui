@@ -52,7 +52,7 @@ fn collapse_removes_content_pixels_and_reflows_following_headers_at_both_scales(
     let mut tree =
         zui_core::Tree::from_view(description(Expansion::Single(None)), Default::default())
             .unwrap();
-    let mut renderer = zui_render_cpu::CpuRenderer::default();
+    let mut renderer = zui_render_vello::CpuRenderer::default();
     for (expansion, visible, sample_y) in [
         (
             Expansion::Multiple([Id(1), Id(3)].into()),

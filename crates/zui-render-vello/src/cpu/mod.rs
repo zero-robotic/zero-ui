@@ -1,21 +1,21 @@
 //! Vello CPU adapter for ZUI's portable drawing protocol.
 mod images;
 mod retained;
-pub use retained::RetainedCpuRenderer;
-use vello_cpu::{PixmapMut, RenderContext, Resources};
-use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
-use zui_vello::{
+use crate::common::{
     Canvas,
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
+pub use retained::RetainedCpuRenderer;
+use vello_cpu::{PixmapMut, RenderContext, Resources};
+use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
 
 pub struct CpuRenderer {
     context: RenderContext,
     resources: Resources,
     limits: RenderLimits,
-    fonts: zui_vello::FontCache,
-    preparer: zui_vello::ScenePreparer,
+    fonts: crate::common::FontCache,
+    preparer: crate::common::ScenePreparer,
     images: images::Images,
 }
 
@@ -38,8 +38,8 @@ impl CpuRenderer {
             context: RenderContext::new(1, 1),
             resources: Resources::new(),
             limits,
-            fonts: zui_vello::FontCache::default(),
-            preparer: zui_vello::ScenePreparer::default(),
+            fonts: crate::common::FontCache::default(),
+            preparer: crate::common::ScenePreparer::default(),
             images: images::Images::default(),
         }
     }
@@ -55,7 +55,7 @@ impl CpuRenderer {
         self.render_region_into(
             &prepared,
             frame,
-            zui_vello::damage::PixelRegion::full(frame),
+            crate::common::damage::PixelRegion::full(frame),
             target,
             None,
         )
@@ -65,18 +65,18 @@ impl CpuRenderer {
         &mut self,
         scene: &Scene,
         frame: Frame,
-    ) -> Result<zui_vello::PreparedScene, RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
+    ) -> Result<crate::common::PreparedScene, RenderError> {
+        crate::common::dimensions(frame, self.limits)?;
         self.preparer.prepare(scene, frame.scale, self.limits)
     }
 
     pub(crate) fn render_region_into(
         &mut self,
-        prepared: &zui_vello::PreparedScene,
+        prepared: &crate::common::PreparedScene,
         frame: Frame,
-        region: zui_vello::damage::PixelRegion,
+        region: crate::common::damage::PixelRegion,
         target: &mut PixelBuffer,
-        plan: Option<&zui_vello::damage::DamagePlan>,
+        plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(), RenderError> {
         let scene = prepared.scene();
         if target.extent() != zui_types::Extent::new(region.width, region.height) {
@@ -85,7 +85,7 @@ impl CpuRenderer {
         let (width, height) = (region.width as u16, region.height as u16);
         self.context.reset_and_resize(width, height);
         self.images.prepare(scene);
-        zui_vello::replay_filtered(
+        crate::common::replay_filtered(
             scene,
             frame,
             region,
@@ -103,7 +103,7 @@ impl CpuRenderer {
 
 impl OffscreenRenderer for CpuRenderer {
     fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
+        crate::common::dimensions(frame, self.limits)?;
         scene.validate(self.limits)?;
         let mut target = PixelBuffer::new(frame.extent, self.limits)?;
         self.render_into(scene, frame, &mut target)?;
@@ -122,34 +122,35 @@ impl Canvas for CpuCanvas<'_> {
         image: &zui_paint::ImageResource,
         sampling: zui_paint::ImageSampling,
     ) -> Result<(), RenderError> {
-        use zui_vello::kurbo::Shape;
+        use crate::common::kurbo::Shape;
         let pixmap = self.2.get(image)?;
         self.0.set_paint(vello_cpu::Image {
             image: vello_cpu::ImageSource::Pixmap(pixmap),
-            sampler: zui_vello::image_sampler(sampling),
+            sampler: crate::common::image_sampler(sampling),
         });
         let e = image.extent();
         self.0.fill_path(
-            &zui_vello::kurbo::Rect::new(0.0, 0.0, e.width as f64, e.height as f64).to_path(0.1),
+            &crate::common::kurbo::Rect::new(0.0, 0.0, e.width as f64, e.height as f64)
+                .to_path(0.1),
         );
         Ok(())
     }
     fn glyphs(
         &mut self,
         run: &zui_paint::GlyphRun,
-        font: &zui_vello::peniko::FontData,
+        font: &crate::common::peniko::FontData,
         color: Color,
     ) -> Result<(), RenderError> {
         self.0.set_paint(color);
         self.0
             .glyph_run(self.1, font)
             .font_size(run.font_size)
-            .glyph_transform(zui_vello::glyph_transform(run))
-            .font_embolden(zui_vello::font_embolden(run))
+            .glyph_transform(crate::common::glyph_transform(run))
+            .font_embolden(crate::common::font_embolden(run))
             // Grid-fit small text at the renderer’s device scale.
             .hint(true)
-            .normalized_coords(zui_vello::coords(run))
-            .fill_glyphs(zui_vello::glyphs(run))
+            .normalized_coords(crate::common::coords(run))
+            .fill_glyphs(crate::common::glyphs(run))
             .map_err(|error| RenderError::Backend(error.to_string()))
     }
     fn transform(&mut self, transform: Affine) {

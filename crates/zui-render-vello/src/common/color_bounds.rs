@@ -1,5 +1,5 @@
 //! Conservative COLR paint-graph bounds, including COLRv0 without clip boxes.
-use crate::kurbo::{Affine, Rect};
+use super::kurbo::{Affine, Rect};
 use skrifa::{
     FontRef, GlyphId, MetadataProvider,
     color::{Brush, ColorGlyph, ColorPainter, CompositeMode, Transform},
@@ -59,7 +59,7 @@ impl Bounds<'_, '_> {
         let rect = self
             .clips
             .last()
-            .map_or(rect, |parent| crate::damage::intersect(*parent, rect));
+            .map_or(rect, |parent| super::damage::intersect(*parent, rect));
         // Include clip extents even for destructive composite modes. This may
         // overestimate ink, but cannot under-bound a layer's affected pixels.
         self.union = Some(self.union.map_or(rect, |old| old.union(rect)));
@@ -131,7 +131,7 @@ mod tests {
     use super::*;
     #[test]
     fn glyph_and_transformed_clip_bounds_cover_painted_layers() {
-        let font = FontRef::new(include_bytes!("../../../assets/fonts/NotoSansSC.ttf")).unwrap();
+        let font = FontRef::new(include_bytes!("../../../../assets/fonts/NotoSansSC.ttf")).unwrap();
         let mut painter = Bounds {
             font: &font,
             location: LocationRef::default(),

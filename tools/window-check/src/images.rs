@@ -1,11 +1,12 @@
 //! Application-owned background decoding and wake scheduling.
 use std::{error::Error, num::NonZeroUsize, sync::Arc, time::Duration};
+use zui::render::RendererFactory;
 use zui_api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
+use zui_app::{ViewAction, ViewApplication, WidgetHost};
 use zui_image::{DecodeLimits, DecodeRequestId, PngDecodeWorker};
 use zui_paint::ImageResource;
 use zui_platform::{
@@ -19,7 +20,7 @@ use zui_widgets::{
 
 pub fn run(
     config: WindowConfig,
-    backend: Backend,
+    renderer: &dyn RendererFactory,
     smoke: Option<Duration>,
 ) -> Result<RunReport, Box<dyn Error>> {
     let mut text = zui_text::ParleyText::default();
@@ -33,7 +34,7 @@ pub fn run(
         text,
         Default::default(),
     )?;
-    Ok(zui_app::run(config, backend, host)?)
+    Ok(zui_app::run(config, renderer, host)?)
 }
 fn sample_png() -> Result<Arc<[u8]>, png::EncodingError> {
     let mut pixels = Vec::new();

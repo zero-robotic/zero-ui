@@ -21,6 +21,15 @@ impl Application for FailingApplication {
     }
 }
 struct MustNotPresent;
+impl RendererFactory for MustNotPresent {
+    fn create(
+        &self,
+        _: Arc<dyn NativeWindow>,
+        _: RenderLimits,
+    ) -> Result<Box<dyn Presenter>, PlatformError> {
+        Ok(Box::new(Self))
+    }
+}
 impl Presenter for MustNotPresent {
     fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
         panic!("failed application frame must never be presented")
@@ -28,18 +37,8 @@ impl Presenter for MustNotPresent {
 }
 #[test]
 fn failed_draw_returns_original_error_without_presenting() {
-    let mut driver = Driver {
-        application: FailingApplication,
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: Some(Box::new(MustNotPresent)),
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
+    let mut driver = Driver::new(FailingApplication, &MustNotPresent);
+    driver.presenter = Some(Box::new(MustNotPresent));
     let error = driver
         .event(
             WindowEvent::RedrawRequested,
@@ -63,18 +62,8 @@ fn failed_draw_returns_original_error_without_presenting() {
 
 #[test]
 fn failed_update_preserves_error_source() {
-    let mut driver = Driver {
-        application: FailingApplication,
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: Some(Box::new(MustNotPresent)),
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
+    let mut driver = Driver::new(FailingApplication, &MustNotPresent);
+    driver.presenter = Some(Box::new(MustNotPresent));
     let error = driver
         .event(
             WindowEvent::Focused(true),
@@ -96,49 +85,49 @@ fn failed_update_preserves_error_source() {
     );
 }
 
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
+use std::sync::Mutex;
+use zui_platform::{ImeRequest, ImeSessionId};
+use zui_types::{Extent, Rect, Size};
+struct Window {
+    log: Mutex<Vec<ime::Command>>,
+}
+impl HasWindowHandle for Window {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        Err(HandleError::Unavailable)
+    }
+}
+impl HasDisplayHandle for Window {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Err(HandleError::Unavailable)
+    }
+}
+impl NativeWindow for Window {
+    fn metrics(&self) -> WindowMetrics {
+        WindowMetrics {
+            extent: Extent::new(200, 100),
+            scale: 1.0,
+            occluded: false,
+        }
+    }
+    fn request_redraw(&self) {}
+    fn request_size(&self, _: Size) {}
+    fn set_title(&self, _: &str) {}
+    fn set_ime_enabled(&self, value: bool) {
+        self.log.lock().unwrap().push(ime::Command::Enabled(value));
+    }
+    fn set_ime_cursor_area(&self, value: Rect) {
+        self.log
+            .lock()
+            .unwrap()
+            .push(ime::Command::CursorArea(value));
+    }
+    fn pre_present_notify(&self) {}
+}
 #[test]
 fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
-    use raw_window_handle::{
-        DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
-    };
-    use std::sync::Mutex;
-    use zui_platform::{ImeRequest, ImeSessionId};
-    use zui_types::{Extent, Rect, Size};
-    struct Window {
-        log: Mutex<Vec<ime::Command>>,
-    }
-    impl HasWindowHandle for Window {
-        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-            Err(HandleError::Unavailable)
-        }
-    }
-    impl HasDisplayHandle for Window {
-        fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
-            Err(HandleError::Unavailable)
-        }
-    }
-    impl NativeWindow for Window {
-        fn metrics(&self) -> WindowMetrics {
-            WindowMetrics {
-                extent: Extent::new(200, 100),
-                scale: 1.0,
-                occluded: false,
-            }
-        }
-        fn request_redraw(&self) {}
-        fn request_size(&self, _: Size) {}
-        fn set_title(&self, _: &str) {}
-        fn set_ime_enabled(&self, value: bool) {
-            self.log.lock().unwrap().push(ime::Command::Enabled(value));
-        }
-        fn set_ime_cursor_area(&self, value: Rect) {
-            self.log
-                .lock()
-                .unwrap()
-                .push(ime::Command::CursorArea(value));
-        }
-        fn pre_present_notify(&self) {}
-    }
     struct App {
         request: ImeRequest,
         fail: bool,
@@ -173,8 +162,8 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
     });
     let metrics = window.metrics();
     let area = Rect::new(20.0, 10.0, 1.0, 24.0);
-    let mut driver = Driver {
-        application: App {
+    let mut driver = Driver::new(
+        App {
             request: ImeRequest {
                 session: ImeSessionId {
                     owner: 1,
@@ -184,16 +173,9 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
             },
             fail: false,
         },
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: Some(window.clone()),
-        presenter: None,
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
+        &MustNotPresent,
+    );
+    driver.window = Some(window.clone());
     driver
         .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
         .unwrap();
@@ -241,7 +223,7 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
         .unwrap();
     window.log.lock().unwrap().clear();
     struct FailedPresenter;
-    impl presenter::Presenter for FailedPresenter {
+    impl Presenter for FailedPresenter {
         fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
             Err(PlatformError::Unsupported("failed presentation"))
         }
@@ -304,22 +286,14 @@ fn animation_wakes_do_not_consume_business_timers_and_hidden_windows_stop_animat
             Ok(())
         }
     }
-    let mut driver = Driver {
-        application: App {
+    let mut driver = Driver::new(
+        App {
             deadline: Some(Duration::from_millis(500)),
             animation_calls: 0,
             business_wakes: 0,
         },
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: None,
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
+        &MustNotPresent,
+    );
     let metrics = WindowMetrics {
         extent: zui_types::Extent::new(100, 100),
         scale: 1.0,
@@ -474,19 +448,10 @@ fn widget_deadline_survives_redraw_and_delivers_once_in_either_event_order() {
         [WindowEvent::Wake, WindowEvent::RedrawRequested],
         [WindowEvent::RedrawRequested, WindowEvent::Wake],
     ] {
-        let mut driver = Driver {
-            application: WidgetHost::new(Model::default(), Services, Services, Default::default())
-                .unwrap(),
-            backend: Backend::Cpu,
-            limits: Default::default(),
-            glyph_stats: Default::default(),
-            window: None,
-            presenter: None,
-            scene: Scene::new(),
-            wake: Default::default(),
-            ime: Default::default(),
-            input_available: true,
-        };
+        let mut driver = Driver::new(
+            WidgetHost::new(Model::default(), Services, Services, Default::default()).unwrap(),
+            &MustNotPresent,
+        );
         driver
             .event(WindowEvent::Resumed, metrics, Duration::ZERO)
             .unwrap();
@@ -515,36 +480,6 @@ fn widget_deadline_survives_redraw_and_delivers_once_in_either_event_order() {
     }
 }
 #[test]
-fn backend_defaults_to_enabled_renderer_without_consuming_options() {
-    #[cfg(all(feature = "cpu", not(feature = "gpu")))]
-    let backend = crate::Backend::Cpu;
-    #[cfg(any(feature = "gpu", not(feature = "cpu")))]
-    let backend = crate::Backend::Gpu;
-    assert_eq!(crate::Backend::default(), backend);
-    for arguments in [vec![], vec!["--smoke-ms", "1600"], vec!["--widgets"]] {
-        let expected: Vec<String> = arguments.into_iter().map(String::from).collect();
-        let mut args = expected.clone().into_iter().peekable();
-        assert_eq!(crate::Backend::from_args(&mut args), Ok(backend));
-        assert_eq!(args.collect::<Vec<_>>(), expected);
-    }
-}
-
-#[test]
-fn explicit_backend_consumes_only_the_selector() {
-    for (name, backend) in [("cpu", crate::Backend::Cpu), ("gpu", crate::Backend::Gpu)] {
-        let mut args = [name, "--smoke-ms", "1600"]
-            .map(String::from)
-            .into_iter()
-            .peekable();
-        assert_eq!(crate::Backend::from_args(&mut args), Ok(backend));
-        assert_eq!(args.collect::<Vec<_>>(), ["--smoke-ms", "1600"]);
-    }
-    let mut args = [String::from("invalid")].into_iter().peekable();
-    assert!(crate::Backend::from_args(&mut args).is_err());
-    assert_eq!(args.next().as_deref(), Some("invalid"));
-}
-
-#[test]
 fn external_wake_updates_application_without_consuming_its_timer() {
     #[derive(Default)]
     struct App(Vec<WindowEvent>);
@@ -567,18 +502,7 @@ fn external_wake_updates_application_without_consuming_its_timer() {
             Ok(())
         }
     }
-    let mut driver = Driver {
-        application: App::default(),
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: None,
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
+    let mut driver = Driver::new(App::default(), &MustNotPresent);
     let deadline = Duration::from_secs(10);
     driver.wake.application_action(WindowAction {
         wake_at: Some(deadline),
@@ -601,9 +525,8 @@ fn external_wake_updates_application_without_consuming_its_timer() {
     );
 }
 
-#[cfg(any(feature = "cpu", feature = "gpu"))]
 #[test]
-fn glyph_diagnostics_notify_changes_and_recovery_without_repeating() {
+fn custom_renderer_reconnects_retries_and_reports_only_changed_glyph_diagnostics() {
     #[derive(Default)]
     struct App(Vec<usize>);
     impl Application for App {
@@ -631,40 +554,54 @@ fn glyph_diagnostics_notify_changes_and_recovery_without_repeating() {
         count: usize,
         stats: zui_paint::GlyphPreparationStats,
     }
+    struct Factory(std::cell::Cell<usize>);
+    impl RendererFactory for Factory {
+        fn create(
+            &self,
+            _: Arc<dyn NativeWindow>,
+            _: RenderLimits,
+        ) -> Result<Box<dyn Presenter>, PlatformError> {
+            self.0.set(self.0.get() + 1);
+            Ok(Box::new(Reports {
+                count: 0,
+                stats: Default::default(),
+            }))
+        }
+    }
     impl Presenter for Reports {
         fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
             self.count += 1;
-            self.stats.placeholder_glyphs = usize::from(self.count < 3);
+            if self.count == 1 {
+                return Ok(Presentation::Retry);
+            }
+            self.stats.placeholder_glyphs = usize::from(self.count < 4);
             Ok(Presentation::Presented)
         }
         fn glyph_preparation_stats(&self) -> Option<&zui_paint::GlyphPreparationStats> {
             Some(&self.stats)
         }
     }
-    let mut driver = Driver {
-        application: App::default(),
-        backend: Backend::Cpu,
-        limits: Default::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: Some(Box::new(Reports {
-            count: 0,
-            stats: Default::default(),
-        })),
-        scene: Scene::new(),
-        wake: Default::default(),
-        ime: Default::default(),
-        input_available: true,
-    };
-    let metrics = WindowMetrics {
-        extent: zui_types::Extent::new(100, 100),
-        scale: 1.,
-        occluded: false,
-    };
-    for _ in 0..4 {
-        driver
+    let factory = Factory(Default::default());
+    let window = Arc::new(Window {
+        log: Mutex::new(Vec::new()),
+    });
+    let mut driver = Driver::new(App::default(), &factory);
+    let metrics = window.metrics();
+    for connection in 1..=2 {
+        driver.connected(window.clone()).unwrap();
+        assert_eq!(factory.0.get(), connection);
+        let retry = driver
             .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
             .unwrap();
+        assert_eq!(retry.wake_at, Some(Duration::from_millis(16)));
+        for _ in 0..4 {
+            let action = driver
+                .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
+                .unwrap();
+            assert_eq!(action.wake_at, None);
+        }
+        driver.disconnected();
+        assert!(driver.presenter.is_none());
     }
-    assert_eq!(driver.application.0, [1, 0]);
+    assert_eq!(driver.application.0, [1, 0, 1, 0]);
 }

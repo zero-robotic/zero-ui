@@ -511,14 +511,14 @@ fn verify_hsv_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn hsv_pixels_cpu() {
-    verify_hsv_pixels(&mut zui_render_cpu::CpuRenderer::default());
+    verify_hsv_pixels(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "Requires a real GPU adapter"]
 fn hsv_pixels_gpu() {
     verify_hsv_pixels(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -740,7 +740,7 @@ fn tabs_share_one_divider_without_independent_cell_borders() {
         Tree::from_view(view.build(|_| row([]).build()).unwrap(), Default::default()).unwrap();
     layout(&mut tree, &mut text);
     for scale in [1_u32, 2] {
-        let pixels = zui_render_cpu::CpuRenderer::default()
+        let pixels = zui_render_vello::CpuRenderer::default()
             .render(
                 &tree.scene().unwrap(),
                 Frame {
@@ -786,7 +786,7 @@ fn tree_drop_target_is_visible_only_during_a_valid_drag() {
     let mut tree = Tree::from_view(view.build().unwrap(), Default::default()).unwrap();
     layout(&mut tree, &mut text);
     let marked = |tree: &mut Tree| {
-        let pixels = zui_render_cpu::CpuRenderer::default()
+        let pixels = zui_render_vello::CpuRenderer::default()
             .render(
                 &tree.scene().unwrap(),
                 Frame {

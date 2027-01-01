@@ -3,9 +3,10 @@ use app::Editor;
 use rich_editor::MarkdownModel;
 use std::{error::Error, time::Duration};
 use zui::prelude::*;
+use zui::render::Renderer;
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
+    let renderer = Renderer::from_args(&mut args)?;
     let mut smoke = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -44,7 +45,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             size: Size::new(900.0, 650.0),
             ..Default::default()
         },
-        backend,
+        &renderer,
         zui::desktop::MessageApplication::new(
             Editor {
                 model,

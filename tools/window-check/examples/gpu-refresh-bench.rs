@@ -8,7 +8,7 @@ use std::{
 use zui_app::{Application, WidgetHost};
 use zui_paint::{DamageConfig, Frame, Scene};
 use zui_platform::WindowMetrics;
-use zui_render_gpu::GpuRenderer;
+use zui_render_vello::GpuRenderer;
 use zui_types::{Color, Extent};
 
 fn main() {

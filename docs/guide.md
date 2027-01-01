@@ -32,13 +32,17 @@
 zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["cpu", "system-fonts", "clipboard"] }
 ```
 
-本地开发可将 `git` 换为 `path = "/path/to/zui/crates/zui"`。Git 使用方应在团队中固定 revision 并提交 Cargo.lock。默认特性只有 `gpu` 和 `system-fonts`，不同时编译两种渲染器。
+本地开发可将 `git` 换为 `path = "/path/to/zui/crates/zui"`。Git 使用方应在团队中固定 revision 并提交 Cargo.lock。默认特性只有 `gpu` 和 `system-fonts`，仅编译 Vello GPU。
 
 | 特性 | 能力 |
 | --- | --- |
 | `desktop` | winit 窗口、应用宿主、Taffy 布局与 Parley 文字；不选择渲染器 |
-| `cpu` | desktop 与 CPU 渲染/软件呈现 |
-| `gpu` | desktop 与 GPU 渲染 |
+| `software` | desktop 与软件窗口表面，可接入输出像素缓冲的外部引擎 |
+| `cpu` | desktop 与内置 Vello CPU 渲染和软件呈现 |
+| `gpu` | desktop 与 Vello GPU 渲染 |
+| `skia` | Skia CPU 光栅化、软件窗口呈现和离屏输出 |
+| `skia-metal` | Skia Metal 窗口渲染（仅 macOS） |
+| `skia-opengl` | Skia OpenGL 窗口渲染（桌面 OpenGL 3.3 Core） |
 | `system-fonts` | desktop 与系统字体发现；关闭时自行注册字体 |
 | `clipboard` | desktop 与原生纯文本剪贴板；Desktop.host 自动注入 |
 | `clipboard-wayland` | clipboard 与 Wayland data-control 支持 |
@@ -46,9 +50,9 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 | `charts` | 公开 `zui::extras` 图表能力 |
 | `dashboard` | charts 与大屏组合控件 |
 
-无默认特性、也未选择 desktop 时，只有公共契约、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。仅开启 desktop 或 system-fonts 不足以呈现窗口，运行应用还需启用 cpu 或 gpu。
+无默认特性、也未选择 desktop 时，只有公共契约、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。使用内置渲染器需启用 `cpu`、`gpu`、`skia-metal`、`skia-opengl` 或 `skia`。使用外部引擎可单独开启 `desktop` 或 `software`，并在启动前注入渲染器。
 
-CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注意 Cargo 特性会在同一依赖图中合并：其他依赖若开启 GPU，单处 `default-features = false` 无法关闭它。image 关闭只隐藏入口的图片解码 API；渲染器目前仍通过 zui-vello 引入 zui-image，用于位图字形处理，因此不能声称关闭 image 就消除 PNG 依赖。
+CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注意 Cargo 特性会在同一依赖图中合并：其他依赖若开启 GPU，单处 `default-features = false` 无法关闭它。image 关闭只隐藏入口的图片解码 API；`zui-render-vello` 仍引入 `zui-image`，用于位图字形处理，因此不能声称关闭 image 就消除 PNG 依赖。
 
 ### 使用
 
@@ -68,6 +72,47 @@ Desktop::application(0_u64)
 完整应用见 [minimal](../examples/minimal/README.md)。`Desktop::application` 持有自己的文字服务，开启系统字体后自动选择字体族，应用也可用 `.font(bytes)?` 加载自带字体。`.host()` 可用于离屏绘制、自定义驱动和只读界面查询。`Desktop::host` 与 `Desktop::with_limits` 仍可用于手动装配宿主及设置树预算。
 
 常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui-app` 的 `WidgetHost` 和 `zui-core` 的 `Tree`。
+
+### 接入其他绘制库
+
+控件通过 `Painter` 生成 `Scene`，渲染器按顺序读取 `scene.commands()` 中的 `zui::paint::Command`。使用 `.renderer(factory)` 选择绘制引擎。通过 `use zui::render::Renderer` 引入内置引擎。启用多个特性时，默认优先级为 `Renderer::VelloGpu`、`Renderer::VelloCpu`、`Renderer::SkiaMetal`、`Renderer::SkiaOpenGl`、`Renderer::SkiaCpu`。调用 `.host()` 时由外部驱动负责呈现。
+
+**使用 Skia**。在依赖设置中关闭默认特性，启用所需后端和字体，例如 `["skia-opengl", "system-fonts"]`。首次构建需要获取 rust-skia 的原生库。以下命令在控件展厅中分别演示单独编译和运行时选择。
+
+```sh
+cargo run -p widgets --no-default-features --features skia
+cargo run -p widgets --no-default-features --features skia-metal
+cargo run -p widgets --no-default-features --features skia-opengl
+cargo run -p widgets --no-default-features --features skia-metal,skia-opengl -- skia-opengl
+```
+
+应用可在 `Desktop::application(state)` 后添加 `.renderer(Renderer::SkiaMetal)` 或 `.renderer(Renderer::SkiaOpenGl)`。两者每帧直接重绘整个窗口，无需把画面读回 CPU。`skia-opengl` 控制整窗绘制，与嵌入 OpenGL 控件的 `zui-opengl` 相互独立。
+
+启用 `skia` 后，软件窗口使用 `Renderer::SkiaCpu`，离屏绘制使用 `zui::render::SkiaRenderer::new(limits)` 并调用 `OffscreenRenderer::render`。macOS 的 Skia 原生库包含 Metal 支持，CPU 路径不会创建 Metal 上下文。
+
+**单独使用离屏适配器**。无需启动窗口时，可直接依赖 `zui-render-skia`，或为 `zui-render-vello` 关闭默认特性并启用 `cpu` 或 `gpu`。三个实现 `SkiaRenderer`、`CpuRenderer` 和 `GpuRenderer` 均接受同一份 `Scene` 和 `Frame`。窗口应用仍从 `zui::render` 选择引擎。
+
+**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/lib.rs)。窗口连接或恢复时，工厂用传入的窗口和资源预算创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
+
+**输出像素缓冲**。关闭默认特性并启用 `software`。引擎实现 `zui::paint::OffscreenRenderer`，返回与帧尺寸一致的预乘 RGBA8 缓冲。`Software` 负责校验和窗口提交。下面的函数接受任意兼容引擎的构造函数。
+
+```rust
+use zui::desktop::Desktop;
+use zui::paint::{OffscreenRenderer, RenderError, RenderLimits};
+use zui::render::Software;
+
+fn run<R: OffscreenRenderer + 'static>(
+    create: impl Fn(RenderLimits) -> Result<R, RenderError> + 'static,
+) -> Result<(), Box<dyn std::error::Error>> {
+    Desktop::application(())
+        .renderer(Software(create))
+        .update(|_, ()| {})
+        .view(|_, ui| ui.text("ZUI"))
+        .run()
+}
+```
+
+需要系统字体时额外启用 `system-fonts`，也可通过 `.font(bytes)?` 注册字体。已有 `ViewApplication` 可调用 `Desktop::run`，已有 `Application` 可调用 `zui::app::run`。两者都接收 `&dyn RendererFactory`，允许复用带配置的工厂。
 
 <a id="state"></a>
 

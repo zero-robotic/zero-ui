@@ -1,5 +1,6 @@
 //! A slider and a read-only custom meter share one normalized value.
 use custom_widget::MeterView;
+use zui::render::Renderer;
 use zui::{
     prelude::*,
     ui::Ui,
@@ -23,7 +24,7 @@ fn view(value: &f64, ui: &Ui<'_, f64>) -> View {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     Desktop::application(0.5)
-        .backend(Backend::Cpu)
+        .renderer(Renderer::VelloCpu)
         .title("ZUI · Meter")
         .size(320.0, 160.0)
         .update(|level, value| *level = value)

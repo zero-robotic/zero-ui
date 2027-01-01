@@ -139,7 +139,7 @@ fn canceled_pointer_and_outside_release_do_not_toggle() {
 #[test]
 fn selected_unselected_and_disabled_styles_render_at_both_scales() {
     let mut f = Fixture::new();
-    let mut renderer = zui_render_cpu::CpuRenderer::default();
+    let mut renderer = zui_render_vello::CpuRenderer::default();
     for selected in [false, true] {
         for disabled in [false, true] {
             f.view.selected = selected;

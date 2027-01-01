@@ -7,7 +7,6 @@ mod ime;
 pub mod messages;
 mod refresh;
 pub use refresh::{PhaseTiming, RefreshMetrics, RefreshPhase};
-mod presenter;
 pub mod reactive;
 #[cfg(test)]
 mod tests;
@@ -19,50 +18,14 @@ pub use zui_state as state;
 
 pub type ApplicationError = Box<dyn std::error::Error + Send + Sync>;
 
-use presenter::{Presentation, Presenter};
 use std::{sync::Arc, time::Duration};
 use zui_paint::{Frame, RenderLimits, Scene};
 use zui_platform::{
     ImeRequest, NativeWindow, PlatformError, RunReport, WindowAction, WindowConfig, WindowEvent,
     WindowHandler, WindowMetrics,
 };
+use zui_render::{Presentation, Presenter, RendererFactory};
 use zui_types::Color;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Backend {
-    Cpu,
-    Gpu,
-}
-
-impl Default for Backend {
-    fn default() -> Self {
-        if cfg!(feature = "gpu") || !cfg!(feature = "cpu") {
-            Self::Gpu
-        } else {
-            Self::Cpu
-        }
-    }
-}
-
-impl Backend {
-    pub fn from_args(
-        args: &mut std::iter::Peekable<impl Iterator<Item = String>>,
-    ) -> Result<Self, &'static str> {
-        match args.peek().map(String::as_str) {
-            None => Ok(Self::default()),
-            Some(option) if option.starts_with("--") => Ok(Self::default()),
-            Some("cpu") => {
-                args.next();
-                Ok(Self::Cpu)
-            }
-            Some("gpu") => {
-                args.next();
-                Ok(Self::Gpu)
-            }
-            Some(_) => Err("expected cpu or gpu"),
-        }
-    }
-}
 
 /// Scene-level contract for window drivers and offscreen rendering.
 /// Declarative apps normally implement [ViewApplication] or [reactive::Component].
@@ -164,30 +127,18 @@ pub trait Application {
     fn disconnected(&mut self) {}
 }
 
+/// Run with an injected renderer, recreating its presenter on each connection.
 pub fn run(
     config: WindowConfig,
-    backend: Backend,
+    renderer: &dyn RendererFactory,
     application: impl Application,
 ) -> Result<RunReport, PlatformError> {
-    let driver = Driver {
-        application,
-        backend,
-        limits: RenderLimits::default(),
-        glyph_stats: Default::default(),
-        window: None,
-        presenter: None,
-        scene: Scene::new(),
-        wake: wake::WakeSchedule::default(),
-        ime: ime::ImeSync::default(),
-        input_available: true,
-    };
-    zui_backend_winit::run(config, driver)
+    zui_backend_winit::run(config, Driver::new(application, renderer))
 }
 
-struct Driver<A> {
+struct Driver<'a, A> {
     application: A,
-    backend: Backend,
-    limits: RenderLimits,
+    renderer: &'a dyn RendererFactory,
     glyph_stats: zui_paint::GlyphPreparationStats,
     window: Option<Arc<dyn NativeWindow>>,
     presenter: Option<Box<dyn Presenter>>,
@@ -197,7 +148,21 @@ struct Driver<A> {
     input_available: bool,
 }
 
-impl<A: Application> Driver<A> {
+impl<'a, A: Application> Driver<'a, A> {
+    fn new(application: A, renderer: &'a dyn RendererFactory) -> Self {
+        Self {
+            application,
+            renderer,
+            glyph_stats: Default::default(),
+            window: None,
+            presenter: None,
+            scene: Scene::new(),
+            wake: wake::WakeSchedule::default(),
+            ime: ime::ImeSync::default(),
+            input_available: true,
+        }
+    }
+
     fn sync_animation(&mut self, available: bool) {
         self.wake.animation_at(
             available
@@ -223,16 +188,13 @@ impl<A: Application> Driver<A> {
     }
 }
 
-impl<A: Application> WindowHandler for Driver<A> {
+impl<A: Application> WindowHandler for Driver<'_, A> {
     fn connected(&mut self, window: Arc<dyn NativeWindow>) -> Result<(), PlatformError> {
-        self.presenter = Some(presenter::create(
-            self.backend,
-            window.clone(),
-            self.limits,
-        )?);
-        if let Some(presenter) = &mut self.presenter {
-            presenter.set_glyph_error_policy(self.application.glyph_error_policy());
-        }
+        let mut presenter = self
+            .renderer
+            .create(window.clone(), RenderLimits::default())?;
+        presenter.set_glyph_error_policy(self.application.glyph_error_policy());
+        self.presenter = Some(presenter);
         self.glyph_stats = Default::default();
         self.application.connected(window.as_ref());
         window.set_ime_enabled(false);
@@ -299,7 +261,6 @@ impl<A: Application> WindowHandler for Driver<A> {
                         return Err(error);
                     }
                 };
-                #[cfg(any(feature = "cpu", feature = "gpu"))]
                 if matches!(presentation, Presentation::Presented)
                     && let Some(stats) = presenter.glyph_preparation_stats()
                     && *stats != self.glyph_stats
@@ -311,11 +272,7 @@ impl<A: Application> WindowHandler for Driver<A> {
                     self.application.record_presentation(started.elapsed());
                 }
                 match presentation {
-                    #[cfg(any(feature = "cpu", feature = "gpu"))]
-                    Presentation::Presented => self.wake.presented(),
-                    #[cfg(feature = "gpu")]
-                    Presentation::Occluded => self.wake.presented(),
-                    #[cfg(feature = "gpu")]
+                    Presentation::Presented | Presentation::Occluded => self.wake.presented(),
                     Presentation::Retry => {
                         self.wake.retry_at(elapsed + Duration::from_millis(16));
                     }

@@ -9,10 +9,11 @@ use zui::api::{
     layout::{Dimension, Edges},
     view::View,
 };
-use zui::app::{Backend, ViewAction, ViewApplication, ViewUpdate};
+use zui::app::{ViewAction, ViewApplication, ViewUpdate};
 use zui::platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
+use zui::render::RendererFactory;
 use zui::theme::{ColorRole, Theme};
 use zui::types::{Color, Size};
 use zui::ui::{MessageRoutes, Ui};
@@ -20,7 +21,7 @@ use zui::widgets::{ButtonView, CheckState, RadioOptionId, column, row};
 
 pub fn run(
     config: WindowConfig,
-    backend: Backend,
+    renderer: &dyn RendererFactory,
     smoke: Option<Duration>,
     page: Page,
 ) -> Result<RunReport, Box<dyn Error>> {
@@ -34,7 +35,7 @@ pub fn run(
             });
     }
     model.message(Message::Navigate(page));
-    desktop.run(config, backend, model)
+    desktop.run(config, renderer, model)
 }
 struct Demo {
     bindings: zui::app::reactive::ReactiveApplication<bindings::Settings>,

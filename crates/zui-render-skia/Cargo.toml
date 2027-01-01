@@ -1,0 +1,38 @@
+[package]
+name = "zui-render-skia"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+metal = ["dep:objc2", "dep:objc2-metal", "dep:objc2-core-foundation", "dep:objc2-quartz-core", "dep:raw-window-metal", "dep:raw-window-handle", "dep:zui-platform", "dep:zui-render"]
+opengl = ["skia-safe/gl", "dep:glutin", "dep:objc2", "dep:zui-platform", "dep:zui-render"]
+
+[dependencies]
+skrifa.workspace = true
+zui-types.workspace = true
+zui-paint.workspace = true
+zui-platform = { workspace = true, optional = true }
+zui-render = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+glutin = { version = "=0.32.3", default-features = false, features = ["wgl", "egl", "x11", "wayland"], optional = true }
+
+# Keep Metal out of non-Apple --all-features builds.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+skia-safe.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+skia-safe = { workspace = true, features = ["ganesh", "metal"] }
+objc2 = { version = "0.6", optional = true }
+raw-window-metal = { version = "1.1", optional = true }
+objc2-core-foundation = { version = "0.3.2", optional = true, default-features = false }
+objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["MTLDevice", "MTLCommandBuffer", "MTLCommandQueue", "MTLDrawable", "MTLPixelFormat", "MTLAllocation", "MTLResource", "MTLTexture"] }
+objc2-quartz-core = { version = "0.3.2", optional = true, default-features = false, features = ["CALayer", "CAMetalLayer", "objc2-metal", "objc2-core-foundation"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

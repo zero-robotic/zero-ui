@@ -19,7 +19,6 @@ impl WakeSchedule {
         action
     }
 
-    #[cfg(any(feature = "gpu", test))]
     pub fn retry_at(&mut self, deadline: Duration) {
         self.retry = Some(deadline);
     }

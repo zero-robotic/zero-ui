@@ -1,7 +1,7 @@
 //! Renderer-owned external textures, keyed only by portable image identity.
+use crate::common::{TextureId, geometry::RectU16, paint::ImageSource};
 use std::collections::{BTreeMap, BTreeSet};
 use zui_paint::{Command, ImageId, ImageResource, RenderError, Scene};
-use zui_vello::{TextureId, geometry::RectU16, paint::ImageSource};
 struct Entry {
     id: TextureId,
     view: wgpu::TextureView,

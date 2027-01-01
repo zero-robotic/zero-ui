@@ -1,15 +1,9 @@
-use crate::{GpuRenderer, backend};
+use super::{GpuRenderer, backend};
 use wgpu::{CurrentSurfaceTexture, SurfaceConfiguration, TextureFormat};
 use zui_paint::{Frame, RenderError, RenderLimits, Scene};
 use zui_types::Extent;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PresentStatus {
-    Presented,
-    /// Retry on a later event-loop tick; do not busy-loop on acquisition.
-    Retry,
-    Occluded,
-}
+use zui_render::Presentation;
 
 /// Native surface renderer independent of winit. The owner keeps the native
 /// handle alive and this adapter owns its compatible GPU device and swapchain.
@@ -79,9 +73,9 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         self.renderer.adapter_name()
     }
 
-    pub fn present(&mut self, scene: &Scene, frame: Frame) -> Result<PresentStatus, RenderError> {
+    pub fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
         // Validate before configuring/allocating GPU surfaces, including device limits.
-        zui_vello::dimensions(frame, self.renderer.limits)?;
+        crate::common::dimensions(frame, self.renderer.limits)?;
         scene.validate(self.renderer.limits)?;
         let maximum = self.renderer.device.limits().max_texture_dimension_2d;
         if frame.extent.width > maximum || frame.extent.height > maximum {
@@ -93,11 +87,11 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         let (texture, reconfigure) = match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(texture) => (texture, false),
             CurrentSurfaceTexture::Suboptimal(texture) => (texture, true),
-            CurrentSurfaceTexture::Timeout => return Ok(PresentStatus::Retry),
-            CurrentSurfaceTexture::Occluded => return Ok(PresentStatus::Occluded),
+            CurrentSurfaceTexture::Timeout => return Ok(Presentation::Retry),
+            CurrentSurfaceTexture::Occluded => return Ok(Presentation::Occluded),
             CurrentSurfaceTexture::Outdated => {
                 self.configured = None;
-                return Ok(PresentStatus::Retry);
+                return Ok(Presentation::Retry);
             }
             CurrentSurfaceTexture::Lost => {
                 self.surface = self
@@ -105,7 +99,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
                     .create_surface(self.window.clone())
                     .map_err(backend)?;
                 self.configured = None;
-                return Ok(PresentStatus::Retry);
+                return Ok(Presentation::Retry);
             }
             CurrentSurfaceTexture::Validation => {
                 return Err(RenderError::Backend(
@@ -122,7 +116,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         if reconfigure {
             self.configured = None;
         }
-        Ok(PresentStatus::Presented)
+        Ok(Presentation::Presented)
     }
 
     fn configure(&mut self, extent: Extent) {

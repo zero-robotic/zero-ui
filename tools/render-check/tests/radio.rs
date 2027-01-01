@@ -329,13 +329,15 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn radio_selected_and_disabled_render_cpu() {
-    verify(&mut zui_render_cpu::CpuRenderer::default());
+    verify(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn radio_selected_and_disabled_render_gpu() {
-    verify(&mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap());
+    verify(
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
+    );
 }
 
 fn horizontal_slot(f: &Fixture) -> f64 {
@@ -473,14 +475,14 @@ fn verify_horizontal(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn horizontal_radio_rows_render_cpu() {
-    verify_horizontal(&mut zui_render_cpu::CpuRenderer::default());
+    verify_horizontal(&mut zui_render_vello::CpuRenderer::default());
 }
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a real GPU adapter"]
 fn horizontal_radio_rows_render_gpu() {
     verify_horizontal(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
 
@@ -492,7 +494,7 @@ fn mouse_hides_row_focus_and_keyboard_restores_it() {
     f.view.style.focus_ring = Color::rgb(255, 0, 255);
     f.update();
     let has_ring = |f: &mut Fixture| {
-        let pixels = zui_render_cpu::CpuRenderer::default()
+        let pixels = zui_render_vello::CpuRenderer::default()
             .render(
                 &f.tree.scene().unwrap(),
                 Frame {

@@ -71,9 +71,9 @@ impl Desktop {
     pub fn run<M: ViewApplication>(
         self,
         config: crate::platform::WindowConfig,
-        backend: zui_app::Backend,
+        renderer: &dyn zui_render::RendererFactory,
         model: M,
     ) -> Result<crate::platform::RunReport, Box<dyn std::error::Error>> {
-        Ok(zui_app::run(config, backend, self.host(model)?)?)
+        Ok(zui_app::run(config, renderer, self.host(model)?)?)
     }
 }

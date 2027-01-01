@@ -12,7 +12,8 @@ flowchart TD
     View --> Host["WidgetHost：准备并提交"]
     Host --> Tree["Tree：协调、布局与控件准备"]
     Tree --> Scene["Scene：绘制命令和资源"]
-    Scene --> Render["CPU / GPU 渲染"]
+    Scene --> Adapter["zui-render · Presenter"]
+    Adapter --> Render["Vello、Skia 或外部绘制引擎"]
     Render --> Window["原生窗口"]
     Window -->|输入、尺寸、唤醒| Host
     Host -->|路由控件输入| Tree
@@ -34,7 +35,7 @@ flowchart TD
 | Crate | 职责与主要模块 |
 | --- | --- |
 | [`zui`](../crates/zui/src/lib.rs) | 面向业务应用的公开入口。通过显式清单导出应用契约、控件、主题和绘制接口。`desktop` 负责默认桌面装配、字体注册和启动。 |
-| [`zui-app`](../crates/zui-app/src/lib.rs) | 连接模型、控件树、服务与窗口。`widget` 实现 `WidgetHost`；`reactive` 处理状态绑定、局部刷新和后台结果；`context` 提供只读查询；`wake`、`ime` 和 `presenter` 分别处理定时、输入法及呈现；`clipboard` 和 `refresh` 提供桌面剪贴板和刷新计时。 |
+| [`zui-app`](../crates/zui-app/src/lib.rs) | 连接模型、控件树、服务与窗口。`widget` 实现 `WidgetHost`；`reactive` 处理状态绑定、局部刷新和后台结果；`context` 提供只读查询；`wake` 和 `ime` 处理定时和输入法，窗口驱动调用注入的 `Presenter` 提交帧；`clipboard` 和 `refresh` 提供桌面剪贴板和刷新计时。 |
 | [`zui-core`](../crates/zui-core/src/lib.rs) | 保留式控件树的运行时。`tree`、`reconcile` 管理节点与生命周期；`event`、`focus`、`reveal` 处理输入路由和焦点显露；`geometry`、`presentation`、`paint_cache` 管理布局提交、坐标快照和场景缓存；`animation` 推进控件定时。 |
 | [`zui-state`](../crates/zui-state/src/lib.rs) | 提供作用域、属性、派生值和读取依赖追踪。状态与订阅具有明确的生命周期，由上层应用装配使用。 |
 | [`zui-widgets`](../crates/zui-widgets/src/lib.rs) | 实现布局容器、表单、菜单与弹层、列表、树、数据表格、纯文本和富文本等标准控件。`edit`、`rich_edit` 负责编辑数据与操作，`virtualization` 负责尺寸索引与可见范围，`appearance` 集中解析常见控件外观。 |
@@ -58,15 +59,33 @@ flowchart TD
 | [`zui-layout`](../crates/zui-layout/src/lib.rs) | 把公共布局契约适配到 Taffy，计算 Flex、Grid 等布局，维护计算缓存并在校验后提交几何。 |
 | [`zui-text`](../crates/zui-text/src/lib.rs) | 通过 Parley 实现文字测量、整形和排版，提供光标、选区与命中几何，管理字体、系统字体来源和富文本段落缓存。 |
 | [`zui-image`](../crates/zui-image/src/lib.rs) | 将受预算限制的 PNG 字节解码为公共图片资源。`worker` 特性提供有界后台解码。 |
-| [`zui-vello`](../crates/zui-vello/src/lib.rs) | CPU/GPU 后端共用的内部适配层，负责场景准备、绘制命令转换、位图字形和重绘区域计算。 |
-| [`zui-render-cpu`](../crates/zui-render-cpu/src/lib.rs) | 使用 Vello CPU 将场景光栅化为像素缓冲，支持离屏输出和保留缓冲的区域重绘。 |
-| [`zui-render-gpu`](../crates/zui-render-gpu/src/lib.rs) | 使用 Vello GPU 和 wgpu 实现 GPU 绘制、纹理保留和表面呈现，另提供离屏回读与可选计时。 |
+| [`zui-render`](../crates/zui-render/src/lib.rs) | 定义窗口渲染接口 `RendererFactory`、`Presenter` 和呈现结果 `Presentation`。仅依赖 `zui-paint` 和 `zui-platform`。 |
+| [`zui-render-vello`](../crates/zui-render-vello/src/lib.rs) | `common` 处理绘制指令、位图字形和重绘区域。`cpu` 和 `gpu` 分别实现软件光栅化和 GPU 绘制，可独立编译。`presenter` 将保留缓冲或 GPU 表面接入窗口。 |
+| [`zui-render-skia`](../crates/zui-render-skia/src/lib.rs) | CPU 通过 `OffscreenRenderer` 输出 RGBA8 缓冲，窗口通过 `Software` 提交像素。Metal 和 OpenGL 通过 `RendererFactory` 创建原生窗口呈现器。 |
 | [`zui-backend-winit`](../crates/zui-backend-winit/src/lib.rs) | 用 winit 实现桌面事件循环、窗口生命周期、原生输入和唤醒；软件呈现通过 softbuffer 提交 CPU 像素。 |
 | [`zui-opengl`](../crates/zui-opengl/src/lib.rs) | 独立的可选桌面扩展。管理 OpenGL 控件的上下文和离屏帧缓冲，把回读结果转换为公共图片资源，再交给 ZUI 正常合成。 |
 
 ## 桌面装配与功能开关
 
-- **默认入口。** `zui` 默认启用 GPU 和系统字体。只需软件渲染时，关闭默认特性并启用 `cpu`；如需系统字体或原生纯文本剪贴板，再加上对应特性。
+[桌面装配入口](../crates/zui/src/render/builtin.rs)根据 Cargo 特性公开可用的 `Renderer` 选项，并为每次窗口连接创建呈现器。应用也能用 `.renderer(factory)` 注入自己的实现。下图的箭头表示依赖方向。
+
+```mermaid
+flowchart TD
+    ZUI["zui · 选择引擎"] --> App["zui-app · 窗口驱动"]
+    ZUI --> Vello["zui-render-vello"]
+    ZUI --> Skia["zui-render-skia"]
+    ZUI --> SW["zui::render::Software"]
+    App --> Contract["zui-render · 窗口渲染接口"]
+    Vello --> Contract
+    SW --> Contract
+    SW --> Paint["zui-paint · Scene 和 OffscreenRenderer"]
+    Contract --> Paint
+    Skia --> Paint
+    Skia -.-> Contract
+    Vello --> Paint
+```
+
+- **默认入口。** `zui` 默认启用 GPU 和系统字体。只需软件渲染时，关闭默认特性并启用 `cpu` 或 `skia`；如需系统字体或原生纯文本剪贴板，再加上对应特性。
 - **可选能力。** `clipboard` 由默认桌面装配注入原生纯文本剪贴板，`clipboard-wayland` 增加 Wayland 支持。图表、大屏和业务侧 PNG 解码通过 `charts`、`dashboard` 和 `image` 导出。渲染器仍使用 PNG 解码部分位图字形。
 - **扩展边界。** 自定义控件可以通过 `zui::api` 和 `zui::paint` 实现。替换布局、文字或窗口适配器时，显式依赖对应底层 crate。可移植模块的编译检查与嵌入式整机适配分开验收。
 

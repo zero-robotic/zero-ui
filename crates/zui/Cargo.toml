@@ -7,9 +7,13 @@ license.workspace = true
 
 [features]
 default = ["gpu", "system-fonts"]
-desktop = ["dep:zui-app", "dep:zui-layout", "dep:zui-text"]
-cpu = ["desktop", "zui-app/cpu"]
-gpu = ["desktop", "zui-app/gpu"]
+desktop = ["dep:zui-render", "dep:zui-app", "dep:zui-layout", "dep:zui-text"]
+skia = ["software", "dep:zui-render-skia"]
+skia-metal = ["desktop", "zui-render-skia/metal"]
+skia-opengl = ["desktop", "zui-render-skia/opengl"]
+software = ["desktop", "dep:zui-backend-winit", "zui-backend-winit/software"]
+cpu = ["software", "zui-render-vello/cpu"]
+gpu = ["desktop", "zui-render-vello/gpu"]
 system-fonts = ["desktop", "zui-text/system-fonts"]
 clipboard = ["desktop", "zui-app/clipboard"]
 clipboard-wayland = ["clipboard", "zui-app/clipboard-wayland"]
@@ -18,6 +22,10 @@ charts = ["dep:zui-extras", "zui-extras/charts"]
 dashboard = ["charts", "zui-extras/dashboard"]
 
 [dependencies]
+zui-backend-winit = { workspace = true, optional = true }
+zui-render-vello = { workspace = true, optional = true }
+zui-render-skia = { workspace = true, optional = true }
+zui-render = { workspace = true, optional = true }
 zui-api.workspace = true
 zui-types.workspace = true
 zui-paint.workspace = true

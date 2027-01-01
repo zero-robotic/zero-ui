@@ -4,8 +4,9 @@ use zui::api::{
     layout::{Dimension, Edges},
     view::View,
 };
-use zui::app::{Application, Backend, ViewAction};
+use zui::app::{Application, ViewAction};
 use zui::platform::{WindowAction, WindowConfig, WindowEvent, WindowMetrics};
+use zui::render::Renderer;
 use zui::theme::Theme;
 use zui::types::{Color, Extent, Size};
 use zui::widgets::{Container, column, row};
@@ -94,7 +95,7 @@ impl Demo {
 }
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
-    let backend = Backend::from_args(&mut args)?;
+    let renderer = Renderer::from_args(&mut args)?;
     let mut smoke = None;
     let mut snapshot = None;
     while let Some(arg) = args.next() {
@@ -145,7 +146,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(e) = error.borrow().as_ref() {
             return Err(e.clone().into());
         }
-        let pixels = zui_render_cpu::CpuRenderer::default().render(
+        let pixels = zui_render_vello::CpuRenderer::default().render(
             &scene,
             zui::paint::Frame {
                 extent: metrics.extent,
@@ -164,7 +165,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 size: Size::new(720.0, 480.0),
                 ..Default::default()
             },
-            backend,
+            &renderer,
             host,
         )?;
         println!("events={}, redraws={}", report.events, report.redraws);

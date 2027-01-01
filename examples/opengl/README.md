@@ -13,7 +13,7 @@ cargo run -p opengl --no-default-features --features cpu --locked -- cpu --smoke
 
 暂停按钮通过 `ui.field` 读取当前刷新状态并请求切换，重绘按钮发送独立命令。`MessageApplication` 处理控件消息，窗口回调负责缩放和定时退出。
 
-窗口由 `zui::desktop::Desktop` 装配，GL 扩展来自独立的 `zui-opengl`。`zui-render-cpu` 和 `png` 仅用于本示例的快照导出路径。默认构建 CPU/GPU，省略运行参数使用 GPU。
+窗口由 `zui::desktop::Desktop` 装配，GL 扩展来自独立的 `zui-opengl`。快照导出使用 `zui-render-vello` 的 `cpu` 特性和 `png`。默认构建 CPU/GPU，省略运行参数使用 GPU。
 
 导出快照仍需要可用的原生 GL 环境：
 

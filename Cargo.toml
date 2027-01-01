@@ -19,9 +19,10 @@ arboard = { version = "=3.6.1", default-features = false }
 unicode-segmentation = { version = "=1.13.3", default-features = false }
 zui-types = { path = "crates/zui-types" }
 zui-paint = { path = "crates/zui-paint" }
-zui-render-cpu = { path = "crates/zui-render-cpu" }
-zui-render-gpu = { path = "crates/zui-render-gpu" }
-zui-vello = { path = "crates/zui-vello" }
+skia-safe = "=0.159.0"
+zui-render = { path = "crates/zui-render", default-features = false }
+zui-render-vello = { path = "crates/zui-render-vello", default-features = false }
+zui-render-skia = { path = "crates/zui-render-skia" }
 zui-platform = { path = "crates/zui-platform" }
 zui-backend-winit = { path = "crates/zui-backend-winit", default-features = false }
 zui-app = { path = "crates/zui-app", default-features = false }

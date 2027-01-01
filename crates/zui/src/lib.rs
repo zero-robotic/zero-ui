@@ -77,8 +77,8 @@ pub mod api {
 #[cfg(feature = "desktop")]
 pub mod app {
     pub use zui_app::{
-        Application, ApplicationError, Backend, ViewAction, ViewApplication, ViewContext,
-        ViewFocusRequest, ViewUpdate, run,
+        Application, ApplicationError, ViewAction, ViewApplication, ViewContext, ViewFocusRequest,
+        ViewUpdate, run,
     };
     pub mod reactive {
         pub use zui_app::reactive::{
@@ -116,13 +116,29 @@ pub mod image {
     pub use zui_image::{DecodeError, DecodeLimits, decode_png};
 }
 
+/// Window renderer integration for built-in and external engines.
+///
+/// ```no_run
+/// use zui::{desktop::Desktop, render::RendererFactory};
+///
+/// fn run(factory: impl RendererFactory + 'static) -> Result<(), Box<dyn std::error::Error>> {
+///     Desktop::application(())
+///         .renderer(factory)
+///         .update(|_, ()| {})
+///         .view(|_, ui| ui.text("ZUI"))
+///         .run()
+/// }
+/// ```
+#[cfg(feature = "desktop")]
+pub mod render;
+
 /// Custom drawing, image resources and offscreen frame contracts.
 pub mod paint {
     pub use zui_paint::{
-        FontResource, FontSynthesis, Frame, Glyph, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind,
-        GlyphPreparationStats, GlyphRun, ImageError, ImageId, ImageLimits, ImageResource,
-        ImageSampling, OffscreenRenderer, Painter, Path, PathElement, PixelBuffer, RenderError,
-        RenderLimits, Scene,
+        Command, FontResource, FontSynthesis, Frame, Glyph, GlyphErrorPolicy, GlyphIssue,
+        GlyphIssueKind, GlyphPreparationStats, GlyphRun, ImageError, ImageId, ImageLimits,
+        ImageResource, ImageSampling, OffscreenRenderer, Painter, Path, PathElement, PixelBuffer,
+        RenderError, RenderLimits, Scene,
     };
 }
 
@@ -161,7 +177,7 @@ pub mod prelude {
         view::View,
     };
     #[cfg(feature = "desktop")]
-    pub use crate::app::{Backend, ViewAction, ViewApplication};
+    pub use crate::app::{ViewAction, ViewApplication};
     #[cfg(feature = "desktop")]
     pub use crate::desktop::Desktop;
     pub use crate::platform::WindowConfig;

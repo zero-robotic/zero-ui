@@ -86,7 +86,7 @@ fn main() {
     assert_eq!(animation.next_frame, None);
     assert_eq!(counts.init.get(), 1);
     assert_eq!(counts.render.get(), 1);
-    let pixels = zui_render_cpu::CpuRenderer::default()
+    let pixels = zui_render_vello::CpuRenderer::default()
         .render(
             &tree.scene().unwrap(),
             Frame {

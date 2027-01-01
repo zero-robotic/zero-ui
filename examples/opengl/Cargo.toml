@@ -7,6 +7,9 @@ license.workspace = true
 publish = false
 
 [features]
+skia = ["zui/skia"]
+skia-metal = ["zui/skia-metal"]
+skia-opengl = ["zui/skia-opengl"]
 default = ["gpu", "cpu"]
 cpu = ["zui/cpu"]
 gpu = ["zui/gpu"]
@@ -14,7 +17,7 @@ gpu = ["zui/gpu"]
 [dependencies]
 zui = { workspace = true, features = ["system-fonts"] }
 zui-opengl.workspace = true
-zui-render-cpu.workspace = true
+zui-render-vello = { workspace = true, features = ["cpu"] }
 png.workspace = true
 
 [lints.rust]

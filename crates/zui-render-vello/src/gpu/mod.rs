@@ -6,14 +6,14 @@ mod surface;
 #[cfg(feature = "profiling")]
 mod timing;
 
-pub use surface::{GpuSurface, PresentStatus};
+pub use surface::GpuSurface;
 
-use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
-use zui_vello::{
+use crate::common::{
     Canvas,
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
+use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
 
 /// Owns a GPU device for offscreen work. A separate surface integration can use
 /// `render_to_view` without a CPU readback on each frame.
@@ -26,8 +26,8 @@ pub struct GpuRenderer {
     queue: wgpu::Queue,
     renderer: vello_gpu::Renderer,
     resources: vello_gpu::Resources,
-    fonts: zui_vello::FontCache,
-    preparer: zui_vello::ScenePreparer,
+    fonts: crate::common::FontCache,
+    preparer: crate::common::ScenePreparer,
     images: images::Images,
     scene: vello_gpu::Scene,
     limits: RenderLimits,
@@ -89,8 +89,8 @@ impl GpuRenderer {
             queue,
             renderer,
             resources,
-            fonts: zui_vello::FontCache::default(),
-            preparer: zui_vello::ScenePreparer::with_max_bitmap_dimension(maximum),
+            fonts: crate::common::FontCache::default(),
+            preparer: crate::common::ScenePreparer::with_max_bitmap_dimension(maximum),
             images: images::Images::default(),
             scene: vello_gpu::Scene::new(1, 1),
             limits,
@@ -169,7 +169,7 @@ impl GpuRenderer {
         self.prepare_region(
             &prepared,
             frame,
-            zui_vello::damage::PixelRegion::full(frame),
+            crate::common::damage::PixelRegion::full(frame),
             None,
         )
     }
@@ -178,19 +178,19 @@ impl GpuRenderer {
         &mut self,
         scene: &Scene,
         frame: Frame,
-    ) -> Result<zui_vello::PreparedScene, RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
+    ) -> Result<crate::common::PreparedScene, RenderError> {
+        crate::common::dimensions(frame, self.limits)?;
         self.preparer.prepare(scene, frame.scale, self.limits)
     }
 
     fn prepare_region(
         &mut self,
-        prepared: &zui_vello::PreparedScene,
+        prepared: &crate::common::PreparedScene,
         frame: Frame,
-        region: zui_vello::damage::PixelRegion,
-        plan: Option<&zui_vello::damage::DamagePlan>,
+        region: crate::common::damage::PixelRegion,
+        plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(u16, u16), RenderError> {
-        zui_vello::dimensions(frame, self.limits)?;
+        crate::common::dimensions(frame, self.limits)?;
         let (width, height) = (region.width as u16, region.height as u16);
         let scene = prepared.scene();
         let maximum = self.device.limits().max_texture_dimension_2d;
@@ -199,7 +199,7 @@ impl GpuRenderer {
         }
         self.images.prepare(scene, &self.device, &self.queue)?;
         self.scene.reset_and_resize(width, height);
-        zui_vello::replay_filtered(
+        crate::common::replay_filtered(
             scene,
             frame,
             region,
@@ -300,33 +300,34 @@ impl Canvas for GpuCanvas<'_> {
         image: &zui_paint::ImageResource,
         sampling: zui_paint::ImageSampling,
     ) -> Result<(), RenderError> {
-        use zui_vello::kurbo::Shape;
-        self.0.set_paint(zui_vello::paint::Image {
+        use crate::common::kurbo::Shape;
+        self.0.set_paint(crate::common::paint::Image {
             image: self.2.source(image)?,
-            sampler: zui_vello::image_sampler(sampling),
+            sampler: crate::common::image_sampler(sampling),
         });
         let e = image.extent();
         self.0.fill_path(
-            &zui_vello::kurbo::Rect::new(0.0, 0.0, e.width as f64, e.height as f64).to_path(0.1),
+            &crate::common::kurbo::Rect::new(0.0, 0.0, e.width as f64, e.height as f64)
+                .to_path(0.1),
         );
         Ok(())
     }
     fn glyphs(
         &mut self,
         run: &zui_paint::GlyphRun,
-        font: &zui_vello::peniko::FontData,
+        font: &crate::common::peniko::FontData,
         color: Color,
     ) -> Result<(), RenderError> {
         self.0.set_paint(color);
         self.0
             .glyph_run(self.1, font)
             .font_size(run.font_size)
-            .glyph_transform(zui_vello::glyph_transform(run))
-            .font_embolden(zui_vello::font_embolden(run))
+            .glyph_transform(crate::common::glyph_transform(run))
+            .font_embolden(crate::common::font_embolden(run))
             // Grid-fit small text at the renderer’s device scale.
             .hint(true)
-            .normalized_coords(zui_vello::coords(run))
-            .fill_glyphs(zui_vello::glyphs(run))
+            .normalized_coords(crate::common::coords(run))
+            .fill_glyphs(crate::common::glyphs(run))
             .map_err(backend)
     }
     fn transform(&mut self, transform: Affine) {

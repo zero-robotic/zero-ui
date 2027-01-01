@@ -114,7 +114,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
 #[cfg(feature = "cpu")]
 #[test]
 fn cpu_bitmap_collection_nonzero_face_and_large_size() {
-    verify(&mut zui_render_cpu::CpuRenderer::new(
+    verify(&mut zui_render_vello::CpuRenderer::new(
         RenderLimits::default(),
     ));
 }
@@ -123,7 +123,8 @@ fn cpu_bitmap_collection_nonzero_face_and_large_size() {
 #[ignore = "requires GPU"]
 fn gpu_bitmap_collection_nonzero_face_and_large_size() {
     verify(
-        &mut pollster::block_on(zui_render_gpu::GpuRenderer::new(RenderLimits::default())).unwrap(),
+        &mut pollster::block_on(zui_render_vello::GpuRenderer::new(RenderLimits::default()))
+            .unwrap(),
     );
 }
 
@@ -153,14 +154,14 @@ fn decoded_bitmap_budget_counts_unique_glyphs_and_failure_is_retryable() {
         scale: 1.0,
         background: Color::BLACK,
     };
-    let mut renderer = zui_render_cpu::CpuRenderer::new(RenderLimits {
+    let mut renderer = zui_render_vello::CpuRenderer::new(RenderLimits {
         max_images: 1,
         max_image_bytes: 8 * 8 * 4,
         ..Default::default()
     });
     renderer.render(&scene, frame).unwrap();
     renderer.render(&scene, frame).unwrap();
-    let mut constrained = zui_render_cpu::CpuRenderer::new(RenderLimits {
+    let mut constrained = zui_render_vello::CpuRenderer::new(RenderLimits {
         max_image_bytes: 8 * 8 * 4 - 1,
         ..Default::default()
     });
@@ -200,8 +201,8 @@ fn moving_scene(font: &FontResource, x: Option<f32>) -> Scene {
 #[test]
 fn prepared_bitmap_scene_has_local_damage_and_matches_full_cpu() {
     let font = FontResource::new(bitmap_collection(), 1).unwrap();
-    let mut full = zui_render_cpu::CpuRenderer::default();
-    let mut retained = zui_render_cpu::RetainedCpuRenderer::default();
+    let mut full = zui_render_vello::CpuRenderer::default();
+    let mut retained = zui_render_vello::RetainedCpuRenderer::default();
     for scale in [1., 2.] {
         let frame = Frame {
             extent: Extent::new((256. * scale) as u32, (96. * scale) as u32),
@@ -233,7 +234,7 @@ fn prepared_bitmap_scene_has_local_damage_and_matches_full_cpu() {
 #[test]
 fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source() {
     let font = FontResource::new(bitmap_collection(), 1).unwrap();
-    let mut renderer = zui_render_cpu::RetainedCpuRenderer::new(RenderLimits {
+    let mut renderer = zui_render_vello::RetainedCpuRenderer::new(RenderLimits {
         max_image_bytes: 0,
         ..Default::default()
     });
@@ -273,7 +274,8 @@ fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source()
 #[ignore = "requires GPU"]
 fn prepared_bitmap_scene_has_local_damage_and_matches_full_gpu() {
     let font = FontResource::new(bitmap_collection(), 1).unwrap();
-    let mut gpu = pollster::block_on(zui_render_gpu::GpuRenderer::new(Default::default())).unwrap();
+    let mut gpu =
+        pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     for scale in [1., 2.] {
         let frame = Frame {
             extent: Extent::new((256. * scale) as u32, (96. * scale) as u32),
@@ -300,7 +302,7 @@ fn prepared_bitmap_scene_has_local_damage_and_matches_full_gpu() {
 #[ignore = "requires GPU"]
 fn gpu_glyph_budget_failure_continues_presenting_changed_frames() {
     let font = FontResource::new(bitmap_collection(), 1).unwrap();
-    let mut gpu = pollster::block_on(zui_render_gpu::GpuRenderer::new(RenderLimits {
+    let mut gpu = pollster::block_on(zui_render_vello::GpuRenderer::new(RenderLimits {
         max_image_bytes: 0,
         ..Default::default()
     }))
@@ -335,7 +337,7 @@ fn corrupt_bitmap_is_reported_and_does_not_block_following_frames() {
         .unwrap();
     bytes[offset] = 0;
     let font = FontResource::new(bytes.into(), 1).unwrap();
-    let mut renderer = zui_render_cpu::RetainedCpuRenderer::default();
+    let mut renderer = zui_render_vello::RetainedCpuRenderer::default();
     let frame = Frame {
         extent: Extent::new(256, 96),
         scale: 1.,
