@@ -8,7 +8,8 @@ use crate::common::{
 };
 pub use retained::RetainedCpuRenderer;
 use vello_cpu::{PixmapMut, RenderContext, Resources};
-use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 
 pub struct CpuRenderer {
     context: RenderContext,
@@ -26,10 +27,10 @@ impl Default for CpuRenderer {
 }
 
 impl CpuRenderer {
-    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: crate::GlyphErrorPolicy) {
         self.preparer.set_glyph_error_policy(policy);
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &crate::GlyphPreparationStats {
         self.preparer.stats()
     }
 
@@ -104,7 +105,7 @@ impl CpuRenderer {
 impl OffscreenRenderer for CpuRenderer {
     fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
         crate::common::dimensions(frame, self.limits)?;
-        scene.validate(self.limits)?;
+        scene.validate_at_scale(self.limits, frame.scale)?;
         let mut target = PixelBuffer::new(frame.extent, self.limits)?;
         self.render_into(scene, frame, &mut target)?;
         Ok(target)
@@ -156,11 +157,30 @@ impl Canvas for CpuCanvas<'_> {
     fn transform(&mut self, transform: Affine) {
         self.0.set_transform(transform);
     }
-    fn fill(&mut self, path: &BezPath, color: Color) {
-        self.0.set_paint(color);
-        self.0.fill_path(path);
+    fn push_layer(
+        &mut self,
+        blend: vello_common::peniko::BlendMode,
+        opacity: f32,
+        filter: Option<vello_common::filter_effects::Filter>,
+    ) {
+        self.0
+            .push_layer(None, Some(blend), Some(opacity), None, filter);
     }
-    fn stroke(&mut self, path: &BezPath, color: Color, stroke: Stroke) {
+    fn pop_layer(&mut self) {
+        self.0.pop_layer();
+    }
+    fn fill(
+        &mut self,
+        path: &BezPath,
+        paint: vello_common::paint::PaintType,
+        rule: vello_common::peniko::Fill,
+    ) {
+        self.0.set_fill_rule(rule);
+        self.0.set_paint(paint);
+        self.0.fill_path(path);
+        self.0.set_fill_rule(vello_common::peniko::Fill::NonZero);
+    }
+    fn stroke(&mut self, path: &BezPath, color: vello_common::paint::PaintType, stroke: Stroke) {
         self.0.set_stroke(stroke);
         self.0.set_paint(color);
         self.0.stroke_path(path);

@@ -5,7 +5,7 @@ use zui_core::api::{
     widget::Invalidation,
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::CanvasView;
 fn description(canvas: &CanvasView) -> View {
@@ -41,7 +41,7 @@ fn callback_identity_revision_and_natural_size_have_distinct_invalidation() {
     tree.reconcile(description(&canvas)).unwrap();
     assert_eq!(tree.invalidation(), Invalidation::Paint);
     let scene = tree.scene().unwrap();
-    assert!(scene.commands().iter().any(|command|matches!(command,zui_render::paint::Command::Fill{color,..} if *color==Color::rgb(255,0,0))));
+    assert!(scene.commands().iter().any(|command|matches!(command,zui_render::paint::Command::Fill{brush:zui_render::paint::Brush::Solid(color),..} if *color==Color::rgb(255,0,0))));
     canvas = CanvasView::new(canvas.natural_size, |ctx, p| {
         p.fill_rect(ctx.content_bounds, Color::WHITE)
     });

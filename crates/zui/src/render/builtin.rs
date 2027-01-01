@@ -1,7 +1,6 @@
 use std::sync::Arc;
-use zui_render::paint::RenderLimits;
 use zui_render::platform::{NativeWindow, PlatformError};
-use zui_render::renderer::{Presenter, RendererFactory};
+use zui_render::renderer::{Presenter, RenderLimits, RendererFactory};
 
 /// Enabled window engines in default selection order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,8 +1,8 @@
 use super::CpuRenderer;
 use crate::common::damage::{DamagePlan, DamageTracker, PixelRegion};
-use zui_render::paint::{
-    DamageConfig, DamageStats, Frame, PixelBuffer, RenderError, RenderLimits, Scene,
-};
+use crate::{DamageConfig, DamageStats};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, PixelBuffer, RenderError, RenderLimits};
 
 pub struct RetainedCpuRenderer {
     renderer: CpuRenderer,
@@ -20,11 +20,11 @@ impl Default for RetainedCpuRenderer {
 }
 
 impl RetainedCpuRenderer {
-    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: crate::GlyphErrorPolicy) {
         self.renderer.set_glyph_error_policy(policy);
         self.invalidate();
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &crate::GlyphPreparationStats {
         self.renderer.glyph_preparation_stats()
     }
 

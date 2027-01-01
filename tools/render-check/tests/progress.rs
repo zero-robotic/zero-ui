@@ -6,7 +6,7 @@ use zui_core::api::{
     widget::Invalidation,
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Size};
 use zui_widgets::theme::Theme;
 use zui_widgets::{ProgressAnimation, ProgressBarView, ProgressDirection, ProgressValue};

@@ -6,7 +6,7 @@ mod window;
 pub use event::*;
 pub use window::*;
 
-use crate::paint::RenderError;
+use crate::contract::RenderError;
 use alloc::{boxed::Box, string::String};
 use core::fmt;
 

@@ -5,7 +5,8 @@ use zui_core::api::{
     widget::{ChildViewport, Invalidation, PaintContext, Widget},
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer, Painter};
+use zui_render::paint::Painter;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect, Size};
 
 #[derive(Clone, Copy)]

@@ -18,11 +18,12 @@ pub use zui_core::tree::{TreeError, TreeLimits};
 pub type ApplicationError = Box<dyn std::error::Error + Send + Sync>;
 
 use std::{sync::Arc, time::Duration};
-use zui_render::paint::{Frame, RenderLimits, Scene};
+use zui_render::paint::Scene;
 use zui_render::platform::{
     ImeRequest, NativeWindow, PlatformError, RunReport, WindowAction, WindowConfig, WindowEvent,
     WindowHandler, WindowMetrics,
 };
+use zui_render::renderer::Frame;
 use zui_render::renderer::{Presentation, Presenter, RendererFactory};
 use zui_render::types::Color;
 
@@ -33,13 +34,10 @@ use zui_render::types::Color;
 /// for animation wakes. Both return window requests for the driver to apply.
 /// Use [Self::draw] for scene-only rendering.
 pub trait Application {
-    /// Selected when the window connects. Strict is useful for validation/exports.
-    fn glyph_error_policy(&self) -> zui_render::paint::GlyphErrorPolicy {
+    /// Configuration applied on each window connection.
+    fn render_limits(&self) -> zui_render::renderer::RenderLimits {
         Default::default()
     }
-    /// Telemetry after successful presentation, only when the snapshot changes.
-    /// Does not schedule another frame; use for reporting, not UI mutations.
-    fn glyph_preparation_changed(&mut self, _stats: &zui_render::paint::GlyphPreparationStats) {}
 
     fn profiling_enabled(&self) -> bool {
         false
@@ -138,7 +136,6 @@ pub fn run(
 struct Driver<'a, A> {
     application: A,
     renderer: &'a dyn RendererFactory,
-    glyph_stats: zui_render::paint::GlyphPreparationStats,
     window: Option<Arc<dyn NativeWindow>>,
     presenter: Option<Box<dyn Presenter>>,
     scene: Scene,
@@ -152,7 +149,6 @@ impl<'a, A: Application> Driver<'a, A> {
         Self {
             application,
             renderer,
-            glyph_stats: Default::default(),
             window: None,
             presenter: None,
             scene: Scene::new(),
@@ -189,12 +185,10 @@ impl<'a, A: Application> Driver<'a, A> {
 
 impl<A: Application> WindowHandler for Driver<'_, A> {
     fn connected(&mut self, window: Arc<dyn NativeWindow>) -> Result<(), PlatformError> {
-        let mut presenter = self
+        let presenter = self
             .renderer
-            .create(window.clone(), RenderLimits::default())?;
-        presenter.set_glyph_error_policy(self.application.glyph_error_policy());
+            .create(window.clone(), self.application.render_limits())?;
         self.presenter = Some(presenter);
-        self.glyph_stats = Default::default();
         self.application.connected(window.as_ref());
         window.set_ime_enabled(false);
         self.ime = ime::ImeSync::default();
@@ -257,16 +251,9 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
                     Ok(presentation) => presentation,
                     Err(error) => {
                         self.sync_ime(false)?;
-                        return Err(error);
+                        return Err(error.into());
                     }
                 };
-                if matches!(presentation, Presentation::Presented)
-                    && let Some(stats) = presenter.glyph_preparation_stats()
-                    && *stats != self.glyph_stats
-                {
-                    self.application.glyph_preparation_changed(stats);
-                    self.glyph_stats = stats.clone();
-                }
                 if let Some(started) = started {
                     self.application.record_presentation(started.elapsed());
                 }

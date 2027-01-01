@@ -1,4 +1,5 @@
-use zui_render::paint::{Frame, OffscreenRenderer, Path, Scene};
+use zui_render::paint::{Path, Scene};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect};
 
 fn verify(renderer: &mut impl OffscreenRenderer) {

@@ -5,7 +5,8 @@ use zui_core::api::{
     widget::{Invalidation, PaintContext, Widget},
 };
 use zui_extras::dashboard::{DashboardPanelView, PanelStyle};
-use zui_render::paint::{Frame, OffscreenRenderer, Painter};
+use zui_render::paint::Painter;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::theme::Theme;
 #[derive(Clone, Copy)]

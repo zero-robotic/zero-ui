@@ -1,5 +1,6 @@
 #![cfg(feature = "cpu")]
-use zui_render::paint::{Frame, OffscreenRenderer, RenderLimits, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer, RenderLimits};
 use zui_render::types::{Affine, Color, Extent, Rect};
 use zui_render_vello::{CpuRenderer, RetainedCpuRenderer};
 

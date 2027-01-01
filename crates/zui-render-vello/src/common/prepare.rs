@@ -2,16 +2,15 @@
 //! Both backends use the same decoding, strike selection and placement. In
 //! particular, Vello GPU must never receive its unsupported Pixmap paint path.
 use super::kurbo::Affine;
+use crate::{GlyphErrorPolicy, GlyphIssue, GlyphIssueKind, GlyphPreparationStats};
 use skrifa::{
     GlyphId, MetadataProvider,
     bitmap::{BitmapData, BitmapFormat, Origin},
     instance::Size,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use zui_render::paint::{
-    Command, FontId, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind, GlyphPreparationStats, GlyphRun,
-    ImageResource, ImageSampling, Path, RenderError, RenderLimits, Scene,
-};
+use zui_render::paint::{Command, FontId, GlyphRun, ImageResource, ImageSampling, Path, Scene};
+use zui_render::renderer::{RenderError, RenderLimits};
 
 type Key = (FontId, u32, u32, u32, u32);
 #[derive(Default)]
@@ -57,13 +56,13 @@ impl ScenePreparer {
         scale: f64,
         limits: RenderLimits,
     ) -> Result<PreparedScene, RenderError> {
-        scene.validate(limits)?;
+        scene.validate_at_scale(limits, scale)?;
         if let Some((old, old_scale, old_limits, lowered)) = &self.previous
             && old.same_commands(scene)
             && *old_scale == scale.to_bits()
             && *old_limits == limits
         {
-            lowered.scene().validate(limits)?;
+            lowered.scene().validate_at_scale(limits, scale)?;
             return Ok(lowered.clone());
         }
         // Ordinary text keeps the original Arc-backed scene without cloning
@@ -219,7 +218,10 @@ impl ScenePreparer {
                             kind,
                         };
                         if self.policy == GlyphErrorPolicy::Strict {
-                            return Err(RenderError::GlyphResource(issue));
+                            return Err(match kind {
+                                GlyphIssueKind::InvalidBitmap => RenderError::InvalidFont,
+                                GlyphIssueKind::ImageBudget => RenderError::SceneTooComplex,
+                            });
                         }
                         report.placeholder_glyphs += 1;
                         if report.issues.len() < 64 && !report.issues.contains(&issue) {
@@ -248,8 +250,8 @@ impl ScenePreparer {
                                 width * 0.8,
                                 em * 0.7,
                             )),
-                            color: *color,
-                            width: em * 0.05,
+                            brush: (*color).into(),
+                            style: (em * 0.05).into(),
                             transform: *transform,
                         });
                         continue;
@@ -307,7 +309,7 @@ impl ScenePreparer {
         } else {
             scene.clone()
         };
-        lowered.validate(limits)?;
+        lowered.validate_at_scale(limits, scale)?;
         report.bitmap_bytes = bytes;
         report.bitmap_count = images.len();
         self.stats = report;

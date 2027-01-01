@@ -1,4 +1,4 @@
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent};
 use zui_widgets::theme::{ColorRole, Theme};
 

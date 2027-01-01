@@ -343,7 +343,7 @@ fn textarea_ime_paste_scroll_and_draft_remount_preserve_editing() {
     .unwrap();
 }
 
-fn verify_split_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn verify_split_pixels(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let (mut text, _) = text();
     let split = SplitterView::themed(&Theme::dashboard(), 0.5, SplitAxis::Horizontal, ActionId(9));
     let mut tree = Tree::from_view(split_view(split), Default::default()).unwrap();
@@ -352,7 +352,7 @@ fn verify_split_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer)
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: zui_render::types::Extent::new(400 * scale, 200 * scale),
                     scale: scale as f64,
                     background: zui_render::types::Color::BLACK,

@@ -1,5 +1,8 @@
-use crate::paint::{GlyphRun, ImageResource, Path, RenderError, RenderLimits};
-use crate::types::{Affine, Color, Rect};
+use crate::paint::{
+    Brush, FillRule, GlyphRun, ImageResource, Layer, Painter, Path, RenderError, RenderLimits,
+    StrokeStyle,
+};
+use crate::types::{Affine, Color};
 use alloc::{collections::BTreeSet, sync::Arc, vec::Vec};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -9,7 +12,7 @@ pub enum ImageSampling {
     Bilinear,
 }
 
-/// Non-zero winding fills and source-over composition are the initial baseline.
+/// Replay in order. Clip and layer scopes must be properly nested.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Native image pixels occupy [0, width] × [0, height] before transform.
@@ -25,13 +28,14 @@ pub enum Command {
     },
     Fill {
         path: Path,
-        color: Color,
+        brush: Brush,
+        rule: FillRule,
         transform: Affine,
     },
     Stroke {
         path: Path,
-        color: Color,
-        width: f64,
+        brush: Brush,
+        style: StrokeStyle,
         transform: Affine,
     },
     PushClip {
@@ -39,11 +43,16 @@ pub enum Command {
         transform: Affine,
     },
     PopClip,
+    PushLayer {
+        layer: Layer,
+        transform: Affine,
+    },
+    PopLayer,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
-    commands: Arc<Vec<Command>>,
+    pub(super) commands: Arc<Vec<Command>>,
 }
 
 impl Scene {
@@ -72,9 +81,21 @@ impl Scene {
                 .saturating_mul(core::mem::size_of::<Command>()),
             |bytes, command| {
                 bytes.saturating_add(match command {
-                    Command::Fill { path, .. }
-                    | Command::Stroke { path, .. }
-                    | Command::PushClip { path, .. } => path.storage_bytes(),
+                    Command::Fill { path, brush, .. } => {
+                        path.storage_bytes().saturating_add(brush.storage_bytes())
+                    }
+                    Command::Stroke {
+                        path, brush, style, ..
+                    } => path
+                        .storage_bytes()
+                        .saturating_add(brush.storage_bytes())
+                        .saturating_add(
+                            style
+                                .dash
+                                .as_ref()
+                                .map_or(0, |d| size_of_val(d.intervals.as_ref())),
+                        ),
+                    Command::PushClip { path, .. } => path.storage_bytes(),
                     Command::Glyphs { run, .. } => run
                         .glyphs
                         .capacity()
@@ -94,10 +115,23 @@ impl Scene {
 
     /// Validate before backend submission, including aggregate complexity limits.
     pub fn validate(&self, limits: RenderLimits) -> Result<(), RenderError> {
+        self.validate_at_scale(limits, 1.)
+    }
+
+    /// Validate including the physical extent of filters at the target scale.
+    pub fn validate_at_scale(&self, limits: RenderLimits, scale: f64) -> Result<(), RenderError> {
+        if !scale.is_finite() || scale <= 0. {
+            return Err(RenderError::InvalidTarget);
+        }
+        #[derive(PartialEq)]
+        enum Scope {
+            Clip,
+            Layer,
+        }
         if self.commands.len() > limits.max_commands {
             return Err(RenderError::SceneTooComplex);
         }
-        let mut depth = 0_usize;
+        let mut scopes = Vec::new();
         let mut elements = 0_usize;
         let mut glyphs = 0_usize;
         let mut font_bytes = 0_usize;
@@ -156,28 +190,55 @@ impl Scene {
                     continue;
                 }
                 Command::Fill {
-                    path, transform, ..
-                } => (path, transform),
+                    path,
+                    transform,
+                    brush,
+                    ..
+                } => {
+                    brush.validate()?;
+                    (path, transform)
+                }
                 Command::Stroke {
                     path,
                     transform,
-                    width,
-                    ..
+                    style,
+                    brush,
                 } => {
-                    if !width.is_finite() || *width <= 0.0 {
-                        return Err(RenderError::InvalidGeometry);
+                    brush.validate()?;
+                    style.validate()?;
+                    if let Some(dash) = &style.dash {
+                        elements = elements
+                            .checked_add(dash.segments(path))
+                            .ok_or(RenderError::SceneTooComplex)?;
                     }
                     (path, transform)
                 }
                 Command::PushClip { path, transform } => {
-                    depth += 1;
-                    if depth > limits.max_clip_depth {
+                    scopes.push(Scope::Clip);
+                    if scopes.len() > limits.max_scope_depth {
                         return Err(RenderError::SceneTooComplex);
                     }
                     (path, transform)
                 }
-                Command::PopClip => {
-                    depth = depth.checked_sub(1).ok_or(RenderError::UnbalancedClip)?;
+                Command::PushLayer { layer, transform } => {
+                    layer.validate(*transform, scale, limits.max_filter_extent)?;
+                    if !transform.is_finite() {
+                        return Err(RenderError::InvalidGeometry);
+                    }
+                    scopes.push(Scope::Layer);
+                    if scopes.len() > limits.max_scope_depth {
+                        return Err(RenderError::SceneTooComplex);
+                    }
+                    continue;
+                }
+                Command::PopClip | Command::PopLayer => {
+                    if !matches!(
+                        (scopes.pop(), command),
+                        (Some(Scope::Layer), Command::PopLayer)
+                            | (Some(Scope::Clip), Command::PopClip)
+                    ) {
+                        return Err(RenderError::UnbalancedScope);
+                    }
                     continue;
                 }
             };
@@ -191,91 +252,9 @@ impl Scene {
                 return Err(RenderError::InvalidGeometry);
             }
         }
-        if depth != 0 {
-            return Err(RenderError::UnbalancedClip);
+        if !scopes.is_empty() {
+            return Err(RenderError::UnbalancedScope);
         }
         Ok(())
-    }
-}
-
-/// Scoped transforms and clips avoid leaking painter state between controls.
-pub struct Painter<'a> {
-    scene: &'a mut Scene,
-    transform: Affine,
-}
-
-impl Painter<'_> {
-    pub fn append(&mut self, scene: &Scene) {
-        let transform = self.transform;
-        Arc::make_mut(&mut self.scene.commands).extend(scene.commands().iter().cloned().map(
-            |mut command| {
-                match &mut command {
-                    Command::Image {
-                        transform: local, ..
-                    }
-                    | Command::Glyphs {
-                        transform: local, ..
-                    }
-                    | Command::Fill {
-                        transform: local, ..
-                    }
-                    | Command::Stroke {
-                        transform: local, ..
-                    }
-                    | Command::PushClip {
-                        transform: local, ..
-                    } => *local = transform.compose(*local),
-                    Command::PopClip => {}
-                }
-                command
-            },
-        ));
-    }
-    pub fn image(&mut self, image: ImageResource, sampling: ImageSampling) {
-        Arc::make_mut(&mut self.scene.commands).push(Command::Image {
-            image,
-            sampling,
-            transform: self.transform,
-        });
-    }
-    pub fn glyphs(&mut self, run: GlyphRun, color: Color) {
-        Arc::make_mut(&mut self.scene.commands).push(Command::Glyphs {
-            run,
-            color,
-            transform: self.transform,
-        });
-    }
-    pub fn fill(&mut self, path: Path, color: Color) {
-        Arc::make_mut(&mut self.scene.commands).push(Command::Fill {
-            path,
-            color,
-            transform: self.transform,
-        });
-    }
-    pub fn fill_rect(&mut self, rect: Rect, color: Color) {
-        self.fill(Path::rectangle(rect), color);
-    }
-    pub fn stroke(&mut self, path: Path, color: Color, width: f64) {
-        Arc::make_mut(&mut self.scene.commands).push(Command::Stroke {
-            path,
-            color,
-            width,
-            transform: self.transform,
-        });
-    }
-    pub fn with_transform(&mut self, local: Affine, draw: impl FnOnce(&mut Painter<'_>)) {
-        let mut nested = Painter {
-            scene: self.scene,
-            transform: self.transform.compose(local),
-        };
-        draw(&mut nested);
-    }
-    pub fn with_clip(&mut self, path: Path, draw: impl FnOnce(&mut Painter<'_>)) {
-        Arc::make_mut(&mut self.scene.commands).push(Command::PushClip {
-            path,
-            transform: self.transform,
-        });
-        draw(self);
-        Arc::make_mut(&mut self.scene.commands).push(Command::PopClip);
     }
 }

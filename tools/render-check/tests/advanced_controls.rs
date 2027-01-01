@@ -477,7 +477,7 @@ fn grid_draft_survives_row_recycling() {
                 }))
     );
 }
-fn verify_hsv_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn verify_hsv_pixels(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let (mut text, _) = text();
     let mut tree = Tree::from_view(
         View::new(HsvPickerView {
@@ -494,7 +494,7 @@ fn verify_hsv_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: zui_render::types::Extent::new(224 * scale, 156 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
@@ -723,7 +723,7 @@ fn compact_tabs_use_label_widths_for_selection_close_and_reorder() {
 #[cfg(feature = "cpu")]
 #[test]
 fn tabs_share_one_divider_without_independent_cell_borders() {
-    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::renderer::{Frame, OffscreenRenderer};
     use zui_render::types::Extent;
     let (mut text, f) = text();
     let theme = Theme::desktop_dark();
@@ -767,7 +767,7 @@ fn tabs_share_one_divider_without_independent_cell_borders() {
 #[cfg(feature = "cpu")]
 #[test]
 fn tree_drop_target_is_visible_only_during_a_valid_drag() {
-    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::renderer::{Frame, OffscreenRenderer};
     use zui_render::types::Extent;
     let (mut text, f) = text();
     let mut view = TreeView::themed(

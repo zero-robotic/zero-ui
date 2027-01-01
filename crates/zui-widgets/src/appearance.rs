@@ -211,10 +211,10 @@ mod tests {
         surface.paint(&mut scene.painter(), Color::TRANSPARENT, Color::TRANSPARENT);
         assert!(scene.commands().is_empty());
         surface.outline(&mut scene.painter(), Color::BLACK, 1.0, 0.5);
-        let Command::Stroke { path, width, .. } = &scene.commands()[0] else {
+        let Command::Stroke { path, style, .. } = &scene.commands()[0] else {
             panic!("expected border")
         };
-        assert_eq!(*width, 1.0);
+        assert_eq!(style.width, 1.0);
         assert_eq!(
             *path,
             Path::rounded_rectangle(Rect::new(10.5, 20.5, 39.0, 19.0), 9.5).unwrap()

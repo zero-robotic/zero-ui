@@ -77,7 +77,7 @@ mod tests {
                 size.width * *host.model().state(),
                 size.height,
             ));
-            assert!(scene.commands().iter().any(|cmd| matches!(cmd, Command::Fill { path, color, .. } if *color == Color::WHITE && *path == fill)));
+            assert!(scene.commands().iter().any(|cmd| matches!(cmd, Command::Fill { path, brush:zui_render::paint::Brush::Solid(color), .. } if *color == Color::WHITE && *path == fill)));
         }
     }
 }

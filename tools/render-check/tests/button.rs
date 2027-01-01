@@ -8,7 +8,7 @@ use zui_core::api::{
 use zui_core::tree::{Tree, TreeLimits};
 use zui_desktop::layout::TaffyLayout;
 use zui_desktop::text::ParleyText;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::theme::Theme;
 use zui_widgets::{ButtonActivated, ButtonView};

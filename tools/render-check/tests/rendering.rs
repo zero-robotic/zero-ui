@@ -1,4 +1,5 @@
-use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 #[cfg(feature = "cpu")]
 use zui_render::types::Rect;
 use zui_render::types::{Color, Extent};

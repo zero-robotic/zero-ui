@@ -116,9 +116,11 @@ pub mod image {
     pub use zui_image::{DecodeError, DecodeLimits, decode_png};
 }
 
-/// Window renderer integration for built-in and external engines.
+/// Offscreen and window rendering contracts for built-in and external engines.
 ///
 /// ```no_run
+/// # #[cfg(feature="desktop")]
+/// # mod desktop_example {
 /// use zui::{desktop::Desktop, render::RendererFactory};
 ///
 /// fn run(factory: impl RendererFactory + 'static) -> Result<(), Box<dyn std::error::Error>> {
@@ -128,17 +130,16 @@ pub mod image {
 ///         .view(|_, ui| ui.text("ZUI"))
 ///         .run()
 /// }
+/// # }
 /// ```
-#[cfg(feature = "desktop")]
 pub mod render;
 
-/// Custom drawing, image resources and offscreen frame contracts.
+/// Custom drawing and image resources.
 pub mod paint {
     pub use zui_render::paint::{
-        Command, FontResource, FontSynthesis, Frame, Glyph, GlyphErrorPolicy, GlyphIssue,
-        GlyphIssueKind, GlyphPreparationStats, GlyphRun, ImageError, ImageId, ImageLimits,
-        ImageResource, ImageSampling, OffscreenRenderer, Painter, Path, PathElement, PixelBuffer,
-        RenderError, RenderLimits, Scene,
+        BlendMode, Brush, Command, DashPattern, FillRule, Filter, FontResource, FontSynthesis,
+        Glyph, GlyphRun, ImageError, ImageId, ImageLimits, ImageResource, ImageSampling, Layer,
+        LineCap, LineJoin, Painter, Path, PathElement, Scene, StrokeStyle,
     };
 }
 

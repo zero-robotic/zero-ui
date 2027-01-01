@@ -29,7 +29,7 @@ ALLOWED = {
     "custom-widget": {"zui-core", "zui-render"},
     "zui-window-check": {"zui", "zui-render-vello", "zui-image", "zui-core",
                          "zui-render", "zui-desktop", "zui-widgets"},
-    "zui-render-check": {"zui-extras", "zui-render", "zui-core", "zui-desktop",
+    "zui-render-check": {"zui-render-skia", "zui-extras", "zui-render", "zui-core", "zui-desktop",
                          "zui-widgets", "zui-render-vello"},
 }
 

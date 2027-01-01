@@ -4175,6 +4175,7 @@ dependencies = [
 name = "zui-render"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "raw-window-handle",
 ]
 
@@ -4190,6 +4191,7 @@ dependencies = [
  "zui-extras",
  "zui-image",
  "zui-render",
+ "zui-render-skia",
  "zui-render-vello",
  "zui-widgets",
 ]

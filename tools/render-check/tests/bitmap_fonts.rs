@@ -1,8 +1,7 @@
 //! Generated sbix fixture: no system font or licensed emoji asset is needed.
 use std::sync::Arc;
-use zui_render::paint::{
-    FontResource, FontSource, Frame, Glyph, GlyphRun, OffscreenRenderer, RenderLimits, Scene,
-};
+use zui_render::paint::{FontResource, FontSource, Glyph, GlyphRun, Scene};
+use zui_render::renderer::{Frame, OffscreenRenderer, RenderLimits};
 use zui_render::types::{Color, Extent};
 
 fn bitmap_collection() -> Arc<[u8]> {
@@ -165,7 +164,7 @@ fn decoded_bitmap_budget_counts_unique_glyphs_and_failure_is_retryable() {
         max_image_bytes: 8 * 8 * 4 - 1,
         ..Default::default()
     });
-    constrained.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Strict);
+    constrained.set_glyph_error_policy(zui_render_vello::GlyphErrorPolicy::Strict);
     for _ in 0..2 {
         assert!(constrained.render(&scene, frame).is_err());
         constrained.render(&Scene::new(), frame).unwrap();
@@ -250,7 +249,7 @@ fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source()
     assert_eq!(stats.issues.len(), 1);
     assert_eq!(
         stats.issues[0].kind,
-        zui_render::paint::GlyphIssueKind::ImageBudget
+        zui_render_vello::GlyphIssueKind::ImageBudget
     );
     assert!(
         a.commands()
@@ -264,12 +263,12 @@ fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source()
     let b = moving_scene(&font, Some(50.));
     assert_ne!(renderer.render(&b, frame).unwrap().pixels(), pixels);
     assert!(renderer.damage_stats().rasterized_pixels < renderer.damage_stats().total_pixels);
-    renderer.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Strict);
+    renderer.set_glyph_error_policy(zui_render_vello::GlyphErrorPolicy::Strict);
     assert!(matches!(
         renderer.render(&b, frame),
-        Err(zui_render::paint::RenderError::GlyphResource(_))
+        Err(zui_render::renderer::RenderError::SceneTooComplex)
     ));
-    renderer.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Placeholder);
+    renderer.set_glyph_error_policy(zui_render_vello::GlyphErrorPolicy::Placeholder);
     renderer.render(&b, frame).unwrap();
 }
 #[cfg(feature = "gpu")]
@@ -353,7 +352,7 @@ fn corrupt_bitmap_is_reported_and_does_not_block_following_frames() {
         .to_vec();
     assert_eq!(
         renderer.glyph_preparation_stats().issues[0].kind,
-        zui_render::paint::GlyphIssueKind::InvalidBitmap
+        zui_render_vello::GlyphIssueKind::InvalidBitmap
     );
     assert_ne!(
         renderer

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use zui_core::api::{action::ActionId, event::*, view::Key as ViewKey};
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, NodeId, Point, Rect, Size};
 use zui_widgets::theme::{ColorRole, Theme};
 use zui_widgets::{

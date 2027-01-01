@@ -162,6 +162,7 @@ cargo run -p zui-render-check --no-default-features --features cpu --locked -- c
 | --- | --- |
 | 接入应用、使用状态、布局和控件 | [应用开发指南](docs/guide.md) |
 | 查看 10 个框架 crate 的职责、依赖图和绘制流程 | [架构与模块说明](docs/infra.md) |
+| 绘制圆弧、渐变、虚线、阴影和模糊效果 | [绘制样式与图层](docs/guide.md#paint-styles) |
 | 开发控件、修改运行时、适配渲染与平台 | [内部机制与工程约束](docs/internals.md) |
 | 了解未完成能力和待验收范围 | [路线图与验收](docs/roadmap.md) |
 

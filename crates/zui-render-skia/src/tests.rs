@@ -100,6 +100,6 @@ fn rejects_invalid_commands_before_rasterizing() {
     let scene = Scene::from_commands(vec![Command::PopClip]);
     assert!(matches!(
         SkiaRenderer::new(Default::default()).render(&scene, frame()),
-        Err(RenderError::UnbalancedClip)
+        Err(RenderError::UnbalancedScope)
     ));
 }

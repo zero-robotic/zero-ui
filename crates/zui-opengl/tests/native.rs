@@ -77,7 +77,7 @@ fn main() {
         println!("native OpenGL test skipped; pass --native to run on the main thread");
         return;
     }
-    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::renderer::{Frame, OffscreenRenderer};
     let counts = Rc::new(Counts::default());
     let captured = counts.clone();
     let mut view = OpenGlView::new(Size::new(40.0, 20.0), move || Pattern(captured.clone()))

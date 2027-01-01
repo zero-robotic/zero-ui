@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use zui_core::api::text::*;
 use zui_desktop::text::ParleyText;
-use zui_render::paint::{Frame, OffscreenRenderer, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Affine, Color, Extent, Point};
 fn verify(renderer: &mut impl OffscreenRenderer) {
     let mut service = ParleyText::default();

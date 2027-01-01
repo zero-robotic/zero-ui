@@ -38,7 +38,7 @@ flowchart TD
 | Crate | 职责与主要模块 |
 | --- | --- |
 | [`zui`](../crates/zui/src/lib.rs) | 应用入口，导出控件和公共接口，按特性装配桌面服务与绘制引擎。 |
-| [`zui-render`](../crates/zui-render/src/lib.rs) | `types` 和 `input` 定义基础值和输入事件。`paint` 提供 Painter、Scene、资源和离屏接口。`platform` 定义窗口契约，`renderer` 定义 RendererFactory、Presenter 和 Presentation。 |
+| [`zui-render`](../crates/zui-render/src/lib.rs) | `types` 和 `input` 定义基础值和输入事件。`paint` 定义画刷、描边、图层、资源和场景命令。`platform` 定义窗口契约。`renderer` 管理渲染配置、帧、像素缓冲、离屏和窗口呈现接口。 |
 | [`zui-core`](../crates/zui-core/src/lib.rs) | `api` 定义 View、Widget、事件、布局和文字服务契约。`tree` 管理节点、焦点、输入分发、动画和绘制缓存。可选的 `state` 管理作用域、属性和订阅。 |
 | [`zui-desktop`](../crates/zui-desktop/src/lib.rs) | `app` 通过 WidgetHost 连接模型、控件树和呈现器。`window` 用 winit 驱动窗口与事件循环。`layout` 用 Taffy 计算布局，`text` 用 Parley 排版。 |
 | [`zui-widgets`](../crates/zui-widgets/src/lib.rs) | 容器、表单、菜单、列表、树、表格和编辑控件。`theme` 提供语义颜色、排版角色、间距和尺寸。 |
@@ -82,7 +82,9 @@ flowchart TD
 
 ## 绘制与呈现
 
-控件通过 [Painter](../crates/zui-render/src/paint/scene.rs) 把逻辑坐标下的图元、路径、图片和已排版的字形记录到 `Scene`。[Frame](../crates/zui-render/src/paint/target.rs) 提供目标的物理像素尺寸、缩放系数和背景色。同一份场景可以交给不同引擎，控件无需持有 GPU 上下文或原生窗口句柄。
+控件通过 [Painter](../crates/zui-render/src/paint/painter.rs) 把逻辑坐标下的图元、路径、图片和已排版的字形记录到 `Scene`。[Frame](../crates/zui-render/src/target.rs) 提供目标的物理像素尺寸、缩放系数和背景色。同一份场景可以交给不同引擎，控件无需持有 GPU 上下文或原生窗口句柄。
+
+[样式与图层](../crates/zui-render/src/paint/style.rs) 使用公共类型。Vello CPU/GPU 在[共享适配层](../crates/zui-render-vello/src/common/mod.rs)转换画刷、描边、混合与滤镜，Skia 的三个后端共用[样式转换](../crates/zui-render-skia/src/style.rs)。图层内的命令先组合，再应用滤镜、透明度和混合模式。Vello 在保留模式下按完整图层追踪变化，详见[重绘策略](internals.md#layer-damage)。用法见[绘制样式与图层](guide.md#paint-styles)。
 
 ### 内置后端
 
@@ -100,8 +102,8 @@ flowchart TD
 
 ### 接入其他绘制库
 
-- **直接呈现到窗口**时，启用 `desktop`，实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer.rs)。工厂接收 `NativeWindow` 和 `RenderLimits`，呈现器消费 `Scene` 与 `Frame`。通过 `.renderer(factory)` 注入即可，无需修改内置枚举。
-- **输出像素**时，实现 [OffscreenRenderer](../crates/zui-render/src/paint/target.rs)，由 `render` 返回 `PixelBuffer`。纯离屏调用无需窗口。需要把像素展示到桌面时，启用 `software`，用 `zui::render::Software` 包装渲染器构造函数。
+- **直接呈现到窗口**时，启用 `desktop`，实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer/mod.rs)。工厂接收 `NativeWindow` 和 `RenderLimits`，呈现器消费 `Scene` 与 `Frame`。通过 `.renderer(factory)` 注入即可，无需修改内置枚举。
+- **输出像素**时，实现 [OffscreenRenderer](../crates/zui-render/src/renderer/mod.rs)，由 `render` 返回 `PixelBuffer`。纯离屏调用无需窗口。需要把像素展示到桌面时，启用 `software`，用 `zui::render::Software` 包装渲染器构造函数。
 
 ## 桌面装配与功能开关
 

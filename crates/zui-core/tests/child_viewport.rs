@@ -364,7 +364,7 @@ fn foreground_paints_and_hits_above_children_outside_its_own_child_clip() {
     }
     let scene = tree.scene().unwrap();
     assert!(
-        matches!(scene.commands().last().unwrap(), Command::Fill { color: Color::BLACK, transform, .. } if *transform == Affine::translate(10.0, 20.0))
+        matches!(scene.commands().last().unwrap(), Command::Fill { brush: zui_render::paint::Brush::Solid(Color::BLACK), transform, .. } if *transform == Affine::translate(10.0, 20.0))
     );
     // Child clip is popped before foreground, while node clipping surrounds both.
     assert!(matches!(
@@ -378,7 +378,7 @@ fn foreground_paints_and_hits_above_children_outside_its_own_child_clip() {
     assert!(matches!(
         scene.commands()[scene.commands().len() - 2],
         Command::Fill {
-            color: Color::BLACK,
+            brush: zui_render::paint::Brush::Solid(Color::BLACK),
             ..
         }
     ));

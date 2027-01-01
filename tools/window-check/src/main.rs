@@ -1,7 +1,9 @@
 use std::{error::Error, time::Duration};
 use zui::render::Renderer;
 use zui_desktop::app::Application;
-use zui_render::paint::{Path, Scene};
+use zui_render::paint::{
+    BlendMode, Brush, DashPattern, Filter, Layer, LineCap, Path, Scene, StrokeStyle,
+};
 use zui_render::platform::{
     InputEvent, Key, NativeWindow, PointerButton, WindowAction, WindowConfig, WindowEvent,
     WindowMetrics,
@@ -177,19 +179,76 @@ impl Application for Preview {
         let width = (size.width - 64.0).max(1.0);
         let height = (size.height - 64.0).max(1.0);
         let panel = Rect::new(32.0, 32.0, width, height);
-        painter.fill_rect(panel, Color::rgba(10, 27, 44, 240));
+        painter.fill_rect(
+            panel,
+            Brush::Radial {
+                center: Point::new(32. + width * 0.5, 32. + height),
+                radius: height as f32,
+                stops: [(0., Color::rgb(20, 57, 76)), (1., Color::rgb(10, 27, 44))].into(),
+            },
+        );
         painter.stroke(Path::rectangle(panel), cyan, 2.0);
         painter.with_clip(Path::rectangle(panel), |painter| {
-            for (index, fraction) in [0.2, 0.4, 0.3, 0.6, 0.8, 0.7, 0.9].into_iter().enumerate() {
-                let h = (height - 40.0).max(1.0) * fraction;
-                let bar_width = width / 10.0;
-                let x = 48.0 + index as f64 * (width - 32.0) / 7.0;
-                painter.fill_rect(
-                    Rect::new(x, 32.0 + height - 20.0 - h, bar_width, h),
-                    Color::rgba(cyan.r, cyan.g, cyan.b, 120),
-                );
-                painter.fill_rect(Rect::new(x, 32.0 + height - 20.0 - h, bar_width, 3.0), cyan);
-            }
+            let mut guide = Path::new();
+            guide.move_to(Point::new(32., 32. + height * 0.5));
+            guide.line_to(Point::new(32. + width, 32. + height * 0.5));
+            painter.stroke(
+                guide,
+                Color::rgba(200, 220, 255, 128),
+                StrokeStyle {
+                    cap: LineCap::Round,
+                    dash: Some(DashPattern {
+                        intervals: [6., 6.].into(),
+                        offset: 0.,
+                    }),
+                    ..StrokeStyle::new(1.5)
+                },
+            );
+            painter.with_layer(
+                Layer {
+                    opacity: 0.9,
+                    filter: Filter::DropShadow {
+                        dx: 0.,
+                        dy: 4.,
+                        sigma: 4.,
+                        color: Color::rgba(0, 0, 0, 160),
+                    },
+                    ..Default::default()
+                },
+                |painter| {
+                    for (index, fraction) in
+                        [0.2, 0.4, 0.3, 0.6, 0.8, 0.7, 0.9].into_iter().enumerate()
+                    {
+                        let h = (height - 40.0).max(1.0) * fraction;
+                        let bar_width = width / 10.0;
+                        let x = 48.0 + index as f64 * (width - 32.0) / 7.0;
+                        painter.fill_rect(
+                            Rect::new(x, 32.0 + height - 20.0 - h, bar_width, h),
+                            Brush::Linear {
+                                start: Point::new(x, 32. + height - 20. - h),
+                                end: Point::new(x, 32. + height - 20.),
+                                stops: [(0., cyan), (1., Color::rgba(cyan.r, cyan.g, cyan.b, 30))]
+                                    .into(),
+                            },
+                        );
+                        painter.fill_rect(
+                            Rect::new(x, 32.0 + height - 20.0 - h, bar_width, 3.0),
+                            cyan,
+                        );
+                    }
+                },
+            );
+            let y = 32. + height * 0.5;
+            painter.with_layer(
+                Layer {
+                    opacity: 0.5,
+                    blend: BlendMode::Screen,
+                    filter: Filter::GaussianBlur { sigma: 4. },
+                },
+                |p| {
+                    p.fill_rect(Rect::new(32., y - 1., width, 2.), cyan);
+                },
+            );
             if let Some(point) = self.pointer {
                 painter.fill_rect(
                     Rect::new(point.x - 1.0, 32.0, 2.0, height),

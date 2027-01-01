@@ -4,7 +4,8 @@ use std::{
     sync::Arc,
 };
 use vello_cpu::Pixmap;
-use zui_render::paint::{Command, ImageId, ImageResource, RenderError, Scene};
+use zui_render::paint::{Command, ImageId, ImageResource, Scene};
+use zui_render::renderer::RenderError;
 #[derive(Default)]
 pub(super) struct Images(BTreeMap<ImageId, Arc<Pixmap>>);
 impl Images {

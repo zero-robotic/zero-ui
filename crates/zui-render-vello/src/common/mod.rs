@@ -3,10 +3,18 @@
 //! Keeping command interpretation here ensures identical transforms, fills,
 //! clipping and background semantics without coupling one renderer to the other.
 use vello_common::{
+    filter_effects::{EdgeMode, Filter as VelloFilter, FilterPrimitive},
+    paint::PaintType,
+};
+use vello_common::{
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
-use zui_render::paint::{Command, Frame, Path, PathElement, RenderError, RenderLimits, Scene};
+use zui_render::paint::{
+    BlendMode, Brush, FillRule, Filter, Layer, LineCap, LineJoin, StrokeStyle,
+};
+use zui_render::paint::{Command, Path, PathElement, Scene};
+use zui_render::renderer::{Frame, RenderError, RenderLimits};
 mod color_bounds;
 pub mod damage;
 mod glyph_bitmap;
@@ -85,8 +93,10 @@ pub trait Canvas {
         color: Color,
     ) -> Result<(), RenderError>;
     fn transform(&mut self, transform: Affine);
-    fn fill(&mut self, path: &BezPath, color: Color);
-    fn stroke(&mut self, path: &BezPath, color: Color, stroke: Stroke);
+    fn fill(&mut self, path: &BezPath, paint: PaintType, rule: peniko::Fill);
+    fn push_layer(&mut self, blend: peniko::BlendMode, opacity: f32, filter: Option<VelloFilter>);
+    fn pop_layer(&mut self);
+    fn stroke(&mut self, path: &BezPath, paint: PaintType, stroke: Stroke);
     fn push_clip(&mut self, path: &BezPath);
     fn pop_clip(&mut self);
 }
@@ -110,12 +120,13 @@ pub fn replay_filtered(
     canvas.transform(Affine::IDENTITY);
     canvas.fill(
         &kurbo::Rect::new(0.0, 0.0, region.width as f64, region.height as f64).to_path(0.1),
-        color(frame.background),
+        color(frame.background).into(),
+        peniko::Fill::NonZero,
     );
     let scale =
         Affine::translate((-(region.x as f64), -(region.y as f64))) * Affine::scale(frame.scale);
     for (index, command) in scene.commands().iter().enumerate() {
-        if !matches!(command, Command::PushClip { .. } | Command::PopClip) && !includes(index) {
+        if !includes(index) {
             continue;
         }
         match command {
@@ -137,21 +148,34 @@ pub fn replay_filtered(
             }
             Command::Fill {
                 path,
-                color: paint,
+                brush,
+                rule,
                 transform,
             } => {
                 canvas.transform(scale * Affine::new(transform.0));
-                canvas.fill(&lower_path(path), color(*paint));
+                canvas.fill(
+                    &lower_path(path),
+                    lower_brush(brush),
+                    match rule {
+                        FillRule::NonZero => peniko::Fill::NonZero,
+                        FillRule::EvenOdd => peniko::Fill::EvenOdd,
+                    },
+                );
             }
             Command::Stroke {
                 path,
-                color: paint,
-                width,
+                brush,
+                style,
                 transform,
             } => {
                 canvas.transform(scale * Affine::new(transform.0));
-                canvas.stroke(&lower_path(path), color(*paint), Stroke::new(*width));
+                canvas.stroke(&lower_path(path), lower_brush(brush), lower_stroke(style));
             }
+            Command::PushLayer { layer, transform } => {
+                canvas.transform(scale * Affine::new(transform.0));
+                push_layer(canvas, *layer);
+            }
+            Command::PopLayer => canvas.pop_layer(),
             Command::PushClip { path, transform } => {
                 canvas.transform(scale * Affine::new(transform.0));
                 canvas.push_clip(&lower_path(path));
@@ -191,4 +215,83 @@ pub fn image_sampler(sampling: zui_render::paint::ImageSampling) -> peniko::Imag
         },
         ..Default::default()
     }
+}
+
+fn lower_brush(brush: &Brush) -> PaintType {
+    let (mut gradient, stops) = match brush {
+        Brush::Solid(c) => return color(*c).into(),
+        Brush::Linear { start, end, stops } => (
+            peniko::Gradient::new_linear((start.x, start.y), (end.x, end.y)),
+            stops,
+        ),
+        Brush::Radial {
+            center,
+            radius,
+            stops,
+        } => (
+            peniko::Gradient::new_radial((center.x, center.y), *radius),
+            stops,
+        ),
+    };
+    for &(t, c) in stops.iter() {
+        gradient.stops.push((t, color(c)).into());
+    }
+    PaintType::Gradient(gradient)
+}
+fn lower_stroke(style: &StrokeStyle) -> Stroke {
+    let stroke = Stroke::new(style.width)
+        .with_miter_limit(style.miter_limit.into())
+        .with_caps(match style.cap {
+            LineCap::Butt => kurbo::Cap::Butt,
+            LineCap::Round => kurbo::Cap::Round,
+            LineCap::Square => kurbo::Cap::Square,
+        })
+        .with_join(match style.join {
+            LineJoin::Miter => kurbo::Join::Miter,
+            LineJoin::Round => kurbo::Join::Round,
+            LineJoin::Bevel => kurbo::Join::Bevel,
+        });
+    if let Some(dash) = &style.dash {
+        stroke.with_dashes(
+            dash.offset.into(),
+            dash.intervals.iter().copied().map(f64::from),
+        )
+    } else {
+        stroke
+    }
+}
+fn push_layer(canvas: &mut impl Canvas, layer: Layer) {
+    let mix = match layer.blend {
+        BlendMode::Normal => peniko::Mix::Normal,
+        BlendMode::Multiply => peniko::Mix::Multiply,
+        BlendMode::Screen => peniko::Mix::Screen,
+        BlendMode::Overlay => peniko::Mix::Overlay,
+        BlendMode::Darken => peniko::Mix::Darken,
+        BlendMode::Lighten => peniko::Mix::Lighten,
+        BlendMode::Difference => peniko::Mix::Difference,
+    };
+    let filter = match layer.filter {
+        Filter::None => None,
+        Filter::GaussianBlur { sigma } => Some(FilterPrimitive::GaussianBlur {
+            std_deviation: sigma,
+            edge_mode: EdgeMode::None,
+        }),
+        Filter::DropShadow {
+            dx,
+            dy,
+            sigma,
+            color: c,
+        } => Some(FilterPrimitive::DropShadow {
+            dx,
+            dy,
+            std_deviation: sigma,
+            color: color(c),
+            edge_mode: EdgeMode::None,
+        }),
+    };
+    canvas.push_layer(
+        mix.into(),
+        layer.opacity,
+        filter.map(VelloFilter::from_primitive),
+    );
 }

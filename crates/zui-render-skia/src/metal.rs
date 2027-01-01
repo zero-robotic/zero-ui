@@ -1,5 +1,5 @@
 //! Skia Ganesh on the CAMetalLayer belonging to the connected AppKit view.
-use crate::{SkiaRenderer, gpu::backend};
+use crate::SkiaRenderer;
 use objc2::{
     MainThreadMarker,
     rc::{Retained, autoreleasepool},
@@ -17,9 +17,12 @@ use skia_safe::{
     gpu::{self, DirectContext, SurfaceOrigin, mtl},
 };
 use std::sync::Arc;
-use zui_render::paint::{Frame, RenderLimits, Scene};
+use zui_render::paint::Scene;
 use zui_render::platform::{NativeWindow, PlatformError};
-use zui_render::renderer::{Presentation, Presenter, RendererFactory};
+use zui_render::renderer::{Frame, RenderError};
+use zui_render::renderer::{
+    OffscreenRenderer, PixelBuffer, Presentation, Presenter, RenderLimits, RendererFactory,
+};
 
 pub struct Metal;
 
@@ -38,18 +41,33 @@ impl RendererFactory for Metal {
         window: Arc<dyn NativeWindow>,
         limits: RenderLimits,
     ) -> Result<Box<dyn Presenter>, PlatformError> {
-        MainThreadMarker::new()
-            .ok_or_else(|| backend("Metal window creation requires the main thread"))?;
-        let RawWindowHandle::AppKit(view) = window.window_handle().map_err(backend)?.as_raw()
+        Ok(Box::new(Self::connect(window, limits)?))
+    }
+}
+
+impl Metal {
+    /// Connect once for window presentation and optional GPU pixel readback.
+    pub fn connect(
+        window: Arc<dyn NativeWindow>,
+        limits: RenderLimits,
+    ) -> Result<impl Presenter + OffscreenRenderer, PlatformError> {
+        MainThreadMarker::new().ok_or_else(|| {
+            RenderError::backend("Metal window creation requires the main thread")
+        })?;
+        let RawWindowHandle::AppKit(view) = window
+            .window_handle()
+            .map_err(RenderError::backend)?
+            .as_raw()
         else {
             return Err(PlatformError::Unsupported(
                 "Metal requires an AppKit window",
             ));
         };
-        let device = MTLCreateSystemDefaultDevice().ok_or_else(|| backend("no Metal device"))?;
+        let device = MTLCreateSystemDefaultDevice()
+            .ok_or_else(|| RenderError::backend("no Metal device"))?;
         let queue = device
             .newCommandQueue()
-            .ok_or_else(|| backend("could not create Metal queue"))?;
+            .ok_or_else(|| RenderError::backend("could not create Metal queue"))?;
         // SAFETY: the queue belongs to this device. Skia retains both native objects.
         let native = unsafe {
             mtl::BackendContext::new(
@@ -58,25 +76,25 @@ impl RendererFactory for Metal {
             )
         };
         let context = gpu::direct_contexts::make_metal(&native, None)
-            .ok_or_else(|| backend("Skia Metal context creation failed"))?;
+            .ok_or_else(|| RenderError::backend("Skia Metal context creation failed"))?;
         // SAFETY: the window keeps this AppKit NSView alive; all layer access is on the main thread.
         let layer = unsafe { raw_window_metal::Layer::from_ns_view(view.ns_view) };
         let owns_layer = !layer.pre_existing();
         // SAFETY: into_raw transfers one retained CAMetalLayer reference.
         let layer = unsafe { Retained::<CAMetalLayer>::from_raw(layer.into_raw().as_ptr().cast()) }
-            .ok_or_else(|| backend("could not retain Metal layer"))?;
+            .ok_or_else(|| RenderError::backend("could not retain Metal layer"))?;
         layer.setDevice(Some(&device));
         layer.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
         layer.setFramebufferOnly(false);
         layer.setPresentsWithTransaction(false);
-        Ok(Box::new(MetalPresenter {
+        Ok(MetalPresenter {
             renderer: SkiaRenderer::new(limits),
             context,
             queue,
             layer,
             owns_layer,
             _window: window,
-        }))
+        })
     }
 }
 
@@ -89,8 +107,8 @@ impl Drop for MetalPresenter {
 }
 
 impl Presenter for MetalPresenter {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, PlatformError> {
-        let size = self.renderer.dimensions(&self.context, scene, frame)?;
+    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
+        let size = self.renderer.dimensions(&mut self.context, scene, frame)?;
         autoreleasepool(|_| {
             let pixels = CGSize::new(f64::from(size.0), f64::from(size.1));
             if self.layer.drawableSize() != pixels {
@@ -118,11 +136,17 @@ impl Presenter for MetalPresenter {
             let buffer = self
                 .queue
                 .commandBuffer()
-                .ok_or_else(|| backend("could not allocate Metal command buffer"))?;
+                .ok_or_else(|| RenderError::backend("could not allocate Metal command buffer"))?;
             let drawable: Retained<ProtocolObject<dyn MTLDrawable>> = (&drawable).into();
             buffer.presentDrawable(&drawable);
             buffer.commit();
             Ok(Presentation::Presented)
         })
+    }
+}
+
+impl OffscreenRenderer for MetalPresenter {
+    fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
+        self.renderer.readback(&mut self.context, scene, frame)
     }
 }

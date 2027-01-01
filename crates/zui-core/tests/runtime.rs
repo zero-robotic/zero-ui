@@ -248,7 +248,7 @@ fn paint_only_updates_skip_layout_and_geometry_updates_require_it() {
     assert!(matches!(
         scene.commands()[0],
         Command::Fill {
-            color: Color::BLACK,
+            brush: zui_render::paint::Brush::Solid(Color::BLACK),
             ..
         }
     ));

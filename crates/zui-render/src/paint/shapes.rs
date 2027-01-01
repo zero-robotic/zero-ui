@@ -5,6 +5,75 @@ use crate::types::{Point, Rect};
 const KAPPA: f64 = 0.552_284_749_830_793_6;
 
 impl Path {
+    /// Circular arc in radians. Zero points right, positive sweeps clockwise.
+    pub fn arc(center: Point, radius: f64, start: f64, sweep: f64) -> Result<Self, RenderError> {
+        Self::circular_arc(center, radius, start, sweep, false)
+    }
+
+    /// A closed circular sector, including the two radii for partial turns.
+    pub fn sector(center: Point, radius: f64, start: f64, sweep: f64) -> Result<Self, RenderError> {
+        Self::circular_arc(center, radius, start, sweep, true)
+    }
+
+    fn circular_arc(
+        center: Point,
+        radius: f64,
+        start: f64,
+        sweep: f64,
+        sector: bool,
+    ) -> Result<Self, RenderError> {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        if !center.is_finite()
+            || !radius.is_finite()
+            || radius < 0.
+            || !start.is_finite()
+            || !sweep.is_finite()
+            || sweep.abs() > TAU
+        {
+            return Err(RenderError::InvalidGeometry);
+        }
+        if radius == 0. || sweep == 0. {
+            return Ok(Self::new());
+        }
+        let start = start % TAU;
+        let n = (libm::ceil(sweep.abs() / FRAC_PI_2) as usize).max(1);
+        let step = sweep / n as f64;
+        let k = 4. / 3. * libm::tan(step / 4.);
+        let position = |angle: f64, tangent: f64| {
+            let (s, c) = libm::sincos(angle);
+            Point::new(
+                center.x + radius * (c - s * tangent),
+                center.y + radius * (s + c * tangent),
+            )
+        };
+        let mut path = Self::new();
+        let first = position(start, 0.);
+        let full = sweep.abs() == TAU;
+        if sector && !full {
+            path.move_to(center);
+            path.line_to(first);
+        } else {
+            path.move_to(first);
+        }
+        for i in 0..n {
+            let a = start + i as f64 * step;
+            let b = start + (i + 1) as f64 * step;
+            let end = if full && i + 1 == n {
+                first
+            } else {
+                position(b, 0.)
+            };
+            path.cubic_to(position(a, k), position(b, -k), end);
+        }
+        if sector || full {
+            path.close();
+        }
+        if !path.is_valid() {
+            return Err(RenderError::InvalidGeometry);
+        }
+        Ok(path)
+    }
+
     /// Approximates a circle with four cubic arcs, clockwise in screen coordinates.
     /// Rejects non-finite/negative radii and unrepresentable bounds; zero is empty.
     pub fn circle(center: Point, radius: f64) -> Result<Self, RenderError> {

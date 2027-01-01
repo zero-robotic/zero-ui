@@ -1,5 +1,5 @@
 use std::{error::Error, fs::File, io::BufWriter, path::PathBuf};
-use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer};
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer};
 use zui_render::types::{Color, Extent};
 
 fn main() -> Result<(), Box<dyn Error>> {

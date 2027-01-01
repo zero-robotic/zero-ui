@@ -134,7 +134,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     .background_color(Color::rgb(16, 21, 28));
     let mut host = desktop.host(app)?;
     if let Some(path) = snapshot {
-        use zui::paint::OffscreenRenderer;
+        use zui::render::OffscreenRenderer;
         let metrics = WindowMetrics {
             extent: Extent::new(1440, 960),
             scale: 2.0,
@@ -148,7 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let pixels = zui_render_vello::CpuRenderer::default().render(
             &scene,
-            zui::paint::Frame {
+            zui::render::Frame {
                 extent: metrics.extent,
                 scale: metrics.scale,
                 background: host.background(),

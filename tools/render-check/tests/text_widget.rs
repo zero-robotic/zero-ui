@@ -8,7 +8,8 @@ use zui_core::api::{
 use zui_core::tree::{Tree, TreeError, TreeLimits};
 use zui_desktop::layout::TaffyLayout;
 use zui_desktop::text::ParleyText;
-use zui_render::paint::{Frame, OffscreenRenderer, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Affine, Color, Extent, Size};
 use zui_widgets::TextView;
 

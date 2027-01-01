@@ -4,7 +4,7 @@ use zui_core::api::{
     widget::Invalidation,
 };
 use zui_extras::charts::{ChartRange, SparklineSeries, SparklineView};
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Size};
 use zui_widgets::theme::Theme;
 fn description(view: &SparklineView) -> View {
@@ -161,7 +161,7 @@ fn bounded_history_snapshots_update_plot_without_changing_old_frames() {
     tree.reconcile(description(&view)).unwrap();
     assert_eq!(tree.invalidation(), Invalidation::Paint);
     let after = renderer.render(&tree.scene().unwrap(), frame).unwrap();
-    let at = |pixels: &zui_render::paint::PixelBuffer, y| {
+    let at = |pixels: &zui_render::renderer::PixelBuffer, y| {
         let offset = y * pixels.stride() + 60 * 4;
         pixels.pixels()[offset..offset + 4].to_vec()
     };

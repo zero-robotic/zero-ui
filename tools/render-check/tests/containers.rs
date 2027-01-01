@@ -6,7 +6,7 @@ use zui_core::api::{
 };
 use zui_core::tree::{Tree, TreeLimits};
 use zui_desktop::layout::TaffyLayout;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::{Container, column, row};
 

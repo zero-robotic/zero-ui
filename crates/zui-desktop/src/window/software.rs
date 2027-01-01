@@ -1,7 +1,7 @@
-use crate::window::backend;
 use std::{num::NonZeroU32, sync::Arc};
-use zui_render::paint::PixelBuffer;
 use zui_render::platform::{NativeWindow, PixelPresenter, PlatformError};
+use zui_render::renderer::PixelBuffer;
+use zui_render::renderer::RenderError;
 use zui_render::types::Extent;
 
 /// Only presents pixels; it has no knowledge of CPU renderers or widget trees.
@@ -12,8 +12,8 @@ pub struct SoftwareSurface {
 
 impl SoftwareSurface {
     pub fn new(window: Arc<dyn NativeWindow>) -> Result<Self, PlatformError> {
-        let context = softbuffer::Context::new(window.clone()).map_err(backend)?;
-        let surface = softbuffer::Surface::new(&context, window).map_err(backend)?;
+        let context = softbuffer::Context::new(window.clone()).map_err(RenderError::backend)?;
+        let surface = softbuffer::Surface::new(&context, window).map_err(RenderError::backend)?;
         Ok(Self {
             surface,
             extent: None,
@@ -22,19 +22,19 @@ impl SoftwareSurface {
 }
 
 impl PixelPresenter for SoftwareSurface {
-    fn present(&mut self, pixels: &PixelBuffer) -> Result<(), PlatformError> {
+    fn present(&mut self, pixels: &PixelBuffer) -> Result<(), RenderError> {
         let extent = pixels.extent();
         if self.extent != Some(extent) {
-            let width = NonZeroU32::new(extent.width)
-                .ok_or(PlatformError::Unsupported("zero-width display"))?;
-            let height = NonZeroU32::new(extent.height)
-                .ok_or(PlatformError::Unsupported("zero-height display"))?;
-            self.surface.resize(width, height).map_err(backend)?;
+            let width = NonZeroU32::new(extent.width).ok_or(RenderError::InvalidTarget)?;
+            let height = NonZeroU32::new(extent.height).ok_or(RenderError::InvalidTarget)?;
+            self.surface
+                .resize(width, height)
+                .map_err(RenderError::backend)?;
             self.extent = Some(extent);
         }
-        let mut buffer = self.surface.buffer_mut().map_err(backend)?;
+        let mut buffer = self.surface.buffer_mut().map_err(RenderError::backend)?;
         pack_xrgb(pixels.pixels(), &mut buffer);
-        buffer.present().map_err(backend)
+        buffer.present().map_err(RenderError::backend)
     }
 }
 

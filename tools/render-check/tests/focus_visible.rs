@@ -129,7 +129,7 @@ fn has_ring(tree: &mut Tree) -> bool {
         .unwrap()
         .commands()
         .iter()
-        .any(|command| matches!(command, Command::Stroke {color, ..} if *color == RING))
+        .any(|command| matches!(command, Command::Stroke {brush:zui_render::paint::Brush::Solid(color), ..} if *color == RING))
 }
 
 #[test]

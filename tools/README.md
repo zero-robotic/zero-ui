@@ -9,6 +9,8 @@
 
 ## 窗口检查与控件演示
 
+默认窗口用径向渐变背景、虚线参考线和带阴影的渐变柱状图检查图层混合与高斯模糊。单击或按空格切换配色。
+
 `zui-window-check` 默认编译 Vello GPU 和 CPU。第一个位置参数选择已编译的后端，`--tabs` 和 `--images` 分别检查标签页状态恢复和异步图片加载，两者互斥。`--smoke-ms` 设置自动退出时间。
 
 ```sh
@@ -37,6 +39,20 @@ Skia CPU 的裁剪、变换、字形和预乘透明度回归由适配器自身�
 ```sh
 cargo test -p zui-render-skia --locked
 cargo test -p minimal --no-default-features --features skia --locked
+```
+
+[绘制效果测试](render-check/tests/effects.rs) 用同一场景检查关键像素和错误分类。启用 `skia` 后，还会在 1、1.25、1.5、1.75、2 倍缩放下，对照 Skia CPU 比较完整画面。每通道平均绝对误差上限为 3，差值超过 32 的通道样本最多占 2%。Vello 局部重绘与同后端全帧结果要求逐像素一致。
+
+```sh
+cargo test -p zui-render-check --no-default-features --features cpu,skia --locked --test effects
+cargo test -p zui-render-check --features skia --locked --test effects -- --include-ignored
+```
+
+Skia 原生 GPU 检查在主线程创建窗口，通过同一上下文绘制到离屏纹理并回读。需要桌面环境，Metal 仅限 macOS。窗口交换和实际显示仍用上面的窗口检查工具验证。
+
+```sh
+cargo run -p zui-render-check --no-default-features --features skia-window --locked --example skia-pixels -- metal
+cargo run -p zui-render-check --no-default-features --features skia-window --locked --example skia-pixels -- opengl
 ```
 
 ## 比较刷新性能

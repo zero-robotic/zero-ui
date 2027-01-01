@@ -1,6 +1,7 @@
-use super::{GpuRenderer, backend};
+use super::GpuRenderer;
 use wgpu::{CurrentSurfaceTexture, SurfaceConfiguration, TextureFormat};
-use zui_render::paint::{Frame, RenderError, RenderLimits, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, RenderError, RenderLimits};
 use zui_render::types::Extent;
 
 use zui_render::renderer::Presentation;
@@ -19,14 +20,16 @@ pub struct GpuSurface<W: wgpu::DisplayAndWindowHandle + Clone + 'static> {
 impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
     pub async fn new(window: W, limits: RenderLimits) -> Result<Self, RenderError> {
         let instance = wgpu::Instance::default();
-        let surface = instance.create_surface(window.clone()).map_err(backend)?;
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(RenderError::backend)?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
                 ..Default::default()
             })
             .await
-            .map_err(backend)?;
+            .map_err(RenderError::backend)?;
         let capabilities = surface.get_capabilities(&adapter);
         let format = select_format(&capabilities.formats).ok_or_else(|| {
             RenderError::Backend("surface has no supported 8-bit color format".into())
@@ -62,10 +65,10 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         })
     }
 
-    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: crate::GlyphErrorPolicy) {
         self.renderer.set_glyph_error_policy(policy);
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &crate::GlyphPreparationStats {
         self.renderer.glyph_preparation_stats()
     }
 
@@ -76,7 +79,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
     pub fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
         // Validate before configuring/allocating GPU surfaces, including device limits.
         crate::common::dimensions(frame, self.renderer.limits)?;
-        scene.validate(self.renderer.limits)?;
+        scene.validate_at_scale(self.renderer.limits, frame.scale)?;
         let maximum = self.renderer.device.limits().max_texture_dimension_2d;
         if frame.extent.width > maximum || frame.extent.height > maximum {
             return Err(RenderError::TargetTooLarge);
@@ -97,7 +100,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
                 self.surface = self
                     .instance
                     .create_surface(self.window.clone())
-                    .map_err(backend)?;
+                    .map_err(RenderError::backend)?;
                 self.configured = None;
                 return Ok(Presentation::Retry);
             }

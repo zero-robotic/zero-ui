@@ -2,7 +2,8 @@
 
 use zui_core::api::text::{TextAlign, TextRequest, TextService, TextStyle, TextWidth};
 use zui_desktop::text::{MissingGlyphPolicy, ParleyText};
-use zui_render::paint::{Frame, OffscreenRenderer, Scene};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent};
 
 #[cfg(feature = "cpu")]
@@ -82,7 +83,7 @@ fn emoji_scene() -> Scene {
     }
     // Layout/scene outlives the font service and still renders its original face.
     scene
-        .validate(zui_render::paint::RenderLimits {
+        .validate(zui_render::renderer::RenderLimits {
             max_font_bytes: 0,
             ..Default::default()
         })
@@ -135,7 +136,7 @@ fn verify_emoji(mut render: impl FnMut(&Scene, Frame) -> Vec<u8>) {
 #[test]
 #[ignore = "requires installed system emoji fonts"]
 fn cpu_system_emoji_renders_with_zero_embedded_font_budget() {
-    let limits = zui_render::paint::RenderLimits {
+    let limits = zui_render::renderer::RenderLimits {
         max_font_bytes: 0,
         ..Default::default()
     };
@@ -150,7 +151,7 @@ fn cpu_system_emoji_renders_with_zero_embedded_font_budget() {
 #[ignore = "requires installed system emoji fonts and GPU"]
 fn gpu_system_emoji_renders_with_zero_embedded_font_budget() {
     let mut gpu = pollster::block_on(zui_render_vello::GpuRenderer::new(
-        zui_render::paint::RenderLimits {
+        zui_render::renderer::RenderLimits {
             max_font_bytes: 0,
             ..Default::default()
         },

@@ -214,7 +214,7 @@ fn pagination_is_bounded_and_breadcrumb_current_item_does_not_navigate() {
 #[cfg(feature = "cpu")]
 #[test]
 fn pagination_current_page_is_accented_but_cannot_be_activated() {
-    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::renderer::{Frame, OffscreenRenderer};
     use zui_render::types::Extent;
     for theme in [
         Theme::desktop_dark(),
@@ -502,7 +502,7 @@ fn datagrid_edits_cells_and_resizes_columns_without_mutating_source() {
     );
 }
 
-fn verify_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn verify_pixels(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let (mut text, f) = text();
     let picker = ColorPickerView::themed(
         &Theme::dashboard(),
@@ -518,7 +518,7 @@ fn verify_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: zui_render::types::Extent::new(320 * scale, 300 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
@@ -550,7 +550,7 @@ fn verify_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: zui_render::types::Extent::new(40 * scale, 10 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
@@ -579,7 +579,7 @@ fn picker_and_separator_pixels_gpu() {
 #[cfg(feature = "cpu")]
 #[test]
 fn grid_resize_divider_is_thin_and_highlights_without_filling_hit_target() {
-    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::renderer::{Frame, OffscreenRenderer};
     use zui_render::types::Extent;
     use zui_widgets::theme::ColorRole;
     let (mut text, f) = text();

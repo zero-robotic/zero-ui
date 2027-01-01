@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use zui_desktop::window::SoftwareSurface;
-use zui_render::paint::{Frame, OffscreenRenderer, RenderError, RenderLimits, Scene};
+use zui_render::paint::Scene;
 use zui_render::platform::{NativeWindow, PixelPresenter, PlatformError};
+use zui_render::renderer::{Frame, OffscreenRenderer, RenderError, RenderLimits};
 use zui_render::renderer::{Presentation, Presenter, RendererFactory};
 
 /// Display the RGBA output of an offscreen engine using the desktop pixel surface.
@@ -33,12 +34,12 @@ struct Pixels<R, S> {
 }
 
 impl<R: OffscreenRenderer, S: PixelPresenter> Presenter for Pixels<R, S> {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, PlatformError> {
+    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
         frame.validate(self.limits)?;
-        scene.validate(self.limits)?;
+        scene.validate_at_scale(self.limits, frame.scale)?;
         let pixels = self.engine.render(scene, frame)?;
         if pixels.extent() != frame.extent {
-            return Err(RenderError::InvalidTarget.into());
+            return Err(RenderError::InvalidTarget);
         }
         self.surface.present(&pixels)?;
         Ok(Presentation::Presented)
@@ -48,7 +49,7 @@ impl<R: OffscreenRenderer, S: PixelPresenter> Presenter for Pixels<R, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zui_render::paint::PixelBuffer;
+    use zui_render::renderer::PixelBuffer;
 
     struct Engine;
     impl OffscreenRenderer for Engine {
@@ -66,7 +67,7 @@ mod tests {
     #[derive(Default)]
     struct Surface(usize);
     impl PixelPresenter for Surface {
-        fn present(&mut self, pixels: &PixelBuffer) -> Result<(), PlatformError> {
+        fn present(&mut self, pixels: &PixelBuffer) -> Result<(), RenderError> {
             assert_eq!(&pixels.pixels()[..4], &[1, 2, 3, 255]);
             self.0 += 1;
             Ok(())
@@ -96,7 +97,7 @@ mod tests {
         frame.extent.width = 3;
         assert!(matches!(
             adapter.present(&scene, frame),
-            Err(PlatformError::Render(RenderError::InvalidTarget))
+            Err(RenderError::InvalidTarget)
         ));
         frame.scale = 0.0;
         assert!(adapter.present(&scene, frame).is_err());

@@ -6,7 +6,8 @@ use zui_core::api::{
 use zui_core::tree::{Tree, TreeLimits};
 use zui_desktop::layout::TaffyLayout;
 use zui_desktop::text::ParleyText;
-use zui_render::paint::{Command, Frame, OffscreenRenderer};
+use zui_render::paint::Command;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Size};
 use zui_widgets::theme::{ColorRole, Space, Theme, ThemeError, TypeRole, Typography};
 

@@ -13,12 +13,11 @@ mod opengl;
 #[cfg(feature = "opengl")]
 pub use opengl::OpenGl;
 mod outlines;
+mod style;
 use skia_safe as sk;
 use std::collections::BTreeMap;
-use zui_render::paint::{
-    Command, FontId, Frame, GlyphRun, ImageSampling, OffscreenRenderer, Path, PathElement,
-    PixelBuffer, RenderError, RenderLimits, Scene,
-};
+use zui_render::paint::{Command, FontId, GlyphRun, ImageSampling, Path, PathElement, Scene};
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 use zui_render::types::{Affine, Color, Extent, Point};
 
 /// Shared scene renderer. Reuse between frames to retain typefaces.
@@ -90,29 +89,36 @@ impl SkiaRenderer {
             match cmd {
                 Command::Fill {
                     path,
-                    color,
+                    brush,
+                    rule,
                     transform,
                 } => {
                     set_transform(canvas, *transform, frame.scale)?;
-                    canvas.draw_path(&path_for(path), &paint(*color));
+                    let mut path = path_for(path);
+                    if *rule == zui_render::paint::FillRule::EvenOdd {
+                        path.set_fill_type(sk::PathFillType::EvenOdd);
+                    }
+                    canvas.draw_path(&path, &style::brush(brush)?);
                 }
                 Command::Stroke {
                     path,
-                    color,
-                    width,
+                    brush,
+                    style,
                     transform,
                 } => {
                     set_transform(canvas, *transform, frame.scale)?;
-                    let mut brush = paint(*color);
-                    brush.set_stroke(true).set_stroke_width(*width as f32);
-                    canvas.draw_path(&path_for(path), &brush);
+                    canvas.draw_path(&path_for(path), &style::stroke(brush, style)?);
+                }
+                Command::PushLayer { layer, transform } => {
+                    set_transform(canvas, *transform, frame.scale)?;
+                    style::push_layer(canvas, *layer)?;
                 }
                 Command::PushClip { path, transform } => {
                     set_transform(canvas, *transform, frame.scale)?;
                     canvas.save();
                     canvas.clip_path(&path_for(path), None, true);
                 }
-                Command::PopClip => {
+                Command::PopClip | Command::PopLayer => {
                     canvas.restore();
                 }
                 Command::Image {
@@ -150,7 +156,7 @@ impl SkiaRenderer {
 impl OffscreenRenderer for SkiaRenderer {
     fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
         frame.validate(self.limits)?;
-        scene.validate(self.limits)?;
+        scene.validate_at_scale(self.limits, frame.scale)?;
         let mut pixels = PixelBuffer::new(frame.extent, self.limits)?;
         let canvas =
             sk::Canvas::from_raster_direct(&info(frame.extent)?, pixels.pixels_mut(), None, None)

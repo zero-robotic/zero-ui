@@ -1,6 +1,11 @@
 //! Select the enabled engines at the desktop assembly boundary.
-pub use zui_render::renderer::{Presentation, Presenter, RendererFactory};
+pub use zui_render::renderer::{
+    Frame, OffscreenRenderer, PixelBuffer, Presentation, Presenter, RenderError, RenderLimits,
+    RendererFactory,
+};
+#[cfg(feature = "desktop")]
 mod builtin;
+#[cfg(feature = "desktop")]
 pub use builtin::Renderer;
 #[cfg(feature = "software")]
 mod software;

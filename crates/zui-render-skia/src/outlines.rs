@@ -5,7 +5,8 @@ use skrifa::{
     instance::{NormalizedCoord, Size},
     outline::{DrawSettings, OutlinePen},
 };
-use zui_render::paint::{GlyphRun, RenderError};
+use zui_render::paint::GlyphRun;
+use zui_render::renderer::RenderError;
 
 pub(super) fn draw(canvas: &Canvas, run: &GlyphRun, paint: &Paint) -> Result<(), RenderError> {
     let font = FontRef::from_index(run.font.bytes(), run.font.index())

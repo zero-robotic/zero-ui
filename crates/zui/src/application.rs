@@ -9,7 +9,7 @@ use crate::{
 use std::{error::Error, sync::Arc, time::Duration};
 use zui_core::api::{action::ActionEvent, text::TextError, view::View};
 use zui_desktop::app::{ViewAction, ViewApplication, ViewContext};
-use zui_render::renderer::RendererFactory;
+use zui_render::renderer::{RenderLimits, RendererFactory};
 
 pub struct DesktopApplication<S, M, U = (), V = ()> {
     settings: Settings,
@@ -22,6 +22,7 @@ pub struct DesktopApplication<S, M, U = (), V = ()> {
 struct Settings {
     desktop: Desktop,
     window: WindowConfig,
+    limits: RenderLimits,
     renderer: Option<Box<dyn RendererFactory>>,
     theme: Theme,
     families: Option<Vec<String>>,
@@ -35,6 +36,7 @@ impl<S, M> DesktopApplication<S, M> {
             settings: Settings {
                 desktop: Desktop::default(),
                 window: WindowConfig::default(),
+                limits: Default::default(),
                 renderer: None,
                 theme: Theme::desktop_dark(),
                 families: None,
@@ -61,6 +63,11 @@ impl<S, M, U, V> DesktopApplication<S, M, U, V> {
     /// Select the renderer for this window.
     pub fn renderer(mut self, renderer: impl RendererFactory + 'static) -> Self {
         self.settings.renderer = Some(Box::new(renderer));
+        self
+    }
+
+    pub fn render_limits(mut self, limits: RenderLimits) -> Self {
+        self.settings.limits = limits;
         self
     }
 
@@ -111,13 +118,14 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
             #[cfg(not(feature = "system-fonts"))]
             None => Vec::new(),
         };
-        let application = MessageApplication::new(
+        let mut application = MessageApplication::new(
             self.state,
             self.settings.theme.clone(),
             families,
             self.update,
             self.view,
         );
+        application.limits = self.settings.limits;
         Ok((self.settings, application))
     }
 
@@ -147,6 +155,7 @@ pub struct MessageApplication<S, M, U, V> {
     state: S,
     update: U,
     view: V,
+    limits: RenderLimits,
     routes: MessageRoutes<M>,
     window_event: fn(&mut S, WindowEvent, WindowMetrics, Duration) -> ViewAction,
     background: crate::types::Color,
@@ -161,6 +170,7 @@ impl<S, M, U, V> MessageApplication<S, M, U, V> {
             families,
             update,
             view,
+            limits: Default::default(),
             routes: MessageRoutes::default(),
             background: crate::types::Color::BLACK,
             window_event: |_, event, _, _| {
@@ -196,6 +206,9 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View> ViewApplica
     for MessageApplication<S, M, U, V>
 {
     type Message = M;
+    fn render_limits(&self) -> RenderLimits {
+        self.limits
+    }
 
     fn view(&self) -> View {
         self.routes.view(&self.theme, &self.families, |ui| {

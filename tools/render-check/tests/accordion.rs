@@ -4,7 +4,7 @@ use zui_core::api::{
     action::ActionId,
     layout::{Dimension, Edges},
 };
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Size};
 use zui_widgets::theme::Theme;
 use zui_widgets::{

@@ -6,9 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 use zui_desktop::app::{Application, WidgetHost};
-use zui_render::paint::{DamageConfig, Frame, Scene};
+use zui_render::paint::Scene;
 use zui_render::platform::WindowMetrics;
+use zui_render::renderer::Frame;
 use zui_render::types::{Color, Extent};
+use zui_render_vello::DamageConfig;
 use zui_render_vello::GpuRenderer;
 
 fn main() {

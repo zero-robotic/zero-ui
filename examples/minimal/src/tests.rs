@@ -55,7 +55,7 @@ fn typed_counter_activates_with_the_keyboard_draws_and_closes() {
     scene.validate(Default::default()).unwrap();
     #[cfg(feature = "skia")]
     {
-        use zui::paint::{Frame, OffscreenRenderer};
+        use zui::render::{Frame, OffscreenRenderer};
         let frame = Frame {
             extent: metrics.extent,
             scale: metrics.scale,

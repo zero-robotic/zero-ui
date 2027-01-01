@@ -7,7 +7,7 @@ use zui_core::api::{
     view::View,
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::theme::Theme;
 use zui_widgets::{SegmentChanged, SegmentId, SegmentOption, SegmentedControlView};

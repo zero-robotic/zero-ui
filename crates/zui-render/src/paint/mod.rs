@@ -1,20 +1,23 @@
-//! Portable drawing commands. This crate never imports a renderer or widget.
-
-mod damage;
+//! Portable drawing commands and immutable resources.
+mod image;
+mod painter;
 mod path;
 mod scene;
 mod shapes;
-mod target;
-pub use damage::{DamageConfig, DamageStats};
-
-pub use path::{Path, PathElement};
-pub use scene::{Command, ImageSampling, Painter, Scene};
-pub use target::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
+mod style;
+#[cfg(test)]
+mod tests;
 mod text;
-pub use text::{
-    FontId, FontResource, FontSource, FontSynthesis, Glyph, GlyphErrorPolicy, GlyphIssue,
-    GlyphIssueKind, GlyphPreparationStats, GlyphRun, WeakFontResource, WeakFontSource,
-};
 
-mod image;
+use crate::contract::{RenderError, RenderLimits};
 pub use image::{ImageError, ImageId, ImageLimits, ImageResource};
+pub use painter::Painter;
+pub use path::{Path, PathElement};
+pub use scene::{Command, ImageSampling, Scene};
+pub use style::{
+    BlendMode, Brush, DashPattern, FillRule, Filter, Layer, LineCap, LineJoin, StrokeStyle,
+};
+pub use text::{
+    FontId, FontResource, FontSource, FontSynthesis, Glyph, GlyphRun, WeakFontResource,
+    WeakFontSource,
+};

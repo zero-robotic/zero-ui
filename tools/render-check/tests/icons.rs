@@ -4,7 +4,8 @@ use zui_core::api::{
     widget::Invalidation,
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, OffscreenRenderer, Path};
+use zui_render::paint::Path;
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::{Icon, IconKind, IconView};
 fn spec(icon: Icon) -> IconView {

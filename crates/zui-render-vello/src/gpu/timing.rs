@@ -1,6 +1,6 @@
-use super::{GpuRenderer, backend};
+use super::GpuRenderer;
 use std::{cell::Cell, sync::mpsc, time::Duration};
-use zui_render::paint::RenderError;
+use zui_render::renderer::RenderError;
 
 const SLOTS: u32 = 64;
 const STRIDE: u64 = wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT;
@@ -60,7 +60,7 @@ impl GpuRenderer {
         }
         let features = wgpu::Features::TIMESTAMP_QUERY;
         if !self.device.features().contains(features) {
-            return Err(backend("GPU timestamps are unavailable"));
+            return Err(RenderError::backend("GPU timestamps are unavailable"));
         }
         let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ZUI timestamp marker"),
@@ -120,14 +120,14 @@ impl GpuRenderer {
         let timing = self
             .timing
             .as_ref()
-            .ok_or_else(|| backend("GPU timing is disabled"))?;
+            .ok_or_else(|| RenderError::backend("GPU timing is disabled"))?;
         let count = timing.count.get();
         if count == 0 {
             return Ok(Duration::ZERO);
         }
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(backend)?;
+            .map_err(RenderError::backend)?;
         let mut encoder = self.device.create_command_encoder(&Default::default());
         for slot in 0..count {
             encoder.resolve_query_set(
@@ -154,14 +154,17 @@ impl GpuRenderer {
             });
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(backend)?;
-        receiver.recv().map_err(backend)?.map_err(backend)?;
+            .map_err(RenderError::backend)?;
+        receiver
+            .recv()
+            .map_err(RenderError::backend)?
+            .map_err(RenderError::backend)?;
         let ticks = {
             let bytes = timing
                 .mapped
                 .slice(..)
                 .get_mapped_range()
-                .map_err(backend)?;
+                .map_err(RenderError::backend)?;
             (0..count)
                 .map(|slot| {
                     let offset = slot as usize * STRIDE as usize;
@@ -170,7 +173,7 @@ impl GpuRenderer {
                         u64::from_ne_bytes(bytes[offset + 8..offset + 16].try_into().unwrap());
                     end.checked_sub(start)
                         .filter(|ticks| *ticks > 0)
-                        .ok_or_else(|| backend("invalid GPU timestamp interval"))
+                        .ok_or_else(|| RenderError::backend("invalid GPU timestamp interval"))
                 })
                 .sum::<Result<u64, RenderError>>()
         };

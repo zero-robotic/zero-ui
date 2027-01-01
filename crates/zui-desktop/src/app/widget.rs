@@ -53,13 +53,10 @@ pub enum ViewUpdate {
 /// Application-owned state and typed messages. Only unhandled window input is
 /// offered to `update`; control actions are mapped after propagation finishes.
 pub trait ViewApplication {
-    /// Selected when the window connects. Strict is useful for validation/exports.
-    fn glyph_error_policy(&self) -> zui_render::paint::GlyphErrorPolicy {
+    /// Configuration applied on each window connection.
+    fn render_limits(&self) -> zui_render::renderer::RenderLimits {
         Default::default()
     }
-    /// Telemetry after successful presentation, only when the snapshot changes.
-    /// Does not schedule another frame; use for reporting, not UI mutations.
-    fn glyph_preparation_changed(&mut self, _stats: &zui_render::paint::GlyphPreparationStats) {}
 
     type Message;
     fn view(&self) -> View;
@@ -353,11 +350,8 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     }
 }
 impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for WidgetHost<M, L, T> {
-    fn glyph_error_policy(&self) -> zui_render::paint::GlyphErrorPolicy {
-        self.model.glyph_error_policy()
-    }
-    fn glyph_preparation_changed(&mut self, stats: &zui_render::paint::GlyphPreparationStats) {
-        self.model.glyph_preparation_changed(stats);
+    fn render_limits(&self) -> zui_render::renderer::RenderLimits {
+        self.model.render_limits()
     }
 
     fn profiling_enabled(&self) -> bool {

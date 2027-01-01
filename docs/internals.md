@@ -151,7 +151,16 @@ Clipboard 契约通过 EventServices 借用于单次事件，控件不保存引�
 
 ## 资源与绘制
 
-Painter/Scene 只描述公共图元、图片、字形和变换，不引用 Widget、Tree 或业务状态。第三方渲染类型留在各自的引擎适配层。内置引擎由 `zui::render` 选择，`zui-render` 和 `zui-desktop` 均不依赖具体引擎。Scene 命令不可变共享、写时复制，旧快照不被后续帧修改。
+Painter/Scene 描述公共图元、画刷、描边、图片、字形、变换和图层，不引用 Widget、Tree 或业务状态。第三方渲染类型留在各自的引擎适配层。内置引擎由 `zui::render` 选择，`zui-render` 和 `zui-desktop` 均不依赖具体引擎。Scene 命令不可变共享、写时复制，旧快照不被后续帧修改。
+
+#### 跨引擎绘制约定
+
+- `paint` 仅记录命令。`renderer` 提供执行接口和目标类型。两者共用独立的[验证预算和错误](../crates/zui-render/src/contract.rs)。窗口与离屏执行都返回 `RenderError`。驱动在平台边界包装成 `PlatformError::Render`。设备确认丢失时返回 `DeviceLost`，可重试的表面超时返回 `Presentation::Retry`，遮挡返回 `Occluded`。
+- 帧先清背景，再按记录顺序绘制。逻辑坐标按局部变换和帧缩放映射到物理像素。缓冲自上而下、紧密排列，使用预乘 sRGB RGBA8。图片按指定的最近邻或双线性采样，渐变在端点外延用端点色。
+- 填充默认非零环绕，支持奇偶规则。描边默认平头、斜接。裁剪、变换和图层作用域结束后恢复外层状态。图层先合成子内容，再应用滤镜、整体透明度和混合模式。
+- 字体回退和字形定位由排版阶段决定，适配器按给定字体、字形编号和位置绘制。抗锯齿、字形微调及滤镜核允许存在栅格化差异。[一致性测试](../tools/render-check/tests/support/effects.rs) 同时检查内部采样点和整帧误差，具体阈值只适用于该固定场景。
+
+`Scene::validate_at_scale` 按实际帧缩放验证命令。图层和裁剪按后进先出配对，共用 `max_scope_depth`。虚线按控制多边形的长度上界和间隔周期估算展开量，计入 `max_path_elements`。滤镜按变换、缩放、三倍标准差和阴影偏移估算作用范围，受 `max_filter_extent` 限制，默认 1024 个物理像素。该限制不代表图层临时缓冲的总内存上限。
 
 ImageResource 保存紧密、自上而下的预乘 RGBA8（sRGB 编码字节），长度为 width×height×4。from_rgba8 将直通 alpha 转预乘，透明像素 RGB 清零；from_premultiplied_rgba8 校验 RGB≤alpha。clone 保持 ImageId，重新创建相同像素产生新 ID。身份比较不扫描整张图。
 
@@ -173,7 +182,9 @@ ImageResource 保存紧密、自上而下的预乘 RGBA8（sRGB 编码字节）�
 
 Skia 的三种后端共用同一套 Canvas 绘制逻辑和字体缓存，每帧完整重绘。CPU 输出预乘 RGBA8 缓冲。Ganesh 在 macOS 上可直接绘制到 Metal 纹理并通过同一命令队列呈现，也可在桌面 OpenGL 上绘制到默认帧缓冲并交换前后缓冲。普通字形由 Skia 按已定位的字形 ID 绘制。遇到非默认可变字体坐标，或系统字体管理器拒绝加载字体集合中的字面时，skrifa 按字面索引和归一化坐标提取轮廓，交给 Skia 绘制。
 
-Vello 的损伤同时覆盖旧/新位置、删除、重排和裁剪变化。每个区域从背景重新合成全部相交内容，不能把半透明新图叠在旧像素上。比较实际命令，不以哈希相等代替正确性；无法确定边界、区域/面积/缓存预算超限时整帧回退。
+<a id="layer-damage"></a>
+
+`DamageConfig` 和 `DamageStats` 由 `zui-render-vello` 提供。外层图层作为整体比较，内部命令或分组变化都会使旧、新范围失效。嵌套滤镜沿路径累加模糊和阴影外扩。若背景变化或分块对齐触及未变化的滤镜，重绘区域会扩展到包含完整采样范围。连续扩展 8 轮仍未收敛时改为全帧绘制。Vello 的损伤同时覆盖旧/新位置、删除、重排和裁剪变化。每个区域从背景重新合成全部相交内容，不能把半透明新图叠在旧像素上。比较实际命令，不以哈希相等代替正确性；无法确定边界、区域/面积/缓存预算超限时整帧回退。
 
 scale、物理尺寸或背景变化触发整帧更新。CPU 系统呈现仍提交完整像素缓冲，GPU 不能假设交换链保留旧帧；不重新栅格化不等于没有呈现。失败使缓存键失效，下次有效调用重新绘制。
 
@@ -219,6 +230,7 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 # 可移植模块变更：先安装目标并准备离线依赖缓存。
 python3 tools/check-mcu.py --target thumbv7em-none-eabihf
 # 另行执行显式标记为 ignored 的 GPU 测试。
+cargo test --workspace --all-features --locked --test effects -- --include-ignored
 cargo test -p zui-render-check --test rich_text_input --no-default-features --features gpu --locked -- --ignored
 ```
 

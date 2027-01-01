@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+libm = "=0.2.16"
 raw-window-handle.workspace = true
 
 [lints]

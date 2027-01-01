@@ -6,13 +6,20 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[[example]]
+name = "skia-pixels"
+required-features = ["skia-window"]
+
 [features]
+skia-window = ["skia", "zui-desktop/runtime", "zui-render-skia/metal", "zui-render-skia/opengl"]
+skia = ["dep:zui-render-skia"]
 system-fonts = ["zui-desktop/system-fonts"]
 default = ["gpu", "cpu"]
 cpu = ["zui-render-vello/cpu"]
 gpu = ["zui-render-vello/gpu", "dep:pollster"]
 
 [dependencies]
+zui-render-skia = { workspace = true, optional = true }
 zui-extras = { workspace = true, features = ["dashboard"] }
 zui-render.workspace = true
 zui-core.workspace = true

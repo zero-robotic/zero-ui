@@ -1,5 +1,6 @@
 use super::*;
 use std::error::Error;
+use zui_render::renderer::{RenderError, RenderLimits};
 
 struct FailingApplication;
 impl Application for FailingApplication {
@@ -31,7 +32,7 @@ impl RendererFactory for MustNotPresent {
     }
 }
 impl Presenter for MustNotPresent {
-    fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
+    fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
         panic!("failed application frame must never be presented")
     }
 }
@@ -224,14 +225,14 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
     window.log.lock().unwrap().clear();
     struct FailedPresenter;
     impl Presenter for FailedPresenter {
-        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
-            Err(PlatformError::Unsupported("failed presentation"))
+        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
+            Err(RenderError::DeviceLost)
         }
     }
     driver.presenter = Some(Box::new(FailedPresenter));
     assert!(matches!(
         driver.event(WindowEvent::RedrawRequested, metrics, Duration::ZERO),
-        Err(PlatformError::Unsupported("failed presentation"))
+        Err(PlatformError::Render(RenderError::DeviceLost))
     ));
     assert_eq!(*window.log.lock().unwrap(), [ime::Command::Enabled(false)]);
     driver.presenter = None;
@@ -526,12 +527,15 @@ fn external_wake_updates_application_without_consuming_its_timer() {
 }
 
 #[test]
-fn custom_renderer_reconnects_retries_and_reports_only_changed_glyph_diagnostics() {
+fn custom_renderer_reconnects_and_retries() {
     #[derive(Default)]
-    struct App(Vec<usize>);
+    struct App;
     impl Application for App {
-        fn glyph_preparation_changed(&mut self, stats: &zui_render::paint::GlyphPreparationStats) {
-            self.0.push(stats.placeholder_glyphs);
+        fn render_limits(&self) -> RenderLimits {
+            RenderLimits {
+                max_commands: 123,
+                ..Default::default()
+            }
         }
         fn update(
             &mut self,
@@ -552,40 +556,33 @@ fn custom_renderer_reconnects_retries_and_reports_only_changed_glyph_diagnostics
     }
     struct Reports {
         count: usize,
-        stats: zui_render::paint::GlyphPreparationStats,
     }
     struct Factory(std::cell::Cell<usize>);
     impl RendererFactory for Factory {
         fn create(
             &self,
             _: Arc<dyn NativeWindow>,
-            _: RenderLimits,
+            config: RenderLimits,
         ) -> Result<Box<dyn Presenter>, PlatformError> {
+            assert_eq!(config.max_commands, 123);
             self.0.set(self.0.get() + 1);
-            Ok(Box::new(Reports {
-                count: 0,
-                stats: Default::default(),
-            }))
+            Ok(Box::new(Reports { count: 0 }))
         }
     }
     impl Presenter for Reports {
-        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, PlatformError> {
+        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
             self.count += 1;
             if self.count == 1 {
                 return Ok(Presentation::Retry);
             }
-            self.stats.placeholder_glyphs = usize::from(self.count < 4);
             Ok(Presentation::Presented)
-        }
-        fn glyph_preparation_stats(&self) -> Option<&zui_render::paint::GlyphPreparationStats> {
-            Some(&self.stats)
         }
     }
     let factory = Factory(Default::default());
     let window = Arc::new(Window {
         log: Mutex::new(Vec::new()),
     });
-    let mut driver = Driver::new(App::default(), &factory);
+    let mut driver = Driver::new(App, &factory);
     let metrics = window.metrics();
     for connection in 1..=2 {
         driver.connected(window.clone()).unwrap();
@@ -603,5 +600,4 @@ fn custom_renderer_reconnects_retries_and_reports_only_changed_glyph_diagnostics
         driver.disconnected();
         assert!(driver.presenter.is_none());
     }
-    assert_eq!(driver.application.0, [1, 0, 1, 0]);
 }

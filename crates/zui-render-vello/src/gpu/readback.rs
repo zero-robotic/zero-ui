@@ -1,6 +1,5 @@
-use super::backend;
 use std::sync::mpsc;
-use zui_render::paint::{PixelBuffer, RenderError, RenderLimits};
+use zui_render::renderer::{PixelBuffer, RenderError, RenderLimits};
 use zui_render::types::Extent;
 
 pub(crate) fn copy(
@@ -49,11 +48,17 @@ pub(crate) fn copy(
         });
     device
         .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(backend)?;
-    receiver.recv().map_err(backend)?.map_err(backend)?;
+        .map_err(RenderError::backend)?;
+    receiver
+        .recv()
+        .map_err(RenderError::backend)?
+        .map_err(RenderError::backend)?;
     let mut output = PixelBuffer::new(extent, limits)?;
     {
-        let mapped = buffer.slice(..).get_mapped_range().map_err(backend)?;
+        let mapped = buffer
+            .slice(..)
+            .get_mapped_range()
+            .map_err(RenderError::backend)?;
         for (source, target) in mapped
             .chunks_exact(padded_row as usize)
             .zip(output.pixels_mut().chunks_exact_mut(row_bytes as usize))

@@ -1,8 +1,6 @@
 use std::sync::Arc;
-use zui_render::paint::{
-    FontResource, Frame, Glyph, GlyphRun, OffscreenRenderer, PixelBuffer, RenderError,
-    RenderLimits, Scene,
-};
+use zui_render::paint::{FontResource, Glyph, GlyphRun, Scene};
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 use zui_render::types::{Color, Extent, Rect};
 
 fn frame(scale: f64) -> Frame {

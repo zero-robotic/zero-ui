@@ -346,7 +346,7 @@ fn placeholder_readonly_and_validation_state_survive_updates() {
     assert!(key(&mut tree,Key::Character("x".into())).actions.iter().any(|a|matches!(a.action.payload::<TextInputEvent>(),Some(TextInputEvent::Changed(s)) if s=="x")));
 }
 
-fn verify_popup_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn verify_popup_pixels(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     use zui_render::types::{Color, Extent};
     let mut popup = PopupView::new(PopupPlacement::Center, Size::new(120.0, 80.0), ActionId(1));
     popup.backdrop = Color::rgba(0, 0, 0, 128);
@@ -361,7 +361,7 @@ fn verify_popup_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer)
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: Extent::new(320 * scale, 240 * scale),
                     scale: scale as f64,
                     background: Color::rgb(0, 0, 255),

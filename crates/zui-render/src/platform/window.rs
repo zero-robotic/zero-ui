@@ -1,6 +1,6 @@
-use crate::paint::PixelBuffer;
 use crate::platform::{PlatformError, WindowEvent};
 use crate::types::{Extent, Point, Rect, Size};
+use crate::{contract::RenderError, target::PixelBuffer};
 use alloc::{string::String, sync::Arc};
 use core::time::Duration;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -105,7 +105,7 @@ pub struct ImeRequest {
 
 /// Copy an already rendered pixel buffer to a software display surface.
 pub trait PixelPresenter {
-    fn present(&mut self, pixels: &PixelBuffer) -> Result<(), PlatformError>;
+    fn present(&mut self, pixels: &PixelBuffer) -> Result<(), RenderError>;
 }
 
 /// Responses are requests, not knowledge of a particular desktop event loop.

@@ -161,7 +161,7 @@ fn cross_paragraph_replace_and_undo_restore_styles_and_selection() {
     assert_eq!(f.state().1.selection, selected);
 }
 
-fn render_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn render_verify(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let mut f = Fixture::new();
     f.input(key(Key::Home, true, false));
     f.input(key(Key::Character("a".into()), true, false));
@@ -170,7 +170,7 @@ fn render_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &scene,
-                zui_render::paint::Frame {
+                zui_render::renderer::Frame {
                     extent: zui_render::types::Extent::new(
                         (300.0 * scale) as u32,
                         (120.0 * scale) as u32,
@@ -234,7 +234,7 @@ fn pointer_drag_selects_across_styles_and_keyboard_extends_across_lines() {
     assert_eq!(end.1.selection.focus.byte_index, end.0.text().len());
 }
 
-fn synthesis_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn synthesis_verify(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let mut f = Fixture::new();
     let document = RichText::new(
         "Italic 中文",
@@ -263,7 +263,7 @@ fn synthesis_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
             .iter()
             .any(|r| r.synthesis.skew < 0.0)
     );
-    let frame = zui_render::paint::Frame {
+    let frame = zui_render::renderer::Frame {
         extent: zui_render::types::Extent::new(260, 100),
         scale: 1.0,
         background: zui_render::types::Color::BLACK,
@@ -305,7 +305,7 @@ fn synthesis_gpu() {
     );
 }
 
-fn inline_image_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+fn inline_image_verify(renderer: &mut impl zui_render::renderer::OffscreenRenderer) {
     let mut f = Fixture::new();
     let image = zui_render::paint::ImageResource::from_rgba8(
         zui_render::types::Extent::new(1, 1),
@@ -328,7 +328,7 @@ fn inline_image_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer)
     let pixels = renderer
         .render(
             &scene,
-            zui_render::paint::Frame {
+            zui_render::renderer::Frame {
                 extent: zui_render::types::Extent::new(300, 120),
                 scale: 1.0,
                 background: zui_render::types::Color::BLACK,

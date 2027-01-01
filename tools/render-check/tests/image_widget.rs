@@ -4,7 +4,8 @@ use zui_core::api::{
     widget::Invalidation,
 };
 use zui_core::tree::Tree;
-use zui_render::paint::{Frame, ImageResource, ImageSampling, OffscreenRenderer};
+use zui_render::paint::{ImageResource, ImageSampling};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{ImageAlign, ImageFit, ImageView};
 fn source(width: u32, height: u32) -> ImageResource {

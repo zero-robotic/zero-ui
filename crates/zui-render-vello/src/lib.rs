@@ -1,4 +1,8 @@
 //! Vello adapters for portable ZUI scenes.
+mod damage;
+mod glyph;
+pub use damage::{DamageConfig, DamageStats};
+pub use glyph::{GlyphErrorPolicy, GlyphIssue, GlyphIssueKind, GlyphPreparationStats};
 #[cfg(any(feature = "cpu", feature = "gpu"))]
 mod common;
 #[cfg(feature = "cpu")]

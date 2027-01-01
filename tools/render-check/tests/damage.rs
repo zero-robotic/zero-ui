@@ -1,5 +1,6 @@
 use std::sync::Arc;
-use zui_render::paint::{Frame, OffscreenRenderer, Path, Scene};
+use zui_render::paint::{Path, Scene};
+use zui_render::renderer::{Frame, OffscreenRenderer};
 use zui_render::types::{Affine, Color, Extent, Rect};
 
 fn frame(scale: f64) -> Frame {
@@ -173,11 +174,11 @@ fn cache_budgets_fall_back_and_invisible_changes_do_not_rasterize() {
     retained.render(&scene, frame(1.0)).unwrap();
     assert_eq!(retained.damage_stats().rasterized_pixels, 0);
     for config in [
-        zui_render::paint::DamageConfig {
+        zui_render_vello::DamageConfig {
             max_scene_bytes: 0,
             ..Default::default()
         },
-        zui_render::paint::DamageConfig {
+        zui_render_vello::DamageConfig {
             max_pixel_bytes: 0,
             ..Default::default()
         },
@@ -258,7 +259,7 @@ fn disjoint_damage_preserves_untouched_pixels_and_region_limit_falls_back() {
         scene
     };
     for maximum in [1, 24] {
-        let config = zui_render::paint::DamageConfig {
+        let config = zui_render_vello::DamageConfig {
             max_regions: maximum,
             ..Default::default()
         };

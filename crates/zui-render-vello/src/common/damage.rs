@@ -2,8 +2,10 @@ use super::{
     kurbo::{Affine, Rect, Shape},
     lower_path,
 };
+use crate::{DamageConfig, DamageStats};
 use std::sync::Arc;
-use zui_render::paint::{Command, DamageConfig, DamageStats, Frame, RenderError, Scene};
+use zui_render::paint::{Command, Scene};
+use zui_render::renderer::{Frame, RenderError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelRegion {
@@ -37,6 +39,8 @@ impl PixelRegion {
 
 struct Draw {
     index: usize,
+    end: usize,
+    filtered: bool,
     clips: Arc<[usize]>,
     bounds: Rect,
     raw_bounds: Rect,
@@ -64,13 +68,12 @@ impl DamagePlan {
     }
     pub fn includes(&self, index: usize, region: PixelRegion) -> bool {
         self.snapshot.as_ref().is_none_or(|snapshot| {
-            snapshot
-                .draws
-                .binary_search_by_key(&index, |draw| draw.index)
-                .ok()
-                .is_none_or(|position| {
-                    intersect(snapshot.draws[position].bounds, region.rect()).area() > 0.0
-                })
+            // Draws are disjoint ordered command ranges. Top-level clips
+            // between ranges must always be replayed in balanced pairs.
+            let next = snapshot.draws.partition_point(|draw| draw.end <= index);
+            snapshot.draws.get(next).is_none_or(|draw| {
+                index < draw.index || intersect(draw.bounds, region.rect()).area() > 0.
+            })
         })
     }
 }
@@ -120,7 +123,8 @@ impl DamageTracker {
             && self.config.max_regions > 0
         {
             let equal = |before: &Draw, after: &Draw| {
-                old.scene.commands()[before.index] == new.scene.commands()[after.index]
+                old.scene.commands()[before.index..before.end]
+                    == new.scene.commands()[after.index..after.end]
                     && before.clips.len() == after.clips.len()
                     && before
                         .clips
@@ -155,6 +159,32 @@ impl DamageTracker {
                     .chain(&new.draws[prefix..new.draws.len() - suffix])
                 {
                     add(&mut regions, draw.bounds, full, self.config.max_regions);
+                }
+            }
+            // A dirty background can cross an unchanged filter. Replay all its
+            // inputs together, including filters touched by tile alignment.
+            // Bound the work even for long chains of overlapping shadows.
+            for pass in 0..8 {
+                let mut expanded = false;
+                for group in new.draws.iter().filter(|d| d.filtered) {
+                    if regions.iter().any(|region| {
+                        let area = intersect(group.raw_bounds, region.rect());
+                        area.area() > 0. && area != group.raw_bounds
+                    }) {
+                        add(
+                            &mut regions,
+                            group.raw_bounds,
+                            full,
+                            self.config.max_regions,
+                        );
+                        expanded = true;
+                    }
+                }
+                if !expanded {
+                    break;
+                }
+                if pass == 7 {
+                    regions = vec![full];
                 }
             }
             if regions.iter().map(|region| region.pixels()).sum::<u64>() * 5 > full.pixels() * 3 {
@@ -198,23 +228,29 @@ impl Snapshot {
         let mut clips = Vec::new();
         let mut shared_clips: Arc<[usize]> = Arc::from([]);
         let mut draws = Vec::new();
-        for (index, command) in scene.commands().iter().enumerate() {
-            match command {
+        let mut commands = scene.commands().iter().enumerate();
+        while let Some((index, command)) = commands.next() {
+            let draw = match command {
                 Command::PushClip { path, transform } => {
                     let bounds = (scale * Affine::new(transform.0))
                         .transform_rect_bbox(lower_path(path).bounding_box())
                         .inflate(2.0, 2.0);
                     clip_bounds.push(intersect(*clip_bounds.last().unwrap(), bounds));
                     clips.push(index);
-                    shared_clips = clips.clone().into();
-                    bytes = bytes.saturating_add(clips.len() * core::mem::size_of::<usize>());
+                    None
                 }
                 Command::PopClip => {
                     clip_bounds.pop();
                     clips.pop();
-                    shared_clips = clips.clone().into();
-                    bytes = bytes.saturating_add(clips.len() * core::mem::size_of::<usize>());
+                    None
                 }
+                // Compare the whole isolated group, including its delimiters.
+                Command::PushLayer { layer, transform } => Some(group_bounds(
+                    &mut commands,
+                    frame,
+                    layer.filter_extent(*transform, frame.scale)?,
+                )?),
+                Command::PopLayer => return Err(RenderError::UnbalancedScope),
                 _ => {
                     let reused = previous.filter(|old| old.frame == frame).and_then(|old| {
                         let draw = old.draws.get(draws.len())?;
@@ -225,14 +261,22 @@ impl Snapshot {
                         Some(bounds) => bounds,
                         None => command_bounds(command, frame)?,
                     };
-                    draws.push(Draw {
-                        index,
-                        clips: shared_clips.clone(),
-                        bounds: intersect(bounds, *clip_bounds.last().unwrap()),
-                        raw_bounds: bounds,
-                    });
-                    bytes = bytes.saturating_add(core::mem::size_of::<Draw>() * 2);
+                    Some((index + 1, bounds, false))
                 }
+            };
+            if let Some((end, raw_bounds, filtered)) = draw {
+                draws.push(Draw {
+                    index,
+                    end,
+                    filtered,
+                    clips: shared_clips.clone(),
+                    bounds: intersect(raw_bounds, *clip_bounds.last().unwrap()),
+                    raw_bounds,
+                });
+                bytes = bytes.saturating_add(core::mem::size_of::<Draw>() * 2);
+            } else {
+                shared_clips = clips.clone().into();
+                bytes = bytes.saturating_add(clips.len() * core::mem::size_of::<usize>());
             }
             if bytes > budget {
                 return Ok(None);
@@ -245,6 +289,43 @@ impl Snapshot {
             bytes,
         }))
     }
+}
+
+/// The scene is validated. Inner clips may shrink the result but cannot
+/// enlarge it. Accumulate nested outsets without recursing on user input.
+fn group_bounds<'a>(
+    commands: &mut impl Iterator<Item = (usize, &'a Command)>,
+    frame: Frame,
+    outset: f64,
+) -> Result<(usize, Rect, bool), RenderError> {
+    let full = PixelRegion::full(frame).rect();
+    let mut stack = Vec::new();
+    let mut padding = outset;
+    let mut filtered = outset > 0.;
+    let mut bounds: Option<Rect> = None;
+    for (index, command) in commands {
+        match command {
+            Command::PushLayer { layer, transform } => {
+                stack.push(padding);
+                padding += layer.filter_extent(*transform, frame.scale)?;
+                filtered |= padding > 0.;
+            }
+            Command::PopLayer => match stack.pop() {
+                Some(outer) => padding = outer,
+                None => return Ok((index + 1, bounds.unwrap_or(Rect::ZERO), filtered)),
+            },
+            Command::PushClip { .. } | Command::PopClip => {}
+            _ => {
+                // A shadow can enter the viewport even when its source is outside.
+                let area = command_bounds(command, frame)?.inflate(padding, padding);
+                let area = intersect(area, full);
+                if area.area() > 0. {
+                    bounds = Some(bounds.map_or(area, |old| old.union(area)));
+                }
+            }
+        }
+    }
+    Err(RenderError::UnbalancedScope)
 }
 
 fn same_geometry(before: &Command, after: &Command) -> bool {
@@ -277,13 +358,13 @@ fn same_geometry(before: &Command, after: &Command) -> bool {
             Command::Stroke {
                 path: left,
                 transform: left_transform,
-                width: left_width,
+                style: left_width,
                 ..
             },
             Command::Stroke {
                 path: right,
                 transform: right_transform,
-                width: right_width,
+                style: right_width,
                 ..
             },
         ) => left == right && left_transform == right_transform && left_width == right_width,
@@ -291,7 +372,7 @@ fn same_geometry(before: &Command, after: &Command) -> bool {
     }
 }
 
-pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderError> {
+fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderError> {
     let full = PixelRegion::full(frame).rect();
     let (bounds, transform, padding) = match command {
         Command::Fill {
@@ -300,9 +381,13 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
         Command::Stroke {
             path,
             transform,
-            width,
+            style,
             ..
-        } => (lower_path(path).bounding_box(), transform, width * 5.0),
+        } => (
+            lower_path(path).bounding_box(),
+            transform,
+            style.width * f64::from(style.miter_limit.max(2.)),
+        ),
         Command::Image {
             image, transform, ..
         } => (
@@ -387,11 +472,7 @@ pub fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderErr
     let bounds = (Affine::scale(frame.scale) * Affine::new(transform.0))
         .transform_rect_bbox(bounds.inflate(padding, padding))
         .inflate(2.0, 2.0);
-    Ok(if bounds.is_finite() {
-        intersect(bounds, full)
-    } else {
-        full
-    })
+    Ok(if bounds.is_finite() { bounds } else { full })
 }
 
 pub fn intersect(left: Rect, right: Rect) -> Rect {

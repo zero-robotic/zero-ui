@@ -110,18 +110,33 @@ cargo run -p widgets --locked --no-default-features --features skia,skia-opengl 
 
 **单独使用离屏适配器**。无需启动窗口时，可直接依赖 `zui-render-skia`，或为 `zui-render-vello` 关闭默认特性并启用 `cpu` 或 `gpu`。三个实现 `SkiaRenderer`、`CpuRenderer` 和 `GpuRenderer` 均接受同一份 `Scene` 和 `Frame`。窗口应用仍从 `zui::render` 选择引擎。
 
+### 渲染配置
+
+在 `Desktop::application(state)` 后调用 `.render_limits(limits)`，窗口每次连接时都使用该配置。手动实现 `Application` 或 `ViewApplication` 时可重写 `render_limits()`。
+
+```rust
+use zui::render::RenderLimits;
+
+let limits = RenderLimits {
+    max_pixels: 3840 * 2160,
+    max_scope_depth: 32,
+    ..Default::default()
+};
+```
+
+Vello 默认用占位符处理可恢复的位图字形错误。直接使用 Vello 渲染器时，可调用 `set_glyph_error_policy(zui_render_vello::GlyphErrorPolicy::Strict)`，并用 `glyph_preparation_stats()` 查询最近一次成功准备的场景。严格模式下，损坏的位图返回 `InvalidFont`，资源超限返回 `SceneTooComplex`。
+
 ### 接入其他绘制库
 
 控件通过 `Painter` 生成 `Scene`。适配器按顺序读取 `scene.commands()` 中的 `zui::paint::Command`，并使用 `Frame` 中的尺寸、缩放和背景色绘制。
 
-**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer.rs)。窗口连接或恢复时，工厂用传入的窗口和资源预算创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
+**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer/mod.rs)。窗口连接或恢复时，工厂用传入的窗口和 `RenderLimits` 创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presentation::Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
 
-**输出像素缓冲**。关闭默认特性并启用 `software`。引擎实现 `zui::paint::OffscreenRenderer`，返回与帧尺寸一致的预乘 RGBA8 缓冲。`Software` 负责校验和窗口提交。下面的函数接受任意兼容引擎的构造函数。
+**输出像素缓冲**。关闭默认特性并启用 `software`。引擎实现 `zui::render::OffscreenRenderer`，返回与帧尺寸一致的预乘 RGBA8 缓冲。`Software` 负责校验和窗口提交。下面的函数接受任意兼容引擎的构造函数。
 
 ```rust
 use zui::desktop::Desktop;
-use zui::paint::{OffscreenRenderer, RenderError, RenderLimits};
-use zui::render::Software;
+use zui::render::{OffscreenRenderer, RenderError, RenderLimits, Software};
 
 fn run<R: OffscreenRenderer + 'static>(
     create: impl Fn(RenderLimits) -> Result<R, RenderError> + 'static,
@@ -553,7 +568,59 @@ TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通�
 
 CanvasView 接收自然尺寸及 `(context, painter)` 回调，适合被动网格、刻度和装饰。坐标为节点局部坐标，使用 `content_bounds` 扣除 padding；默认裁剪内容，零尺寸不调用回调。Canvas 不命中、不聚焦；绘制回调不得执行 I/O 或修改业务状态。
 
-绘制可使用公共 Path、图片和已排版字形；圆、椭圆及圆角矩形由公共路径构造器提供。需要输入、动画或生命周期时实现 ViewSpec/Widget，参考[自定义控件示例](../examples/custom-widget)。内部协议见[运行时](internals.md#runtime)。
+绘制可使用公共路径、图片和已排版字形。需要输入、动画或生命周期时实现 ViewSpec/Widget，参考[自定义控件示例](../examples/custom-widget)。内部协议见[运行时](internals.md#runtime)。
+
+<a id="paint-styles"></a>
+
+### 绘制样式与图层
+
+`Painter` 的 `fill`、`fill_rect` 和 `stroke` 都接受纯色或渐变画刷。以下示例在一个图层里绘制渐变扇形与虚线圆弧，再对整个图层施加阴影和透明度。
+
+```rust
+use std::f64::consts::PI;
+use zui::paint::{Brush, DashPattern, Filter, Layer, LineCap, Painter, Path, StrokeStyle};
+use zui::render::RenderError;
+use zui::types::{Color, Point};
+
+fn gauge(p: &mut Painter<'_>) -> Result<(), RenderError> {
+    let center = Point::new(60.0, 60.0);
+    let sector = Path::sector(center, 40.0, PI, PI)?;
+    let arc = Path::arc(center, 46.0, PI, PI)?;
+    let brush = Brush::Linear {
+        start: Point::new(20.0, 60.0),
+        end: Point::new(100.0, 60.0),
+        stops: [(0.0, Color::rgb(12, 100, 220)), (1.0, Color::rgb(32, 220, 188))].into(),
+    };
+    let style = StrokeStyle {
+        cap: LineCap::Round,
+        dash: Some(DashPattern { intervals: [4.0, 4.0].into(), offset: 0.0 }),
+        ..StrokeStyle::new(2.0)
+    };
+    let layer = Layer {
+        opacity: 0.9,
+        filter: Filter::DropShadow {
+            dx: 0.0, dy: 3.0, sigma: 2.0, color: Color::rgba(0, 0, 0, 96),
+        },
+        ..Layer::default()
+    };
+    p.with_layer(layer, |p| {
+        p.fill(sector, brush);
+        p.stroke(arc, Color::WHITE, style);
+    });
+    Ok(())
+}
+```
+
+| 能力 | 用法与约束 |
+| --- | --- |
+| 圆弧与扇形 | `Path::arc` 和 `Path::sector` 接收圆心、半径、起始角和扫过角。单位为弧度，零度向右，正方向顺时针，扫过角绝对值最多一圈。 |
+| 渐变 | `Brush::Linear` 使用起点与终点，`Brush::Radial` 使用圆心与正半径。提供 2 到 256 个色标，位置在 0 到 1 之间严格递增。 |
+| 填充 | 默认使用非零绕数规则。复合路径可用 `fill_with_rule(path, brush, FillRule::EvenOdd)` 按奇偶规则挖孔。 |
+| 描边 | 可直接传线宽，或传 `StrokeStyle`。线帽支持 Butt、Round、Square，连接支持 Miter、Round、Bevel。虚线间隔为正数，按实线和空白成对给出，最多 256 项。 |
+| 图层 | `with_layer` 对组内重叠内容只应用一次整体透明度。混合模式有 Normal、Multiply、Screen、Overlay、Darken、Lighten、Difference。 |
+| 滤镜 | 选择 `Filter::DropShadow` 或 `Filter::GaussianBlur { sigma }`。模糊作用于图层内容，`sigma` 为逻辑单位下的标准差。需要组合滤镜时可嵌套图层。 |
+
+图层可能需要临时表面。Vello 的保留模式按图层计算局部重绘区域，Skia 始终整帧重绘。可运行[窗口检查工具](../tools/README.md#窗口检查与控件演示)查看渐变、虚线、阴影和模糊。
 
 <a id="opengl"></a>
 

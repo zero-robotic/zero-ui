@@ -72,7 +72,7 @@ fn main() {
             scale: 1.0,
             occluded: false,
         };
-        let frame = zui_render::paint::Frame {
+        let frame = zui_render::renderer::Frame {
             extent: metrics.extent,
             scale: 1.0,
             background: Color::BLACK,

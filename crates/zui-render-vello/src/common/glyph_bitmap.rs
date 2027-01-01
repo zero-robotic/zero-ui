@@ -1,6 +1,7 @@
 //! Bounded decoding of all bitmap representations exposed by Skrifa.
+use crate::GlyphIssueKind as Issue;
 use skrifa::bitmap::{BitmapData, BitmapGlyph};
-use zui_render::paint::{GlyphIssueKind as Issue, ImageLimits, ImageResource};
+use zui_render::paint::{ImageLimits, ImageResource};
 use zui_render::types::{Color, Extent};
 
 pub(super) fn decode(

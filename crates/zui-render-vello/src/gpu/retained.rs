@@ -1,8 +1,8 @@
 use super::{GpuRenderer, readback};
 use crate::common::damage::{DamageTracker, PixelRegion};
-use zui_render::paint::{
-    DamageConfig, DamageStats, Frame, OffscreenRenderer, PixelBuffer, RenderError, Scene,
-};
+use crate::{DamageConfig, DamageStats};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError};
 use zui_render::types::Extent;
 
 pub(super) struct Retention {
@@ -86,7 +86,6 @@ impl Retention {
         scene: &Scene,
         frame: Frame,
     ) -> Result<(), RenderError> {
-        crate::common::dimensions(frame, renderer.limits)?;
         let prepared = renderer.prepare_scene(scene, frame)?;
         let scene = prepared.scene();
         let maximum = renderer.device.limits().max_texture_dimension_2d;

@@ -13,7 +13,12 @@ use crate::common::{
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
-use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use zui_render::paint::Scene;
+use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits};
 
 /// Owns a GPU device for offscreen work. A separate surface integration can use
 /// `render_to_view` without a CPU readback on each frame.
@@ -21,7 +26,8 @@ pub struct GpuRenderer {
     #[cfg(feature = "profiling")]
     timing: Option<timing::GpuTiming>,
     retained: Option<retained::Retention>,
-    damage_config: zui_render::paint::DamageConfig,
+    damage_config: crate::DamageConfig,
+    lost: Arc<AtomicBool>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: vello_gpu::Renderer,
@@ -37,11 +43,11 @@ pub struct GpuRenderer {
 }
 
 impl GpuRenderer {
-    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: crate::GlyphErrorPolicy) {
         self.preparer.set_glyph_error_policy(policy);
         self.invalidate_retained();
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &crate::GlyphPreparationStats {
         self.preparer.stats()
     }
 
@@ -50,7 +56,7 @@ impl GpuRenderer {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions::default())
             .await
-            .map_err(backend)?;
+            .map_err(RenderError::backend)?;
         Self::from_adapter(&adapter, wgpu::TextureFormat::Rgba8Unorm, limits).await
     }
 
@@ -70,7 +76,13 @@ impl GpuRenderer {
             }
             descriptor
         };
-        let (device, queue) = adapter.request_device(&descriptor).await.map_err(backend)?;
+        let (device, queue) = adapter
+            .request_device(&descriptor)
+            .await
+            .map_err(RenderError::backend)?;
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = lost.clone();
+        device.set_device_lost_callback(move |_, _| flag.store(true, Ordering::Relaxed));
         let (renderer, resources) = vello_gpu::Renderer::new(
             &device,
             &vello_gpu::RenderTargetConfig {
@@ -85,6 +97,7 @@ impl GpuRenderer {
             timing: None,
             retained: None,
             damage_config: Default::default(),
+            lost,
             device,
             queue,
             renderer,
@@ -179,6 +192,9 @@ impl GpuRenderer {
         scene: &Scene,
         frame: Frame,
     ) -> Result<crate::common::PreparedScene, RenderError> {
+        if self.lost.load(Ordering::Relaxed) {
+            return Err(RenderError::DeviceLost);
+        }
         crate::common::dimensions(frame, self.limits)?;
         self.preparer.prepare(scene, frame.scale, self.limits)
     }
@@ -242,7 +258,7 @@ impl GpuRenderer {
                 &self.images.bindings,
                 vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::default()),
             )
-            .map_err(backend)
+            .map_err(RenderError::backend)
     }
 }
 
@@ -285,10 +301,6 @@ impl OffscreenRenderer for GpuRenderer {
     }
 }
 
-fn backend(error: impl std::fmt::Display) -> RenderError {
-    RenderError::Backend(error.to_string())
-}
-
 struct GpuCanvas<'a>(
     &'a mut vello_gpu::Scene,
     &'a mut vello_gpu::Resources,
@@ -301,9 +313,17 @@ impl Canvas for GpuCanvas<'_> {
         sampling: zui_render::paint::ImageSampling,
     ) -> Result<(), RenderError> {
         use crate::common::kurbo::Shape;
+        let mut sampler = crate::common::image_sampler(sampling);
+        // Vello GPU 0.3 Pad clamps to size - 1 before subtracting the
+        // half-texel offset. Reflect preserves the last texel center inside
+        // our image rectangle. The bilinear taps themselves are clamped.
+        if sampling == zui_render::paint::ImageSampling::Bilinear {
+            sampler.x_extend = crate::common::peniko::Extend::Reflect;
+            sampler.y_extend = crate::common::peniko::Extend::Reflect;
+        }
         self.0.set_paint(crate::common::paint::Image {
             image: self.2.source(image)?,
-            sampler: crate::common::image_sampler(sampling),
+            sampler,
         });
         let e = image.extent();
         self.0.fill_path(
@@ -328,16 +348,35 @@ impl Canvas for GpuCanvas<'_> {
             .hint(true)
             .normalized_coords(crate::common::coords(run))
             .fill_glyphs(crate::common::glyphs(run))
-            .map_err(backend)
+            .map_err(RenderError::backend)
     }
     fn transform(&mut self, transform: Affine) {
         self.0.set_transform(transform);
     }
-    fn fill(&mut self, path: &BezPath, color: Color) {
-        self.0.set_paint(color);
-        self.0.fill_path(path);
+    fn push_layer(
+        &mut self,
+        blend: vello_common::peniko::BlendMode,
+        opacity: f32,
+        filter: Option<vello_common::filter_effects::Filter>,
+    ) {
+        self.0
+            .push_layer(None, Some(blend), Some(opacity), None, filter);
     }
-    fn stroke(&mut self, path: &BezPath, color: Color, stroke: Stroke) {
+    fn pop_layer(&mut self) {
+        self.0.pop_layer();
+    }
+    fn fill(
+        &mut self,
+        path: &BezPath,
+        paint: vello_common::paint::PaintType,
+        rule: vello_common::peniko::Fill,
+    ) {
+        self.0.set_fill_rule(rule);
+        self.0.set_paint(paint);
+        self.0.fill_path(path);
+        self.0.set_fill_rule(vello_common::peniko::Fill::NonZero);
+    }
+    fn stroke(&mut self, path: &BezPath, color: vello_common::paint::PaintType, stroke: Stroke) {
         self.0.set_stroke(stroke);
         self.0.set_paint(color);
         self.0.stroke_path(path);

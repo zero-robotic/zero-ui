@@ -70,7 +70,7 @@ impl PopupView {
             .with_children([content])
     }
     /// Validated root-local bounds; rejects invalid sizes, anchors and margins.
-    pub fn bounds(self, viewport: Size) -> Result<Rect, zui_render::paint::RenderError> {
+    pub fn bounds(self, viewport: Size) -> Result<Rect, zui_render::renderer::RenderError> {
         let p = self;
         let valid_anchor = match p.placement {
             PopupPlacement::Center => true,
@@ -85,7 +85,7 @@ impl PopupView {
             || p.margin < 0.0
             || !valid_anchor
         {
-            return Err(zui_render::paint::RenderError::InvalidGeometry);
+            return Err(zui_render::renderer::RenderError::InvalidGeometry);
         }
 
         let width = self.size.width.min(viewport.width).max(0.0);
