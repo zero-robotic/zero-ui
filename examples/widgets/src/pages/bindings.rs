@@ -7,6 +7,7 @@ use zui::app::{
     state::{Property, Scope},
 };
 use zui::platform::{WindowEvent, WindowMetrics};
+use zui::prelude::EditField;
 use zui::theme::{Theme, TypeRole};
 use zui::widgets::{
     ButtonActivated, ButtonView, CheckBoxView, CheckState, NumberInputView, NumericRange,
@@ -45,9 +46,8 @@ impl Settings {
         let session = FormSession::new(scope, 18.0);
         let size = session.field(|size| size, |size| size);
         let enabled = scope.property(CheckState::Checked);
-        let slider = size.bind::<SliderView, _>(events);
-        let number = size.bind::<NumberInputView, _>(events);
-        let check = events.binding::<CheckBoxView>(&enabled);
+        let size_editors = events.field(&size);
+        let check = events.field(&enabled);
         let save = events.on(|model: &mut Self, _: &ButtonActivated| {
             model.save();
             ViewAction::default()
@@ -73,17 +73,17 @@ impl Settings {
                 preview.style.font_size = size.get() as f32;
                 preview.style.line_height = 1.4;
                 column([
-                    check.view(|value, action| {
+                    check.editor(|value, action| {
                         CheckBoxView::themed(&theme, "允许编辑", families.clone(), value, action)
                     }),
-                    slider
-                        .view(|value, action| {
+                    size_editors
+                        .editor(|value, action| {
                             let mut spec = SliderView::themed(&theme, range, value, action);
                             spec.disabled = disabled;
                             spec
                         })
                         .keyed("binding-size"),
-                    number.view(|value, action| {
+                    size_editors.editor(|value, action| {
                         let mut spec =
                             NumberInputView::themed(&theme, value, range, families.clone(), action);
                         spec.editor.disabled = disabled;

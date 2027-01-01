@@ -55,7 +55,7 @@ impl State {
             Message::Note(note) => self.note = note,
         }
     }
-    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+    pub fn view(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
         let f = ui.font_families();
         let mut group = TreeItem::new(TreeItemId(0), "设备分组");
@@ -74,7 +74,7 @@ impl State {
                 tree.expanded = self.expanded.clone();
                 tree.build().unwrap()
             },
-            move |event: &TreeEvent| Some(emit(Message::Tree(*event))),
+            move |event: &TreeEvent| Some(Message::Tree(*event)),
         );
         let mut rows: Vec<_> = (1..=3)
             .map(|id| {
@@ -111,14 +111,14 @@ impl State {
                 table.sort = self.sort;
                 table.build().unwrap()
             },
-            move |event: &TableEvent| Some(emit(Message::Table(*event))),
+            move |event: &TableEvent| Some(Message::Table(*event)),
         );
         let mut split = ui.route(
             |action| {
                 SplitterView::themed(theme, self.ratio, SplitAxis::Horizontal, action)
                     .build(tree, table)
             },
-            move |event: &SplitterChanged| Some(emit(Message::Split(event.ratio))),
+            move |event: &SplitterChanged| Some(Message::Split(event.ratio)),
         );
         split.style.width = Dimension::Percent(1.0);
         split.style.height = Dimension::Length(230.0);
@@ -128,7 +128,7 @@ impl State {
                 note.editor.placeholder = "输入多行巡检记录".into();
                 note
             })
-            .on_value(move |note| emit(Message::Note(note)));
+            .on_value(Message::Note);
         column([
             ui.text("数据视图：树与表格共享设备选择；表头排序；拖动分栏"),
             split,
@@ -172,7 +172,7 @@ mod tests {
             ))
             .unwrap()
             .update(State::apply)
-            .view(|state, ui| state.view(ui, |message| message))
+            .view(|state, ui| state.view(ui))
             .host()
             .unwrap();
         let metrics = WindowMetrics {

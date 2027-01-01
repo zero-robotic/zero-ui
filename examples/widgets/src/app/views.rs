@@ -29,16 +29,22 @@ impl Demo {
         .build();
         let content = match self.page {
             Page::Bindings => self.bindings.view(),
-            Page::Dashboard => self.dashboard.view(),
+            Page::Dashboard => ui.map(Message::Dashboard, |ui| {
+                if self.light {
+                    self.dashboard.view(ui)
+                } else {
+                    ui.with_theme(&Theme::dashboard(), |ui| self.dashboard.view(ui))
+                }
+            }),
             Page::Basic => self.basic.view(ui),
-            Page::Forms => self.forms.view(ui, Message::Catalog),
-            Page::Data => self.data.view(ui, Message::DataViews),
-            Page::Composition => self.extras.view(ui, Message::Extra),
-            Page::Interactions => self.interactions.view(ui, Message::Advanced),
+            Page::Forms => ui.map(Message::Catalog, |ui| self.forms.view(ui)),
+            Page::Data => ui.map(Message::DataViews, |ui| self.data.view(ui)),
+            Page::Composition => ui.map(Message::Extra, |ui| self.extras.view(ui)),
+            Page::Interactions => ui.map(Message::Advanced, |ui| self.interactions.view(ui)),
             Page::Overlays => zui::widgets::ContextMenuRegion {
                 action: ActionId(106),
             }
-            .build(self.overlays.controls(ui, Message::Overlays)),
+            .build(ui.map(Message::Overlays, |ui| self.overlays.controls(ui))),
         };
         let scroll = zui::widgets::ScrollView::vertical(content)
             .style(|s| {

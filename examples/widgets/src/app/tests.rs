@@ -426,38 +426,61 @@ fn navigation_preserves_page_values_and_closes_popups() {
 
 #[test]
 fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
-    use zui::api::action::WidgetAction;
-    use zui::widgets::{ButtonActivated, SliderChanged};
-    let mut demo = Demo::new(Vec::new(), None);
+    use zui::platform::KeyInput;
+    let mut text = zui_text::ParleyText::default();
+    let families = text
+        .register_font(Arc::from(
+            include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
+        ))
+        .unwrap();
+    let mut layout = zui_layout::TaffyLayout::default();
+    let size = Size::new(1100.0, 800.0);
+    let mut demo = Demo::new(families, None);
     demo.message(Message::Navigate(Page::Bindings));
-    let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
-    let source = find(&tree, "binding-size");
-    let response = demo.action(
-        &ActionEvent {
-            source,
-            action: WidgetAction::new(ActionId(0), SliderChanged { value: 30.0 }),
-        },
-        &zui_app::view_context(&tree),
-    );
+    let mut tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
+    demo.view_committed();
+    tree.layout_with_text(&mut layout, &mut text, size).unwrap();
+    let key = |key, pressed| {
+        InputEvent::Key(KeyInput {
+            key,
+            pressed,
+            repeat: false,
+            text: None,
+            modifiers: Default::default(),
+        })
+    };
+    tree.request_focus(Some(find(&tree, "binding-size")))
+        .unwrap();
+    let action = tree
+        .dispatch_input(key(Key::ArrowRight, true))
+        .unwrap()
+        .actions
+        .pop()
+        .unwrap();
+    let response = demo.action(&action, &zui_app::view_context(&tree));
     assert!(!response.rebuild);
     assert!(demo.view_is_dirty());
-    assert_eq!(demo.bindings.component().values().0, 30.0);
+    assert_eq!(demo.bindings.component().values().0, 19.0);
     assert_eq!(
         demo.basic.level, 50.0,
         "binding action must not update another page"
     );
-    assert!(matches!(
-        demo.view_update(&zui_app::view_context(&tree)),
-        ViewUpdate::Subtree { .. }
-    ));
-    let save = find(&tree, "binding-save");
-    demo.action(
-        &ActionEvent {
-            source: save,
-            action: WidgetAction::new(ActionId(3), ButtonActivated),
-        },
-        &zui_app::view_context(&tree),
-    );
+    let ViewUpdate::Subtree { root, view } = demo.view_update(&zui_app::view_context(&tree)) else {
+        panic!("a field edit should only rebuild the settings region");
+    };
+    tree.reconcile_subtree(root, view).unwrap();
+    demo.view_committed();
+    tree.layout_with_text(&mut layout, &mut text, size).unwrap();
+    tree.request_focus(Some(find(&tree, "binding-save")))
+        .unwrap();
+    tree.dispatch_input(key(Key::Space, true)).unwrap();
+    let action = tree
+        .dispatch_input(key(Key::Space, false))
+        .unwrap()
+        .actions
+        .pop()
+        .unwrap();
+    demo.action(&action, &zui_app::view_context(&tree));
     assert!(demo.bindings.component().values().2);
     demo.message(Message::Navigate(Page::Basic));
     let metrics = WindowMetrics {
@@ -471,7 +494,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         demo.update(WindowEvent::ExternalWake, metrics, Duration::ZERO);
         std::thread::yield_now();
     }
-    assert_eq!(demo.bindings.component().values(), (30.0, 30.0, false));
+    assert_eq!(demo.bindings.component().values(), (19.0, 19.0, false));
     assert!(!demo.view_is_dirty());
     demo.message(Message::Navigate(Page::Bindings));
     let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();

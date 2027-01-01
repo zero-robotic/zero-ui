@@ -247,7 +247,7 @@ impl State {
         Some(picker.popup(self.date_anchor?, ActionId(320)).unwrap())
     }
 
-    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+    pub fn view(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
         let f = ui.font_families();
         let text = |s: String| ui.label(s, TypeRole::Caption);
@@ -258,10 +258,10 @@ impl State {
                 button
             })
             .keyed("confirm-form")
-            .on(move |_| emit(Message::Save)),
+            .on(move |_| Message::Save),
             View::new(SeparatorView::themed(theme, SeparatorAxis::Vertical)),
             ui.control(|action| ButtonView::themed(theme, "显示通知", f.to_vec(), action))
-                .on(move |_| emit(Message::Notify)),
+                .on(move |_| Message::Notify),
         ]);
         let name = ui
             .control(|action| {
@@ -270,7 +270,7 @@ impl State {
                 name
             })
             .keyed("device-name")
-            .on_value(move |name| emit(Message::Name(name)));
+            .on_value(Message::Name);
         let mut field = FormField::new("name", "设备名称", name);
         field.required = true;
         field.error = self.error.clone();
@@ -287,7 +287,7 @@ impl State {
                     .build()
                     .unwrap()
             },
-            move |event: &TimeChanged| Some(emit(Message::Time(event.time))),
+            move |event: &TimeChanged| Some(Message::Time(event.time)),
         );
         let mut form = FormView::themed(theme, f.to_vec());
         form.layout = FormLayout::Inline { label_width: 90.0 };
@@ -346,7 +346,7 @@ impl State {
                 view.style.width = Dimension::Percent(1.0);
                 view
             },
-            move |event: &DataGridEvent| Some(emit(Message::Grid(event.clone()))),
+            move |event: &DataGridEvent| Some(Message::Grid(event.clone())),
         );
         let pagination = ui.route(
             |action| {
@@ -354,7 +354,7 @@ impl State {
                     .build()
                     .unwrap()
             },
-            move |event: &PageChanged| Some(emit(Message::Page(event.page))),
+            move |event: &PageChanged| Some(Message::Page(event.page)),
         );
         let grid = GroupBoxView::themed(theme, "DataGrid：拖动列边界；数值范围 0–100", f.to_vec())
             .build(column([grid, pagination]).gap_xy(0.0, 8.0).build());
@@ -368,7 +368,7 @@ impl State {
                     .build()
                     .unwrap()
             },
-            move |event: &BreadcrumbSelected| Some(emit(Message::Crumb(event.id))),
+            move |event: &BreadcrumbSelected| Some(Message::Crumb(event.id)),
         );
         let entries = if self.subdir {
             vec![
@@ -397,9 +397,9 @@ impl State {
                 file.build().unwrap()
             },
             ActionRoutes::default()
-                .on(move |event: &FilePickerEvent| emit(Message::File(event.clone())))
+                .on(move |event: &FilePickerEvent| Message::File(event.clone()))
                 .filter_map(move |event: &TextInputEvent| match event {
-                    TextInputEvent::Changed(name) => Some(emit(Message::Filename(name.clone()))),
+                    TextInputEvent::Changed(name) => Some(Message::Filename(name.clone())),
                     _ => None,
                 }),
         );
@@ -425,9 +425,7 @@ impl State {
                 )
             })
             .on(move |event| {
-                emit(Message::Mode(
-                    modes.get(event.selected.0 as usize).unwrap_or(&modes[0]).0,
-                ))
+                Message::Mode(modes.get(event.selected.0 as usize).unwrap_or(&modes[0]).0)
             });
         let file = GroupBoxView::themed(theme, "文件选择（演示数据，不读写磁盘）", f.to_vec())
             .build(column([mode, crumbs, file]).gap_xy(0.0, 8.0).build());
@@ -438,8 +436,8 @@ impl State {
                 picker.build()
             },
             ActionRoutes::default()
-                .on(move |event: &ColorChanged| emit(Message::Color(event.color)))
-                .on(move |event: &HsvChanged| emit(Message::Hsv(*event))),
+                .on(move |event: &ColorChanged| Message::Color(event.color))
+                .on(move |event: &HsvChanged| Message::Hsv(*event)),
         );
         let color = GroupBoxView::themed(theme, "颜色选择：HSV / RGBA / 十六进制", f.to_vec())
             .build(picker);
@@ -461,7 +459,7 @@ impl State {
                     note.kind = NotificationKind::Success;
                     ToastView::new(note).build().keyed("toast")
                 },
-                move |_: &NotificationDismissed| Some(emit(Message::Dismiss)),
+                move |_: &NotificationDismissed| Some(Message::Dismiss),
             ));
         }
         content.push(StatusBarView::themed(theme).build(
@@ -492,7 +490,7 @@ mod tests {
         let theme = Theme::desktop_dark();
         let mut routes = zui::ui::MessageRoutes::default();
         let describe = |routes: &zui::ui::MessageRoutes<Message>, state: &State| {
-            routes.view(&theme, &families, |ui| state.view(ui, |message| message))
+            routes.view(&theme, &families, |ui| state.view(ui))
         };
         let mut tree =
             zui_core::Tree::from_view(describe(&routes, &state), Default::default()).unwrap();
@@ -629,7 +627,7 @@ mod tests {
             state.open_date(true, Rect::new(120.0, 180.0, 140.0, 28.0));
             for width in [480.0, 1100.0] {
                 let routes = zui::ui::MessageRoutes::default();
-                let content = routes.view(&theme, &f, |ui| state.view(ui, |message| message));
+                let content = routes.view(&theme, &f, |ui| state.view(ui));
                 let overlay = state.overlay(&theme, &f).unwrap();
                 let root = stack([ScrollView::vertical(content).build(), overlay])
                     .style(|s| {

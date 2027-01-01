@@ -1,12 +1,13 @@
 use super::*;
 impl Demo {
-    pub(super) fn dashboard_view(&self, ui: &Ui<'_, Message>) -> View {
+    pub(crate) fn view(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
+        let running = ui.field(self.running, Message::Running);
         let mut load = MetricCardView::themed(
             theme,
             "模拟设备负载",
             format!("{:.0}", self.value),
-            self.families.clone(),
+            ui.font_families().to_vec(),
         );
         load.unit = Some("%".into());
         load.change = Some(MetricChange::new(
@@ -23,7 +24,7 @@ impl Demo {
             theme,
             "保留样本槽位",
             self.history.len().to_string(),
-            self.families.clone(),
+            ui.font_families().to_vec(),
         );
         count.unit = Some(format!("/ {CAPACITY}"));
         count.change = Some(MetricChange::new(
@@ -56,42 +57,38 @@ impl Demo {
                     "负载偏移 {:+.0}% · 拖动滑块同步指标、进度条与趋势；暂停后仍可手动调整。",
                     self.bias
                 )),
-                ui.control(|action| {
-                    SliderView::themed(
-                        theme,
-                        NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
-                        self.bias,
-                        action,
-                    )
-                })
-                .keyed("bias")
-                .on_value(Message::Bias)
-                .styled(LayoutStyle {
-                    height: Dimension::Length(36.0),
-                    ..Default::default()
-                }),
-                ui.control(|action| SwitchView::themed(theme, self.running, action))
-                    .keyed("running")
-                    .on_value(Message::Running),
-                ui.control(|action| {
-                    ButtonView::themed(
-                        theme,
+                ui.field(self.bias, Message::Bias)
+                    .editor(|value, action| {
+                        SliderView::themed(
+                            theme,
+                            NumericRange::new(-20.0, 20.0, 1.0).unwrap(),
+                            value,
+                            action,
+                        )
+                    })
+                    .keyed("bias")
+                    .styled(LayoutStyle {
+                        height: Dimension::Length(36.0),
+                        ..Default::default()
+                    }),
+                running
+                    .editor(|value, action| SwitchView::themed(theme, value, action))
+                    .keyed("running"),
+                running
+                    .button(
                         if self.running {
                             "暂停采样"
                         } else {
                             "恢复采样"
                         },
-                        ui.font_families().to_vec(),
-                        action,
+                        |v| !v,
                     )
-                })
-                .keyed("pause")
-                .on(|_| Message::Toggle)
-                .styled(LayoutStyle {
-                    width: Dimension::Length(140.0),
-                    padding: Edges::all(10.0),
-                    ..Default::default()
-                }),
+                    .keyed("pause")
+                    .styled(LayoutStyle {
+                        width: Dimension::Length(140.0),
+                        padding: Edges::all(10.0),
+                        ..Default::default()
+                    }),
             ],
         )
         .build();

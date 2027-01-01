@@ -175,7 +175,7 @@ impl State {
         self.open
             .then(|| self.combo(t, f).popup(anchor, 300.0, ActionId(401)))
     }
-    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+    pub fn view(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
         let families = ui.font_families();
         let tabs = ui.route_actions(
@@ -193,9 +193,9 @@ impl State {
                     .unwrap()
             },
             ActionRoutes::default()
-                .on(move |event: &TabChanged| emit(Message::Tab(event.selected)))
-                .on(move |event: &TabCloseRequested| emit(Message::Close(event.id)))
-                .on(move |event: &TabReorderRequested| emit(Message::Reorder(*event))),
+                .on(move |event: &TabChanged| Message::Tab(event.selected))
+                .on(move |event: &TabCloseRequested| Message::Close(event.id))
+                .on(move |event: &TabReorderRequested| Message::Reorder(*event)),
         );
         let tree = ui.route_actions(
             |action| {
@@ -215,10 +215,10 @@ impl State {
                 })
             },
             ActionRoutes::default()
-                .on(move |event: &TreeEvent| emit(Message::Tree(*event)))
-                .on(move |event: &TreeLoadRequested| emit(Message::Load(event.id)))
-                .on(move |event: &TreeSelectionChanged| emit(Message::Multi(event.clone())))
-                .on(move |event: &TreeDropRequested| emit(Message::Drop(event.clone()))),
+                .on(move |event: &TreeEvent| Message::Tree(*event))
+                .on(move |event: &TreeLoadRequested| Message::Load(event.id))
+                .on(move |event: &TreeSelectionChanged| Message::Multi(event.clone()))
+                .on(move |event: &TreeDropRequested| Message::Drop(event.clone())),
         );
         let grid = ui.route(
             |action| {
@@ -247,7 +247,7 @@ impl State {
                 grid.build().unwrap()
             },
             move |event: &DataGridEvent| match event {
-                DataGridEvent::Selected(id) => Some(emit(Message::GridSelected(*id))),
+                DataGridEvent::Selected(id) => Some(Message::GridSelected(*id)),
                 _ => None,
             },
         );
@@ -303,9 +303,7 @@ mod tests {
         let mut model = State::default();
         let mut routes = zui::ui::MessageRoutes::default();
         let describe = |routes: &zui::ui::MessageRoutes<Message>, model: &State| {
-            routes.view(&Theme::dark(), &families, |ui| {
-                model.view(ui, |message| message)
-            })
+            routes.view(&Theme::dark(), &families, |ui| model.view(ui))
         };
         let mut tree =
             zui_core::Tree::from_view(describe(&routes, &model), Default::default()).unwrap();
@@ -424,7 +422,7 @@ mod tests {
         for width in [480.0, 1100.0] {
             let t = Theme::dark();
             let routes = zui::ui::MessageRoutes::default();
-            let content = routes.view(&t, &f, |ui| state.view(ui, |message| message));
+            let content = routes.view(&t, &f, |ui| state.view(ui));
             let mut root = stack([content, state.overlay(&t, &f).unwrap()]).build();
             root.style.width = Dimension::Length(width as f32);
             root.style.height = Dimension::Length(800.0);

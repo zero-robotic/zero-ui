@@ -80,7 +80,7 @@ impl Demo {
                     bindings::Settings::create(scope, events, tasks, families.clone(), None)
                 },
             ),
-            dashboard: dashboard::Demo::new(families.clone()).expect("valid chart capacity"),
+            dashboard: dashboard::Demo::new().expect("valid chart capacity"),
             force_root: std::cell::Cell::new(true),
             elapsed: Duration::ZERO,
             extras: Extras::new(),
@@ -130,11 +130,6 @@ impl ViewApplication for Demo {
     }
     fn view_committed(&mut self) {
         self.routes.commit();
-        if self.page == Page::Dashboard {
-            self.dashboard.view_committed();
-        } else {
-            self.dashboard.retire_routes();
-        }
     }
     fn action(&mut self, event: &ActionEvent, tree: &zui::app::ViewContext<'_>) -> ViewAction {
         if self.page == Page::Bindings {
@@ -171,12 +166,6 @@ impl ViewApplication for Demo {
     ) -> Option<Message> {
         if let Some(message) = self.routes.resolve(event, tree) {
             return Some(message);
-        }
-        if self.page == Page::Dashboard {
-            return self
-                .dashboard
-                .map_action_with_tree(event, tree)
-                .map(Message::Dashboard);
         }
         let select = event.action.id == ActionId(100)
             && event.action.payload::<zui::widgets::SelectEvent>()
@@ -243,7 +232,6 @@ impl ViewApplication for Demo {
             Message::Overlays(message) => self.overlays.apply(message, &mut self.light),
         }
         self.bindings.component().light.set(self.light).unwrap();
-        self.dashboard.light = self.light;
         println!(
             "control message: light={}, details={:?}, mode={:?}, level={}",
             self.light, self.basic.details, self.basic.mode, self.overlays.level
@@ -329,7 +317,6 @@ impl Demo {
                 self.light = !self.light;
                 self.message(Message::Navigate(Page::Overlays));
                 self.bindings.component().light.set(self.light).unwrap();
-                self.dashboard.light = self.light;
                 self.overlays
                     .apply(overlays::Message::Dialog, &mut self.light);
                 println!("widget smoke: theme switched and modal opened");

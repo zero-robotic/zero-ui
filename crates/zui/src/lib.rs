@@ -23,7 +23,9 @@
 /// Portable contracts for composing views and writing custom widgets.
 pub mod api {
     pub mod action {
-        pub use zui_api::action::{ActionEvent, ActionId, ActionView, ValueView, WidgetAction};
+        pub use zui_api::action::{
+            ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction,
+        };
     }
     pub mod clipboard {
         pub use zui_api::clipboard::{Clipboard, ClipboardData, ClipboardError};
@@ -80,9 +82,9 @@ pub mod app {
     };
     pub mod reactive {
         pub use zui_app::reactive::{
-            Binding, Component, Event, Events, FormBinding, FormErrors, FormField, FormSession,
-            FormStatus, FormSubmission, PostError, ReactiveApplication, RefreshDiagnostics, Region,
-            RegionChanges, TaskSender, Tasks,
+            Binding, Component, Event, Events, FieldSource, FormBinding, FormErrors, FormField,
+            FormSession, FormStatus, FormSubmission, PostError, ReactiveApplication, ReactiveField,
+            RefreshDiagnostics, Region, RegionChanges, TaskSender, Tasks,
         };
     }
     pub mod state {
@@ -154,7 +156,7 @@ pub mod widgets;
 /// Common view, geometry and application contracts; controls stay in `widgets`.
 pub mod prelude {
     pub use crate::api::{
-        action::ActionId,
+        action::{ActionId, EditField},
         layout::{Dimension, Edges},
         view::View,
     };

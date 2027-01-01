@@ -321,16 +321,9 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FormField<T, V> {
         &self,
         events: &Events<M>,
     ) -> FormBinding<T, C> {
-        let target = self.clone();
-        let event = events.on(move |_, action: &C::Action| {
-            if let Some(value) = C::requested_value(action) {
-                let _ = target.set(value);
-            }
-            ViewAction::default()
-        });
         FormBinding {
             field: self.clone(),
-            event,
+            event: events.field_event::<C, _>(self),
         }
     }
 

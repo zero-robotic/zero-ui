@@ -1,9 +1,11 @@
 //! Application-owned state coordinates independent controls through public actions.
 use zui::api::{
+    action::ActionView,
     layout::{Dimension, Edges, LayoutStyle, Track},
     view::View,
 };
 use zui::paint::{ImageLimits, ImageResource, Path};
+use zui::prelude::EditField;
 use zui::theme::TypeRole;
 use zui::types::{Color, Extent, Rect, Size};
 use zui::ui::Ui;
@@ -57,7 +59,7 @@ impl Extras {
             Message::Accordion(value) => self.accordion = value,
         }
     }
-    pub fn view<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+    pub fn view(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
         let families = ui.font_families();
         let note = "组合控件演示";
@@ -84,15 +86,16 @@ impl Extras {
             s.width = Dimension::Percent(1.0);
         })
         .build();
-        let tabs = ui.route(
-            |action| {
+        let scheme = ui.field(self.selection, Message::Select);
+        let tabs = scheme.route(
+            |value, action| {
                 TabsView::themed(
                     theme,
                     (1..=3)
                         .map(|n| TabOption::new(TabId(n), format!("方案 {n}")))
                         .collect(),
                     families.to_vec(),
-                    Some(TabId(self.selection)),
+                    Some(TabId(value)),
                     action,
                 )
                 .build(|id| {
@@ -103,7 +106,7 @@ impl Extras {
                 })
                 .unwrap()
             },
-            move |event: &TabChanged| Some(emit(Message::Select(event.selected.0))),
+            |event: &TabChanged| event.selected.0,
         );
         let mut image = ImageView::new(self.image.clone());
         image.fit = match self.selection {
@@ -141,68 +144,62 @@ impl Extras {
                 multi.multi_selection = Some(self.multi.clone());
                 View::new(multi)
             },
-            move |event: &ListMultiSelectionChanged| {
-                Some(emit(Message::Multi(event.selected.clone())))
-            },
+            move |event: &ListMultiSelectionChanged| Some(Message::Multi(event.selected.clone())),
         );
-        let expand = move |value| emit(Message::Expand(value));
-        let toggle = ui
-            .control(|action| {
-                ToggleButtonView::themed(
-                    theme,
-                    "显示详情",
-                    families.to_vec(),
-                    self.expanded,
-                    action,
-                )
+        let expanded = ui.field(self.expanded, Message::Expand);
+        let toggle = expanded
+            .editor(|value, action| {
+                ToggleButtonView::themed(theme, "显示详情", families.to_vec(), value, action)
             })
-            .on_value(expand)
             .styled(LayoutStyle {
                 padding: Edges::all(10.0),
                 ..Default::default()
             });
-        let switch = ui
-            .control(|action| SwitchView::themed(theme, self.expanded, action))
-            .on_value(expand);
-        let disclosure = ui.route(
-            |action| {
+        let switch = expanded.editor(|value, action| SwitchView::themed(theme, value, action));
+        let disclosure = expanded.route(
+            |value, action| {
                 DisclosureView::themed(
                     theme,
                     "Disclosure · 可从上方开关控制",
                     families.to_vec(),
-                    self.expanded,
+                    value,
                     action,
                 )
                 .build(|| ui.text(format!("详情内容 · 组合说明：{note}")))
             },
-            move |event: &DisclosureChanged| Some(expand(event.expanded)),
+            |event: &DisclosureChanged| event.expanded,
         );
-        let segmented = ui
-            .control(|action| {
+        let segmented = scheme.route(
+            |value, action| {
                 SegmentedControlView::themed(
                     theme,
                     (1..=3)
                         .map(|n| SegmentOption::new(SegmentId(n), format!("方案 {n}")))
                         .collect(),
                     families.to_vec(),
-                    Some(SegmentId(selection)),
+                    Some(SegmentId(value)),
                     action,
                 )
-            })
-            .on(move |event| emit(Message::Select(event.selected.0)));
-        let list = ui
-            .control(|action| {
-                ListBoxView::themed(
-                    theme,
-                    (1..=3)
-                        .map(|n| ListItem::new(ListItemId(n), format!("方案 {n}")))
-                        .collect(),
-                    families.to_vec(),
-                    Some(ListItemId(selection)),
-                    action,
-                )
-            })
-            .on(move |event| emit(Message::Select(event.selected.0)))
+                .into_view()
+            },
+            |event: &SegmentChanged| event.selected.0,
+        );
+        let list = scheme
+            .route(
+                |value, action| {
+                    ListBoxView::themed(
+                        theme,
+                        (1..=3)
+                            .map(|n| ListItem::new(ListItemId(n), format!("方案 {n}")))
+                            .collect(),
+                        families.to_vec(),
+                        Some(ListItemId(value)),
+                        action,
+                    )
+                    .into_view()
+                },
+                |event: &ListSelectionChanged| event.selected.0,
+            )
             .styled(LayoutStyle {
                 height: Dimension::Length(120.0),
                 ..Default::default()
@@ -229,7 +226,7 @@ impl Extras {
                 })
                 .unwrap()
             },
-            move |event: &AccordionChanged| Some(emit(Message::Accordion(event.expansion.clone()))),
+            move |event: &AccordionChanged| Some(Message::Accordion(event.expansion.clone())),
         );
         column([
             ui.text("ToggleButton / Switch / Disclosure：共享展开状态"),

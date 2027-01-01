@@ -177,7 +177,7 @@ impl State {
         select.placeholder = format!("自定义 {level:.0}%");
         select
     }
-    pub fn controls<M: 'static>(&self, ui: &Ui<'_, M>, emit: fn(Message) -> M) -> View {
+    pub fn controls(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
         let f = ui.font_families();
         let level = self.level;
@@ -200,8 +200,8 @@ impl State {
                 View::new(number).keyed("number-input")
             },
             ActionRoutes::default()
-                .on(move |event: &NumberChanged| emit(Message::Number(event.value)))
-                .on(move |_: &NumberRejected| emit(Message::InvalidNumber)),
+                .on(move |event: &NumberChanged| Message::Number(event.value))
+                .on(move |_: &NumberRejected| Message::InvalidNumber),
         );
         let secret = ui
             .control(|action| {
@@ -212,7 +212,7 @@ impl State {
                 secret.placeholder = "密码：按字素掩码，禁止复制和剪切".into();
                 secret
             })
-            .on_value(move |secret| emit(Message::Secret(secret)));
+            .on_value(Message::Secret);
         let menu_bar = MenuBarView::themed(
             theme,
             vec![MenuItem::new(MenuId(0), "菜单 / 右键菜单")],
@@ -223,7 +223,7 @@ impl State {
         let dialog = ui
             .control(|action| ButtonView::themed(theme, "打开确认弹窗", f.to_vec(), action))
             .keyed("dialog-trigger")
-            .on(move |_| emit(Message::Dialog));
+            .on(move |_| Message::Dialog);
         let tools = row([
             fixed(self.select(theme, f).build().keyed("preset-select"), 180.0),
             fixed(menu_bar.keyed("menu-trigger"), 180.0),
@@ -247,7 +247,7 @@ impl State {
                     action,
                 )
             })
-            .on_value(move |state| emit(Message::ReadOnly(state == CheckState::Checked)));
+            .on_value(move |state| Message::ReadOnly(state == CheckState::Checked));
         let inputs = row([fixed(secret, 360.0), read_only])
             .wrap(true)
             .gap_xy(16.0, 12.0)

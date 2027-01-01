@@ -45,13 +45,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             ..Default::default()
         },
         backend,
-        Editor {
-            model,
+        zui::desktop::MessageApplication::new(
+            Editor {
+                model,
+                status: "点击编辑区开始编辑".into(),
+                smoke,
+                deadline: None,
+            },
+            zui::theme::Theme::desktop_dark(),
             families,
-            status: "点击编辑区开始编辑".into(),
-            smoke,
-            deadline: None,
-        },
+            Editor::message,
+            Editor::view,
+        )
+        .on_window_event(Editor::update),
     )?;
     Ok(())
 }

@@ -221,3 +221,23 @@ impl ValueView for crate::ListBoxView {
         Some(Some(action.selected))
     }
 }
+
+impl zui_api::action::FieldEditor for crate::StepperView {
+    type Value = f64;
+    type Error = crate::InvalidStepperValue;
+    type Change = crate::StepperChanged;
+
+    fn build_for(
+        mut self,
+        value: f64,
+        action: ActionId,
+    ) -> Result<zui_api::view::View, Self::Error> {
+        self.value = value;
+        self.action = action;
+        self.build()
+    }
+
+    fn value_from(change: &Self::Change) -> Option<f64> {
+        Some(change.value)
+    }
+}

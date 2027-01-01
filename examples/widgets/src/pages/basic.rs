@@ -1,4 +1,5 @@
 use crate::app::Message;
+use zui::prelude::EditField;
 use zui::{
     api::{
         layout::{Dimension, Edges},
@@ -45,18 +46,14 @@ impl State {
             },
             TypeRole::Caption,
         );
-        let stepper = ui
-            .route(
-                |action| {
-                    let mut stepper =
-                        StepperView::themed(theme, families.to_vec(), self.level, range, action);
-                    stepper.display = Some(format!("{:.0}%", self.level));
-                    stepper
-                        .build()
-                        .expect("model level remains within the shared range")
-                },
-                |event: &StepperChanged| Some(Message::SetLevel(event.value)),
-            )
+        let level = ui.field(self.level, Message::SetLevel);
+        let stepper = level
+            .try_editor(|value, id| {
+                let mut spec = StepperView::themed(theme, families.to_vec(), value, range, id);
+                spec.display = Some(format!("{value:.0}%"));
+                spec
+            })
+            .expect("model level remains within the shared range")
             .keyed("level-stepper");
         column([
             View::new(title).keyed("title"),
@@ -113,9 +110,9 @@ impl State {
             row([
                 column([
                     ui.label(format!("设定值：{:.0}%", self.level), TypeRole::Caption),
-                    ui.control(|action| SliderView::themed(theme, range, self.level, action))
+                    level
+                        .editor(|value, id| SliderView::themed(theme, range, value, id))
                         .keyed("level")
-                        .on_value(Message::SetLevel)
                         .styled(zui::api::layout::LayoutStyle {
                             height: Dimension::Length(36.0),
                             padding: Edges::all(8.0),

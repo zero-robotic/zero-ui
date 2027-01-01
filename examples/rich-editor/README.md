@@ -16,6 +16,8 @@ cargo run -p rich-editor --no-default-features --features cpu --locked -- cpu
 - `src/lib.rs`：独立的 `MarkdownModel`，负责解析、序列化、位置映射和编辑事务。
 - `tests/projection.rs`：应用侧事务重放、过期请求、组合输入确认、撤销重做、跨段落粘贴与格式化。
 
+编辑器通过 `ui.control(...).on(Clone::clone)` 将类型化的编辑、状态和拒绝事件交给应用。
+
 应用在自己的快照上重放每个 `EditRequest`，验证后确认对应版本；正常编辑不改变 `session`。控件持有交互状态，应用持有存储与 Markdown 规则。本示例只直接依赖 `zui`，启用系统字体和剪贴板。
 
 ## 能力边界

@@ -88,6 +88,31 @@ ui.control(|action| SliderView::themed(&theme, range, settings.size, action))
 
 组合控件可使用 `ui.route(build, map)`，由构建闭包把动作标识交给原有组件。若同一个标识承载多种事件，可用 `ui.route_actions(build, ActionRoutes::default().on(...).on(...))` 为各类型分别注册转换。现有 `ViewApplication` 可以按页面使用 `MessageRoutes`，在 `view_committed` 中提交对应的路由，在处理动作时通过 `resolve` 取得消息。数据页展示了表格、树、分栏和多行输入的接入方式。 [数据页源码](../examples/widgets/src/pages/data.rs)
 
+### 控件联动与组件消息
+
+描述联动时，先确定字段由谁持有。普通 Rust 模型在视图中用 `ui.field(当前值, 修改消息)` 描述字段。多个编辑器复用这个描述，只读预览通过 `field.value()` 读取字段。一次输入只产生一次业务修改请求。下面的滑块和数值输入框共享同一范围和更新逻辑。
+
+```rust,ignore
+use zui::prelude::EditField;
+
+let level = ui.field(settings.level, Message::SetLevel);
+column([
+    level.editor(|value, id| SliderView::themed(ui.theme(), range, value, id)),
+    level.editor(|value, id| NumberInputView::themed(
+        ui.theme(), value, range, ui.font_families().to_vec(), id,
+    )),
+    ui.text(format!("当前值 {}", level.value())),
+]).build()
+```
+
+可复用的编辑器组只需接收 `&impl EditField<Value = T>`，调用方选择字段来源。响应式组件在创建阶段调用一次 `events.field(&property)` 或 `events.field(&form_field)`，在视图里同样调用 `editor`。字段从所属组件或表单读取最新值，按编辑器类型复用订阅。普通消息模型则由消息处理器决定是否接受修改。两种方式都复用控件的 `ValueView` 值提取规则，文本的提交或拒绝事件不会被当作新的字段值。构造可能失败的编辑器使用 `try_editor`，例如 Stepper 会返回范围校验错误。表单需要保留本地编辑草稿及取消语义时，继续使用下文的 `local_view`。
+
+普通消息模型的 `field.button(label, change)` 将当前视图展示的值传给 `change`，激活按钮时发送请求值。计数器和仪表盘分别用它表达加一和切换采样。需要接管窗口事件或离屏绘制时，可以用 `MessageApplication::new(...).on_window_event(...)` 装配同一套类型化消息路由。窗口回调负责处理关闭事件。
+
+当页签、列表等组合控件各自使用专用 ID 时，`field.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
+
+子页面使用自己的消息类型，例如 `Settings::view(&self, ui: &Ui<'_, SettingsMessage>)`。父页面在组合处写 `ui.map(Message::Settings, |ui| settings.view(ui))`。页面里的按钮、字段编辑和组合控件事件会通过这一个转换进入父页面。循环中重复挂载同一个子组件时，使用 `ui.scoped(item.id, ...)` 并为子视图设置对应的稳定 Key。
+
 ### 状态归属和访问权限
 
 - 控件持有 hover、光标、选择区、IME 和临时编辑草稿等内部状态。
@@ -105,17 +130,16 @@ ui.control(|action| SliderView::themed(&theme, range, settings.size, action))
 
 ```rust,ignore
 let size = scope.property(18.0);
-let slider = events.binding::<SliderView>(&size);
-let number = events.binding::<NumberInputView>(&size);
+let editors = events.field(&size);
 
 // 在 view 中：
-slider.view(|value, action| SliderView::themed(&theme, range, value, action));
-number.view(|value, action| NumberInputView::themed(&theme, value, range, families, action));
+editors.editor(|value, action| SliderView::themed(&theme, range, value, action));
+editors.editor(|value, action| NumberInputView::themed(&theme, value, range, families, action));
 ```
 
 绑定的属性是初始值和后续值的唯一来源。控件请求经既有动作队列写入属性，下一次准备视图时读回。没有“控件 A 监听 B，B 再写 A”的双向回调环。
 
-公共契约 `ActionView` 描述主要动作类型，`ValueView` 描述可控值和哪些动作请求修改它。当前按钮、滑块、数值输入、复选框、开关、切换按钮、单选组与文本输入已接入相应契约。第三方控件也能自行实现这些契约，核心无需注册或识别其类型。带显式构建错误的 Stepper，以及复合控件的弹层和多个动作，继续使用原有公开构建/动作接口，不隐藏它们的错误处理。
+公共契约 `ActionView` 描述主要动作类型，`ValueView` 描述可控值和哪些动作请求修改它。当前按钮、滑块、数值输入、复选框、开关、切换按钮、单选组与文本输入已接入相应契约。第三方控件也能自行实现这些契约，核心无需注册或识别其类型。实现了 `ValueView` 的第三方控件会自动接入字段接口。Stepper 通过 `FieldEditor` 保留构建错误，调用方用 `try_editor` 处理。弹层开启、提交、拒绝等业务动作可以通过类型化消息单独处理。
 
 数值输入中的 `-` 等未完成/无效文本留在控件内部，只有合法提交改变属性。文本输入的 Changed 更新绑定，Submitted / Rejected 不被误当作新值。若提交需要触发业务操作，可注册类型化事件处理器并明确区分动作。
 

@@ -44,6 +44,11 @@ fn typed_counter_activates_with_the_keyboard_draws_and_closes() {
             .redraw
     );
     assert_eq!(*host.model().state(), 1);
+    host.update(key(Key::Space, true), metrics, Duration::ZERO)
+        .unwrap();
+    host.update(key(Key::Space, false), metrics, Duration::ZERO)
+        .unwrap();
+    assert_eq!(*host.model().state(), 2);
     let mut scene = Scene::new();
     host.draw_frame(&mut scene, metrics, Duration::ZERO)
         .unwrap();

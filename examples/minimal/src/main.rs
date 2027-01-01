@@ -2,19 +2,15 @@
 use std::error::Error;
 use zui::{prelude::*, ui::Ui, widgets::column};
 
-#[derive(Clone, Copy)]
-enum Message {
-    Increment,
+fn update(count: &mut u64, value: u64) {
+    *count = value;
 }
 
-fn update(count: &mut u64, _: Message) {
-    *count = count.saturating_add(1);
-}
-
-fn view(count: &u64, ui: &Ui<'_, Message>) -> View {
+fn view(count: &u64, ui: &Ui<'_, u64>) -> View {
+    let count = ui.field(*count, std::convert::identity);
     column([
-        ui.heading(format!("点击次数：{count}")),
-        ui.button("加一", Message::Increment),
+        ui.heading(format!("点击次数：{}", count.value())),
+        count.button("加一", |n| n.saturating_add(1)),
     ])
     .padding(24.0)
     .gap(16.0)

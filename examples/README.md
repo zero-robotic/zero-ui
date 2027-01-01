@@ -7,20 +7,20 @@
 | 入门 | [minimal](minimal/README.md) | 窗口、状态、事件与视图 | `cargo run -p minimal --locked` |
 | 控件查询 | [widgets](widgets/README.md) | 控件、状态绑定、后台任务和图表监控 | `cargo run -p widgets --locked` |
 | 完整应用 | [rich-editor](rich-editor/README.md) | 编辑事务、文档版本与 Markdown 投影 | `cargo run -p rich-editor --locked` |
-| 扩展集成 | [custom-widget](custom-widget/README.md) | 最小公共 Widget/Painter 契约 | 库示例，按 README 运行集成测试 |
+| 扩展集成 | [custom-widget](custom-widget/README.md) | 自定义仪表与滑块共享一个字段 | `cargo run -p custom-widget --example linked --locked` |
 | 扩展集成 | [opengl](opengl/README.md) | 原生 GL 内容与资源生命周期 | `cargo run -p opengl --locked` |
 
 ## 运行约定
 
-`minimal` 默认只构建 GPU，其他窗口示例默认构建 CPU/GPU，运行时省略后端参数使用 GPU。所有窗口示例都支持仅构建并运行 CPU 后端：
+`minimal` 默认只构建 GPU，`custom-widget --example linked` 使用 CPU。`widgets`、`rich-editor` 和 `opengl` 默认构建 CPU/GPU，运行时省略后端参数使用 GPU。所有窗口示例都支持仅构建并运行 CPU 后端：
 
 ```sh
 cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 ```
 
-替换包名即可运行其他窗口示例。OpenGL 即使使用 CPU 合成也需要原生 GL 环境。桌面会话需要已安装字体；系统字体按需加载，不嵌入仓库字体。中文内容需要中文字体；Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
+同一命令也适用于 `minimal`、`rich-editor` 和 `opengl`。OpenGL 即使使用 CPU 合成也需要原生 GL 环境。桌面会话需要已安装字体；系统字体按需加载，不嵌入仓库字体。中文内容需要中文字体；Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
 
-除 `minimal` 外，窗口示例均支持 `--smoke-ms <毫秒>` 自动退出：
+`widgets`、`rich-editor` 和 `opengl` 支持 `--smoke-ms <毫秒>` 自动退出：
 
 ```sh
 cargo run -p widgets --no-default-features --features cpu --locked -- cpu --page bindings --smoke-ms 2000

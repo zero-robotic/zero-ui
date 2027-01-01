@@ -10,7 +10,7 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 默认使用 GPU。点击“加一”更新计数；Tab 聚焦按钮，Space/Enter 激活，点击窗口关闭按钮退出。
 
 1. `main` 选择后端，用 `Desktop::application` 设定初始计数并启动窗口。
-2. `view` 根据计数构建标题和按钮。点击按钮会发出 `Message::Increment`。
+2. `view` 根据计数构建标题和按钮。标题通过 `count.value()` 读取字段，按钮通过 `count.button("加一", ...)` 请求下一个计数。
 3. `update` 更新普通 Rust 状态，宿主重新描述界面并刷新计数。
 
 更多控件及共享状态的接入方式见 [应用状态与绑定](../../docs/guide.md#state)。

@@ -11,5 +11,8 @@ zui-api.workspace = true
 zui-paint.workspace = true
 zui-types.workspace = true
 
+[dev-dependencies]
+zui = { workspace = true, features = ["cpu"] }
+
 [lints]
 workspace = true

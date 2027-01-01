@@ -11,6 +11,8 @@ cargo run -p opengl --no-default-features --features cpu --locked -- cpu --smoke
 
 即使选择 CPU 合成，也需要原生 OpenGL 环境。此示例面向渲染扩展；入门请先阅读 [minimal](../minimal/README.md)。接口和限制见 [OpenGL 文档](../../docs/guide.md#opengl)。
 
+暂停按钮通过 `ui.field` 读取当前刷新状态并请求切换，重绘按钮发送独立命令。`MessageApplication` 处理控件消息，窗口回调负责缩放和定时退出。
+
 窗口由 `zui::desktop::Desktop` 装配，GL 扩展来自独立的 `zui-opengl`。`zui-render-cpu` 和 `png` 仅用于本示例的快照导出路径。默认构建 CPU/GPU，省略运行参数使用 GPU。
 
 导出快照仍需要可用的原生 GL 环境：

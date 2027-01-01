@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::Arc;
+use zui::{desktop::MessageApplication, theme::Theme, ui::MessageRoutes};
 #[test]
 fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     let mut text = zui_text::ParleyText::default();
@@ -8,7 +9,7 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
             include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
-    let mut model = Demo::new(families).unwrap();
+    let mut model = Demo::new().unwrap();
     let metrics = WindowMetrics {
         extent: zui::types::Extent::new(1100, 800),
         scale: 1.0,
@@ -16,10 +17,12 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     };
     model.set_active(true, Duration::ZERO);
     model.update(WindowEvent::Resumed, metrics, Duration::ZERO);
-    let mut tree = zui_core::Tree::from_view(model.view(), Default::default()).unwrap();
+    let routes = MessageRoutes::default();
+    let view = |model: &Demo| routes.view(&Theme::dashboard(), &families, |ui| model.view(ui));
+    let mut tree = zui_core::Tree::from_view(view(&model), Default::default()).unwrap();
     for message in [Message::Running(false), Message::Bias(20.0)] {
         assert!(model.message(message).rebuild);
-        tree.reconcile(model.view()).unwrap();
+        tree.reconcile(view(&model)).unwrap();
         for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
             tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
                 .unwrap();
@@ -32,7 +35,7 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     assert_eq!(model.history.len(), 17);
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1));
     assert_eq!(model.history.len(), 17);
-    model.message(Message::Toggle);
+    model.message(Message::Running(!model.running));
     assert!(model.running);
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1));
     model.update(WindowEvent::Wake, metrics, Duration::from_secs(1) + PERIOD);
@@ -42,7 +45,7 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
 
 #[test]
 fn leaving_page_stops_sampling_and_reentry_respects_pause() {
-    let mut model = Demo::new(Vec::new()).unwrap();
+    let mut model = Demo::new().unwrap();
     let metrics = WindowMetrics {
         extent: zui::types::Extent::new(800, 600),
         scale: 1.0,
@@ -80,7 +83,7 @@ fn metrics() -> WindowMetrics {
 }
 #[test]
 fn sampling_deadlines_pause_resume_occlusion_and_late_events_are_bounded() {
-    let mut model = Demo::new(Vec::new()).unwrap();
+    let mut model = Demo::new().unwrap();
     let metrics = metrics();
     model.set_active(true, Duration::ZERO);
     let action = model.update(WindowEvent::Resumed, metrics, Duration::ZERO);
@@ -103,7 +106,13 @@ fn sampling_deadlines_pause_resume_occlusion_and_late_events_are_bounded() {
     );
     assert_eq!(model.ticks, 18);
     let old = model.series.clone();
-    assert!(model.message(Message::Toggle).window.wake_at.is_none());
+    assert!(
+        model
+            .message(Message::Running(!model.running))
+            .window
+            .wake_at
+            .is_none()
+    );
     assert!(
         !model
             .update(WindowEvent::Wake, metrics, late + PERIOD)
@@ -111,7 +120,10 @@ fn sampling_deadlines_pause_resume_occlusion_and_late_events_are_bounded() {
     );
     assert_eq!(model.series, old);
     assert_eq!(
-        model.message(Message::Toggle).window.wake_at,
+        model
+            .message(Message::Running(!model.running))
+            .window
+            .wake_at,
         Some(Duration::ZERO)
     );
     let now = late + Duration::from_secs(30);
@@ -147,9 +159,18 @@ fn host_button_round_trip_keeps_focus_and_resized_dashboard_lays_out() {
         .unwrap();
     let mut host = WidgetHost::new(
         {
-            let mut model = Demo::new(families).unwrap();
+            let mut model = Demo::new().unwrap();
             model.set_active(true, Duration::ZERO);
-            model
+            MessageApplication::new(
+                model,
+                Theme::dashboard(),
+                families,
+                |model: &mut Demo, message| {
+                    model.message(message);
+                },
+                Demo::view,
+            )
+            .on_window_event(Demo::update)
         },
         zui_layout::TaffyLayout::default(),
         text,
@@ -178,19 +199,19 @@ fn host_button_round_trip_keeps_focus_and_resized_dashboard_lays_out() {
         .unwrap();
     host.draw(&mut Scene::new(), metrics, Duration::ZERO)
         .unwrap();
-    assert!(!host.model().running);
+    assert!(!host.model().state().running);
     assert_eq!(host.tree().focused(), button);
-    let ticks = host.model().ticks;
+    let ticks = host.model().state().ticks;
     host.update(WindowEvent::Wake, metrics, Duration::from_secs(1))
         .unwrap();
-    assert_eq!(host.model().ticks, ticks);
+    assert_eq!(host.model().state().ticks, ticks);
     host.update(key(Key::Enter), metrics, Duration::from_secs(1))
         .unwrap();
     host.update(WindowEvent::Wake, metrics, Duration::from_secs(1))
         .unwrap();
     host.update(WindowEvent::Wake, metrics, Duration::from_millis(1250))
         .unwrap();
-    assert_eq!(host.model().ticks, ticks + 1);
+    assert_eq!(host.model().state().ticks, ticks + 1);
     let narrow = WindowMetrics {
         extent: Extent::new(320, 260),
         ..metrics

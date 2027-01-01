@@ -97,19 +97,15 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 ```rust,ignore
 use zui::{prelude::*, widgets::column};
 
-#[derive(Clone, Copy)]
-enum Message {
-    Increment,
-}
-
 Desktop::application(0_u64)
     .title("ZUI · 最小计数器")
     .size(360.0, 180.0)
-    .update(|count, Message::Increment| *count = count.saturating_add(1))
+    .update(|count, value| *count = value)
     .view(|count, ui| {
+        let count = ui.field(*count, std::convert::identity);
         column([
-            ui.heading(format!("点击次数：{count}")),
-            ui.button("加一", Message::Increment),
+            ui.heading(format!("点击次数：{}", count.value())),
+            count.button("加一", |n| n.saturating_add(1)),
         ])
         .padding(24.0)
         .gap(16.0)

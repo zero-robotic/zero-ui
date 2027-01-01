@@ -2,27 +2,23 @@
 mod views;
 use std::time::Duration;
 use zui::api::{
-    action::ActionEvent,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui::app::{ViewAction, ViewApplication};
+use zui::app::ViewAction;
 use zui::extras::charts::{ChartRange, SparklineHistory, SparklineSeries, SparklineView};
 use zui::extras::dashboard::{DashboardPanelView, MetricCardView, MetricChange, MetricTone};
 use zui::platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui::theme::Theme;
+use zui::prelude::EditField;
 use zui::types::Size;
-use zui::ui::{MessageRoutes, Ui};
+use zui::ui::Ui;
 use zui::widgets::{
-    ButtonView, NumericRange, ProgressBarView, ProgressValue, SliderView, SwitchView, column, row,
+    NumericRange, ProgressBarView, ProgressValue, SliderView, SwitchView, column, row,
 };
 const PERIOD: Duration = Duration::from_millis(250);
 const CAPACITY: usize = 120;
 pub(crate) struct Demo {
     active: bool,
-    pub(crate) light: bool,
-    families: Vec<String>,
-    routes: MessageRoutes<Message>,
     history: SparklineHistory,
     series: SparklineSeries,
     running: bool,
@@ -33,7 +29,7 @@ pub(crate) struct Demo {
     next: Option<Duration>,
 }
 impl Demo {
-    pub(crate) fn new(families: Vec<String>) -> Result<Self, zui::extras::charts::HistoryError> {
+    pub(crate) fn new() -> Result<Self, zui::extras::charts::HistoryError> {
         let mut history = SparklineHistory::new(CAPACITY)?;
         for index in 0..16 {
             history.push(Some(sample(index)))?;
@@ -41,9 +37,6 @@ impl Demo {
         let series = history.snapshot();
         Ok(Self {
             active: false,
-            light: false,
-            families,
-            routes: MessageRoutes::default(),
             history,
             series,
             running: true,
@@ -53,9 +46,6 @@ impl Demo {
             value: sample(15),
             next: None,
         })
-    }
-    pub(crate) fn retire_routes(&mut self) {
-        self.routes.clear();
     }
     pub(crate) fn set_active(&mut self, active: bool, elapsed: Duration) {
         self.active = active;
@@ -82,34 +72,12 @@ fn sample(tick: u64) -> f64 {
         }
 }
 pub(crate) enum Message {
-    Toggle,
     Running(bool),
     Bias(f64),
 }
-impl ViewApplication for Demo {
-    type Message = Message;
-    fn view(&self) -> View {
-        let theme = if self.light {
-            Theme::desktop_light()
-        } else {
-            Theme::dashboard()
-        };
-        self.routes
-            .view(&theme, &self.families, |ui| self.dashboard_view(ui))
-    }
-    fn view_committed(&mut self) {
-        self.routes.commit();
-    }
-    fn map_action_with_tree(
-        &self,
-        event: &ActionEvent,
-        tree: &zui::app::ViewContext<'_>,
-    ) -> Option<Message> {
-        self.routes.resolve(event, tree)
-    }
-    fn message(&mut self, message: Message) -> ViewAction {
+impl Demo {
+    pub(crate) fn message(&mut self, message: Message) -> ViewAction {
         match message {
-            Message::Toggle => self.running = !self.running,
             Message::Running(value) => self.running = value,
             Message::Bias(value) => {
                 self.bias = value;
@@ -122,7 +90,12 @@ impl ViewApplication for Demo {
         self.next = (self.active && self.running && !self.occluded).then_some(Duration::ZERO);
         self.response(true)
     }
-    fn update(&mut self, event: WindowEvent, _: WindowMetrics, elapsed: Duration) -> ViewAction {
+    pub(crate) fn update(
+        &mut self,
+        event: WindowEvent,
+        _: WindowMetrics,
+        elapsed: Duration,
+    ) -> ViewAction {
         match event {
             WindowEvent::Occluded(true) => {
                 self.occluded = true;

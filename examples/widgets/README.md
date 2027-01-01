@@ -22,7 +22,7 @@ cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 
 `src/main.rs` 处理运行参数，`src/app.rs` 协调消息和窗口生命周期，`src/app/views.rs` 构建导航、主题入口和当前页面。`src/pages/` 按演示主题保存状态和视图；布局与控件联动页刻意展示同页共享状态，其他分类不读取这些状态。
 
-导航、主题切换和普通页面共用展厅的 `MessageRoutes`。基础控件页用 `.on_value` 接收控件的值变更，组合控件页用 `ui.route` 接入由多个子控件组成的视图。高级交互页用 `ui.route_actions` 分别处理同一页签控件的选择、关闭和排序请求。弹出层继续通过宿主读取触发控件的位置。
+导航、主题切换和普通页面共用展厅的 `MessageRoutes`。基础控件页用 `ui.field` 让滑块和步进器共享业务字段。子页面定义各自的消息，展厅在组合页面时用 `ui.map` 接入。高级交互页用 `ui.route_actions` 分别处理同一页签控件的选择、关闭和排序请求。弹出层继续通过宿主读取触发控件的位置。
 
 表单页的文件选择器用 `ActionRoutes::filter_map` 处理文件名变更，点击保存才产生文件保存请求。菜单弹窗页用两种载荷区分数值确认和拒绝。监控页的滑块、开关和暂停按钮直接发出类型化消息，定时采样仍由监控模型负责。
 
@@ -51,7 +51,7 @@ cargo run -p widgets --no-default-features --features cpu --locked -- cpu --page
 
 原 `dashboard` 示例已合并到此页，显示本地模拟数据，不连接外部服务。指标卡、进度和趋势每 250 ms 同步一次；暂停后仍可手动调整负载偏移。历史最多保留 120 个槽位，迟到采样显示缺测，不进行无限追赶。
 
-离开页面或窗口遮挡时停止采样，返回时按当前时间继续；用户手动暂停的状态会保留。采样与消息位于 `src/pages/dashboard.rs`，视图与回归测试位于同名子目录。
+采样开关和暂停按钮共用一个 `running` 字段，仪表盘通过 `ui.map` 将消息交给展厅。离开页面或窗口遮挡时停止采样，返回时按当前时间继续；用户手动暂停的状态会保留。采样与消息位于 `src/pages/dashboard.rs`，视图与回归测试位于同名子目录。
 
 ```sh
 cargo run -p widgets --locked -- cpu --page dashboard

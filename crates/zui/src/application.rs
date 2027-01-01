@@ -109,14 +109,13 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View>
             #[cfg(not(feature = "system-fonts"))]
             None => Vec::new(),
         };
-        let application = MessageApplication {
-            theme: self.settings.theme.clone(),
+        let application = MessageApplication::new(
+            self.state,
+            self.settings.theme.clone(),
             families,
-            state: self.state,
-            update: self.update,
-            view: self.view,
-            routes: MessageRoutes::default(),
-        };
+            self.update,
+            self.view,
+        );
         Ok((self.settings, application))
     }
 
@@ -141,9 +140,45 @@ pub struct MessageApplication<S, M, U, V> {
     update: U,
     view: V,
     routes: MessageRoutes<M>,
+    window_event: fn(&mut S, WindowEvent, WindowMetrics, Duration) -> ViewAction,
+    background: crate::types::Color,
 }
 
 impl<S, M, U, V> MessageApplication<S, M, U, V> {
+    /// Assemble a routed model for an existing desktop, test host or custom driver.
+    pub fn new(state: S, theme: Theme, families: Vec<String>, update: U, view: V) -> Self {
+        Self {
+            state,
+            theme,
+            families,
+            update,
+            view,
+            routes: MessageRoutes::default(),
+            background: crate::types::Color::BLACK,
+            window_event: |_, event, _, _| {
+                if event == WindowEvent::CloseRequested {
+                    ViewAction::exit()
+                } else {
+                    ViewAction::default()
+                }
+            },
+        }
+    }
+
+    /// Replace default close handling with the model's window lifecycle handler.
+    pub fn on_window_event(
+        mut self,
+        handler: fn(&mut S, WindowEvent, WindowMetrics, Duration) -> ViewAction,
+    ) -> Self {
+        self.window_event = handler;
+        self
+    }
+
+    pub fn background_color(mut self, color: crate::types::Color) -> Self {
+        self.background = color;
+        self
+    }
+
     pub fn state(&self) -> &S {
         &self.state
     }
@@ -173,11 +208,16 @@ impl<S, M: 'static, U: Fn(&mut S, M), V: Fn(&S, &Ui<'_, M>) -> View> ViewApplica
         ViewAction::rebuild()
     }
 
-    fn update(&mut self, event: WindowEvent, _: WindowMetrics, _: Duration) -> ViewAction {
-        if event == WindowEvent::CloseRequested {
-            ViewAction::exit()
-        } else {
-            ViewAction::default()
-        }
+    fn update(
+        &mut self,
+        event: WindowEvent,
+        metrics: WindowMetrics,
+        elapsed: Duration,
+    ) -> ViewAction {
+        (self.window_event)(&mut self.state, event, metrics, elapsed)
+    }
+
+    fn background(&self) -> crate::types::Color {
+        self.background
     }
 }

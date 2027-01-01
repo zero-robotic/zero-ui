@@ -1,6 +1,8 @@
 //! Optional state-driven application adapter. Core and controls only see the
 //! existing View and opaque action contracts.
 mod events;
+mod field;
+pub use field::{FieldSource, ReactiveField};
 mod form;
 mod tasks;
 pub use tasks::{PostError, TaskSender, Tasks};

@@ -50,6 +50,7 @@ DEV_ONLY = {
     name: {"zui-app", "zui-core", "zui-layout", "zui-text"}
     for name in ("minimal", "widgets")
 }
+DEV_ONLY["custom-widget"] = {"zui"}
 
 
 def selected_dependencies(package, features=()):

@@ -6,6 +6,12 @@
 
 `MeterView` 提供独立的声明式属性描述，构造时校验数值，分别实现 `ViewSpec::build` 和 `update`。应用可用 `View::new(MeterView::new(value, foreground, background)?)` 生成描述，再设置 Key 和布局样式，通过 `Tree::reconcile` 更新。重新生成描述不会重新创建已有兼容控件，详见 [View 协调规则](../../docs/internals.md#runtime)。
 
+在可运行的 `examples/linked.rs` 中，滑块通过 `level.editor(...)` 写入字段，Meter 通过 `level.value()` 读取同一个值。拖动滑块或用方向键调节可以看到填充宽度同步变化。桌面宿主仅作为开发依赖引入。
+
+```sh
+cargo run -p custom-widget --example linked --locked
+```
+
 上层完整装配与验证位于 `tools/render-check/tests/custom_widget.rs`，包含真实像素断言和跳过重新布局的检查：
 
 ```sh

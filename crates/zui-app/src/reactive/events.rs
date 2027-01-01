@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 use zui_api::{
-    action::{ActionEvent, ActionId, ActionView, ValueView},
+    action::{ActionEvent, ActionId, ActionView, FieldEditor, ValueView},
     view::View,
 };
 use zui_state::{Disposal, Property, Scope, ScopeToken};
@@ -14,9 +14,14 @@ use zui_state::{Disposal, Property, Scope, ScopeToken};
 /// Stable typed route. The final clone dropping disconnects its handler;
 /// disposing its scope disconnects it even if stale handles remain elsewhere.
 pub struct Event<T> {
-    id: ActionId,
-    subscription: Rc<Subscription>,
+    pub(super) connection: Connection,
     marker: PhantomData<fn(T)>,
+}
+
+#[derive(Clone)]
+pub(super) struct Connection {
+    pub(super) id: ActionId,
+    _subscription: Rc<Subscription>,
 }
 struct Subscription {
     disconnect: Rc<dyn Fn()>,
@@ -30,20 +35,19 @@ impl Drop for Subscription {
 impl<T> Clone for Event<T> {
     fn clone(&self) -> Self {
         Self {
-            id: self.id,
-            subscription: self.subscription.clone(),
+            connection: self.connection.clone(),
             marker: PhantomData,
         }
     }
 }
 impl<T> Event<T> {
     pub fn id(&self) -> ActionId {
-        self.id
+        self.connection.id
     }
     /// Build a spec whose primary action payload matches this route.
     pub fn view<V: ActionView<Action = T>>(&self, build: impl FnOnce(ActionId) -> V) -> View {
-        let mut spec = build(self.id);
-        spec.set_action(self.id);
+        let mut spec = build(self.id());
+        spec.set_action(self.id());
         spec.into_view()
     }
 }
@@ -64,11 +68,7 @@ impl<V: ValueView> Clone for Binding<V> {
 }
 impl<V: ValueView> Binding<V> {
     pub fn view(&self, build: impl FnOnce(V::Value, ActionId) -> V) -> View {
-        let value = self.property.get();
-        let mut spec = build(value.clone(), self.event.id());
-        spec.set_value(value);
-        spec.set_action(self.event.id());
-        spec.into_view()
+        V::describe(self.property.get(), self.event.id(), build).expect("infallible value view")
     }
 }
 
@@ -113,16 +113,9 @@ impl<M: 'static> Events<M> {
         self.registry.handlers.borrow().len()
     }
     pub fn binding<V: ValueView>(&self, property: &Property<V::Value>) -> Binding<V> {
-        let target = property.clone();
-        let event = self.on(move |_, action: &V::Action| {
-            if let Some(value) = V::requested_value(action) {
-                let _ = target.set(value);
-            }
-            ViewAction::default()
-        });
         Binding {
             property: property.clone(),
-            event,
+            event: self.field_event::<V, _>(property),
         }
     }
     pub fn on<T: 'static>(&self, handler: impl Fn(&mut M, &T) -> ViewAction + 'static) -> Event<T> {
@@ -156,12 +149,14 @@ impl<M: 'static> Events<M> {
         let cleanup = disconnect.clone();
         let disposal = self.scope.on_dispose(move || cleanup());
         Event {
-            id,
+            connection: Connection {
+                id,
+                _subscription: Rc::new(Subscription {
+                    disconnect,
+                    _disposal: disposal,
+                }),
+            },
             marker: PhantomData,
-            subscription: Rc::new(Subscription {
-                disconnect,
-                _disposal: disposal,
-            }),
         }
     }
     pub fn bind<T: 'static, V: Clone + PartialEq + 'static>(
