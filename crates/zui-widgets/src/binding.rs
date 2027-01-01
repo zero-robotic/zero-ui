@@ -241,3 +241,40 @@ impl zui_core::api::action::FieldEditor for crate::StepperView {
         Some(change.value)
     }
 }
+
+impl ActionView for crate::ColorPickerView {
+    type Action = crate::ColorChanged;
+    fn set_action(&mut self, id: ActionId) {
+        self.action = id;
+    }
+    fn into_view(self) -> zui_core::api::view::View {
+        self.build()
+    }
+}
+impl ValueView for crate::ColorPickerView {
+    type Value = zui_render::types::Color;
+    fn set_value(&mut self, value: Self::Value) {
+        self.color = value;
+    }
+    fn requested_value(action: &Self::Action) -> Option<Self::Value> {
+        Some(action.color)
+    }
+}
+
+impl zui_core::api::action::FieldEditor for crate::TimePickerView {
+    type Value = crate::Time;
+    type Change = crate::TimeChanged;
+    type Error = crate::DateError;
+    fn build_for(
+        mut self,
+        value: Self::Value,
+        id: ActionId,
+    ) -> Result<zui_core::api::view::View, Self::Error> {
+        self.time = value;
+        self.editor.action = id;
+        self.build()
+    }
+    fn value_from(change: &Self::Change) -> Option<Self::Value> {
+        Some(change.time)
+    }
+}

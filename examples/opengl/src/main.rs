@@ -42,8 +42,10 @@ impl Demo {
             .style(|s| s.padding = Edges::all(6.0))
             .build(),
             row([
-                ui.field(running, Message::Running)
-                    .button(if running { "暂停" } else { "继续" }, |v| !v),
+                ui.button(
+                    if running { "暂停" } else { "继续" },
+                    Message::Running(!running),
+                ),
                 ui.button("重绘", Message::Redraw),
             ])
             .gap_xy(8.0, 0.0)

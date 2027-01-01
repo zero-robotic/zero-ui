@@ -23,9 +23,11 @@ impl VirtualList {
             None
         };
         let mut changed = false;
+        let mut reclaimed = false;
         let mut first = None;
         let mut jump_measured = false;
-        for child in children {
+        let mut pending = children.iter();
+        while let Some(child) = pending.next() {
             let Some(tag) = child
                 .tag
                 .filter(|tag| tag.revision == self.measurement_generation)
@@ -41,6 +43,19 @@ impl VirtualList {
             let height = child.layout.bounds.size.height;
             match index.update(row, height) {
                 Ok(update) => changed |= update,
+                Err(crate::virtualization::Error::BudgetExceeded) if !reclaimed => {
+                    // Discard distant measurements under pressure and replay only
+                    // currently realized rows. Never retry an oversized window.
+                    reclaimed = true;
+                    *index = self
+                        .properties
+                        .sizes
+                        .build_index(self.properties.gap, self.properties.index_limits)
+                        .map_err(|_| LayoutError::BudgetExceeded)?;
+                    changed = true;
+                    pending = children.iter();
+                    continue;
+                }
                 Err(_) => {
                     // Earlier updates may have succeeded. Rebuild from estimates
                     // before retrying, and reject old tags from this failed pass.

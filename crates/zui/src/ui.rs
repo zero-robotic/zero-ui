@@ -1,8 +1,10 @@
 //! Typed control composition for message-driven and reactive views.
 mod controls;
+mod style;
+pub use style::LayoutExt;
 mod reactive;
 pub use controls::Controls;
-pub use reactive::{Field, ReactiveUi};
+pub use reactive::{Button, Editor, Label, ReactiveUi, TableEditor};
 use std::panic::Location;
 use zui_core::api::{
     action::{ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction},
@@ -10,7 +12,7 @@ use zui_core::api::{
 };
 use zui_desktop::app::{ViewContext, messages::MessageBuilder};
 use zui_widgets::theme::Theme;
-use zui_widgets::{ButtonActivated, ButtonView, NumericRange, TabsError};
+use zui_widgets::{ButtonActivated, ButtonView};
 
 /// Typed routes for a view owned by an existing ViewApplication. Use one
 /// instance per independently rebuilt view. Each description replaces that
@@ -143,12 +145,12 @@ impl<'a, M: 'static> Ui<'a, M> {
     }
 
     /// Describe one model field once and share it among independently routed editors.
-    pub fn field<T, F: Fn(T) -> M + Clone + 'static>(
+    pub fn binding<T, F: Fn(T) -> M + Clone + 'static>(
         &self,
         value: T,
         on_edit: F,
-    ) -> MessageField<'_, T, M, F> {
-        MessageField {
+    ) -> Binding<'_, T, M, F> {
+        Binding {
             ui: self,
             value,
             on_edit,
@@ -231,17 +233,13 @@ impl<M: 'static, C: ValueView, B: FnOnce(ActionId) -> C> Control<'_, M, B> {
 }
 
 /// A snapshot and its typed edit message, valid for this view description.
-pub struct MessageField<'a, T, M, F> {
+pub struct Binding<'a, T, M, F> {
     ui: &'a Ui<'a, M>,
     value: T,
     on_edit: F,
 }
 
-impl<T: Clone + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static> MessageField<'_, T, M, F> {
-    pub fn display(&self, format: impl FnOnce(T) -> String) -> View {
-        self.ui.text(format(self.value.clone()))
-    }
-
+impl<T: Clone + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static> Binding<'_, T, M, F> {
     /// Bind a composite view whose event uses a control-specific representation.
     #[track_caller]
     pub fn route<E: 'static>(
@@ -255,20 +253,10 @@ impl<T: Clone + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static> MessageFie
             move |event| Some(on_edit(requested(event))),
         )
     }
-
-    /// A button requesting a new value based on the displayed field snapshot.
-    #[track_caller]
-    pub fn button(&self, label: impl Into<String>, change: impl Fn(T) -> T + 'static) -> View {
-        let value = self.value.clone();
-        let on_edit = self.on_edit.clone();
-        self.ui
-            .control(|id| ButtonView::themed(self.ui.theme, label, self.ui.families.to_vec(), id))
-            .on(move |_| on_edit(change(value.clone())))
-    }
 }
 
 impl<T: Clone + PartialEq + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static> EditField
-    for MessageField<'_, T, M, F>
+    for Binding<'_, T, M, F>
 {
     type Value = T;
 
@@ -293,56 +281,5 @@ impl<T: Clone + PartialEq + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static
                     .map(&on_edit)
             },
         )
-    }
-}
-
-impl<M: 'static, F: Fn(bool) -> M + Clone + 'static> MessageField<'_, bool, M, F> {
-    #[track_caller]
-    pub fn checkbox(&self, label: impl Into<String>) -> View {
-        self.ui.controls.checkbox(label, self)
-    }
-    #[track_caller]
-    pub fn toggle(&self, label: impl Into<String>) -> View {
-        self.ui.controls.toggle(label, self)
-    }
-    #[track_caller]
-    pub fn switch(&self) -> View {
-        self.ui.controls.switch(self)
-    }
-}
-impl<M: 'static, F: Fn(f64) -> M + Clone + 'static> MessageField<'_, f64, M, F> {
-    #[track_caller]
-    pub fn slider(&self, range: NumericRange) -> View {
-        self.ui.controls.slider(self, range)
-    }
-    #[track_caller]
-    pub fn number_input(&self, range: NumericRange) -> View {
-        self.ui.controls.number_input(self, range)
-    }
-}
-impl<M: 'static, F: Fn(String) -> M + Clone + 'static> MessageField<'_, String, M, F> {
-    #[track_caller]
-    pub fn text_input(&self, placeholder: impl Into<String>) -> View {
-        self.ui.controls.text_input(self, placeholder)
-    }
-}
-impl<M: 'static, F: Fn(u64) -> M + Clone + 'static> MessageField<'_, u64, M, F> {
-    #[track_caller]
-    pub fn segmented(&self, choices: &[(u64, impl AsRef<str>)]) -> View {
-        self.ui.controls.segmented(self, choices)
-    }
-    #[track_caller]
-    pub fn list(&self, choices: &[(u64, impl AsRef<str>)]) -> View {
-        self.ui.controls.list(self, choices)
-    }
-    #[track_caller]
-    pub fn tabs(
-        &self,
-        choices: &[(u64, impl AsRef<str>)],
-        content: impl FnOnce(u64) -> View,
-    ) -> Result<View, TabsError> {
-        self.ui
-            .controls
-            .tabs(self, choices, |id| Some(zui_widgets::TabId(id)), content)
     }
 }

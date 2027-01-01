@@ -124,6 +124,7 @@ fn save_uses_snapshot_and_completion_updates_ui_state() {
 #[test]
 fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel() {
     struct Mixed {
+        changes: Vec<String>,
         session: FormSession<(String, f64)>,
         form: Region,
     }
@@ -143,15 +144,20 @@ fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel(
         let ui = ReactiveUi::new(scope, events, families);
         let name = session.field(|data| &data.0, |data| &mut data.0);
         let size = session.field(|data| &data.1, |data| &mut data.1);
-        let form = ui.column(
-            [
-                ui.bind(&name.local()).text_input(""),
-                ui.bind(&size)
-                    .slider(NumericRange::new(12., 48., 1.).unwrap()),
-            ],
-            0.,
-        );
-        Mixed { session, form }
+        let form = ui.column([
+            ui.text_input("")
+                .bind(&name.local())
+                .on_change(|model: &mut Mixed, text| model.changes.push(text))
+                .build(),
+            ui.slider(NumericRange::new(12., 48., 1.).unwrap())
+                .bind(&size)
+                .build(),
+        ]);
+        Mixed {
+            session,
+            form,
+            changes: vec![],
+        }
     });
     use zui::desktop::DesktopHost;
     let mut host = desktop.host(app).unwrap();
@@ -183,6 +189,7 @@ fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel(
     assert_eq!(host.model().component().session.draft().0, "Device");
     update(&mut host, InputEvent::ImeCommit("名".into()));
     assert_eq!(host.model().component().session.draft().0, "Device名");
+    assert_eq!(host.model().component().changes, ["Device名"]);
     assert!(!host.model().view_is_dirty());
     let mut undo = KeyInput {
         key: Key::Character("z".into()),
@@ -209,6 +216,10 @@ fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel(
     assert_eq!(
         host.model().component().session.draft(),
         ("Device".into(), 18.0)
+    );
+    assert_eq!(
+        host.model().component().changes,
+        ["Device名", "Device", "Device新", "Device"]
     );
     assert!(!host.model().view_is_dirty());
 }

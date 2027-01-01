@@ -8,6 +8,7 @@ use zui::app::{
 };
 use zui::platform::{WindowEvent, WindowMetrics};
 use zui::theme::{Theme, TypeRole};
+use zui::ui::LayoutExt;
 use zui::ui::ReactiveUi;
 use zui::widgets::{NumericRange, TextView, column};
 
@@ -50,12 +51,11 @@ impl Settings {
                 Theme::desktop_dark()
             }
         });
-        let enabled = ui.field(true);
+        let enabled = ui.state(true);
         let saving = session.clone();
         let editors = ui
             .enabled_by(&enabled)
-            .disabled_when(move || saving.is_saving())
-            .bind(&size);
+            .disabled_when(move || saving.is_saving());
         let preview_size = size.clone();
         let preview = ui.view(move |ui| {
             let mut label = TextView::themed(
@@ -73,30 +73,32 @@ impl Settings {
         let save = ui
             .keyed("binding-save")
             .disabled_when(move || draft.is_saving() || !draft.is_dirty())
-            .button_with(
-                move || {
-                    if progress.is_saving() {
-                        "正在保存…"
-                    } else {
-                        "保存"
-                    }
-                    .into()
-                },
-                Self::save,
-            );
+            .button_with(move || {
+                if progress.is_saving() {
+                    "正在保存…"
+                } else {
+                    "保存"
+                }
+                .into()
+            })
+            .on_click(Self::save)
+            .build();
         let status = session.clone();
-        let form = ui.column(
-            [
+        let form = ui
+            .column([
                 ui.heading("字体设置"),
-                enabled.checkbox("允许编辑"),
-                editors.keyed("binding-size").slider(range),
-                editors.number_input(range),
+                ui.checkbox("允许编辑").bind(&enabled).build(),
+                editors
+                    .keyed("binding-size")
+                    .slider(range)
+                    .bind(&size)
+                    .build(),
+                editors.number_input(range).bind(&size).build(),
                 preview,
                 save,
                 ui.text(move || status_text(&status)),
-            ],
-            14.0,
-        );
+            ])
+            .gap(14.0);
         Self {
             light,
             size,

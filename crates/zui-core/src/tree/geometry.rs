@@ -1,5 +1,7 @@
 use crate::api::{
-    layout::{LayoutBox, LayoutEngine, LayoutError, LayoutNode, LayoutTree, MeasureInput},
+    layout::{
+        LayoutBox, LayoutChanges, LayoutEngine, LayoutError, LayoutNode, LayoutTree, MeasureInput,
+    },
     text::{TextError, TextLayout, TextRequest, TextService},
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext},
 };
@@ -14,12 +16,16 @@ pub struct Hit {
 }
 
 struct LayoutAdapter<'a> {
+    changes: LayoutChanges<'a>,
     nodes: &'a mut BTreeMap<NodeId, Node>,
     outputs: Vec<(NodeId, LayoutBox)>,
     invalid: bool,
     text: &'a mut dyn TextService,
 }
 impl LayoutTree for LayoutAdapter<'_> {
+    fn changes(&self) -> Option<LayoutChanges<'_>> {
+        Some(LayoutChanges { ..self.changes })
+    }
     fn cache_key(&self, id: NodeId) -> Option<crate::api::layout::LayoutCacheKey> {
         self.nodes
             .get(&id)
@@ -159,6 +165,7 @@ impl Tree {
             return Err(LayoutError::InvalidViewport.into());
         }
         if self.text_epoch != Some(epoch) {
+            self.layout_version = None;
             for node in self.nodes.values_mut() {
                 node.needs_prepare = true;
                 node.layout_cache_key = Default::default();
@@ -166,7 +173,14 @@ impl Tree {
         }
         self.presentation_cache.invalidate();
         let output_count = self.nodes.len();
+        let version = Default::default();
         let mut adapter = LayoutAdapter {
+            changes: LayoutChanges {
+                previous: self.layout_version.as_ref(),
+                current: &version,
+                changed: &self.layout_changes,
+                count: output_count,
+            },
             nodes: &mut self.nodes,
             outputs: Vec::with_capacity(output_count),
             invalid: false,
@@ -198,6 +212,8 @@ impl Tree {
             node.layout = adapter.outputs[node.layout_output].1;
             node.needs_prepare = false;
         }
+        self.layout_version = Some(version);
+        self.layout_changes.clear();
         self.render_tree.geometry_changed = true;
         self.viewport = Some(viewport);
         self.text_epoch = Some(epoch);

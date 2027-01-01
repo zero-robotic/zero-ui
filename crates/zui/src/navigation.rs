@@ -3,6 +3,7 @@
 use crate::{
     api::view::View,
     app::{
+        TreeSlot,
         reactive::{Component, Events, Region, Tasks},
         state::{Property, Scope},
     },
@@ -27,7 +28,9 @@ pub trait Route: Sized + 'static {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageCache {
-    /// Retain the page's properties and regions until popped or replaced.
+    /// Retain properties and subscriptions, release the widget tree.
+    KeepState,
+    /// Also retain the widget tree within the window cache budget.
     KeepAlive,
     /// Retain just the route and return channel. Rebuild on return.
     Dispose,
@@ -48,7 +51,6 @@ type Lifecycle = Box<dyn FnMut(PageEvent)>;
 pub struct PageUi<'a, R: Route> {
     ui: ReactiveUi<'a, Router<R>>,
     state: &'a R::State,
-    tasks: &'a Tasks<Router<R>>,
     lifecycle: Option<Lifecycle>,
 }
 
@@ -60,11 +62,8 @@ impl<'a, R: Route> Deref for PageUi<'a, R> {
 }
 
 impl<R: Route> PageUi<'_, R> {
-    pub fn state(&self) -> &R::State {
+    pub fn shared(&self) -> &R::State {
         self.state
-    }
-    pub fn tasks(&self) -> &Tasks<Router<R>> {
-        self.tasks
     }
     /// Set the page's lifecycle handler during construction.
     pub fn on_lifecycle(&mut self, handler: impl FnMut(PageEvent) + 'static) {
@@ -74,11 +73,14 @@ impl<R: Route> PageUi<'_, R> {
     where
         R: Clone,
     {
-        self.button(label, move |router| router.push(route.clone()))
+        self.button(label)
+            .on_click(move |router| router.push(route.clone()))
+            .build()
     }
 }
 
 struct Live<R: Route> {
+    slot: TreeSlot,
     root: Region,
     visible: Rc<Cell<bool>>,
     lifecycle: Option<Lifecycle>,
@@ -119,10 +121,10 @@ pub struct Router<R: Route> {
     state: R::State,
     revision: Property<u64>,
     events: Events<Self>,
-    tasks: Tasks<Self>,
     theme: Theme,
     families: Rc<[String]>,
     limits: RenderLimits,
+    cache_limit: usize,
 }
 
 impl<R: Route> Router<R> {
@@ -131,8 +133,8 @@ impl<R: Route> Router<R> {
         state: R::State,
         scope: &Scope,
         events: &Events<Self>,
-        tasks: Tasks<Self>,
         style: (Theme, Vec<String>, RenderLimits),
+        cache_limit: usize,
     ) -> Self {
         let (theme, families, limits) = style;
         let mut router = Self {
@@ -140,10 +142,10 @@ impl<R: Route> Router<R> {
             state,
             revision: scope.property(0),
             events: events.clone(),
-            tasks,
             theme,
             families: families.into(),
             limits,
+            cache_limit,
         };
         router.enter(initial, None);
         router
@@ -157,6 +159,14 @@ impl<R: Route> Router<R> {
     }
     pub fn depth(&self) -> usize {
         self.stack.len()
+    }
+    /// Dormant widget trees, excluding the active page and state-only entries.
+    pub fn cached_trees(&self) -> usize {
+        self.stack
+            .iter()
+            .filter_map(|e| e.live.as_ref())
+            .filter(|live| live.slot.is_cached())
+            .count()
     }
     pub fn can_go_back(&self) -> bool {
         self.depth() > 1
@@ -223,23 +233,36 @@ impl<R: Route> Router<R> {
     }
 
     fn show(&mut self) {
-        let top = self.stack.last_mut().expect("root route");
+        let (top, hidden) = self.stack.split_last_mut().expect("root route");
+        // Each push can displace at most one previously eligible page.
+        if let Some(page) = hidden
+            .iter_mut()
+            .rev()
+            .filter(|entry| entry.route.cache() == PageCache::KeepAlive)
+            .filter_map(|entry| entry.live.as_mut())
+            .nth(self.cache_limit)
+        {
+            page.slot.evict();
+        }
         let live = top.live.get_or_insert_with(|| {
-            let scope = Scope::new();
+            let scope = self.events.scope().child();
             let visible = Rc::new(Cell::new(false));
             let active = visible.clone();
             let events = self.events.scoped(&scope).when_active(move || active.get());
-            let tasks = self.tasks.scoped(&scope);
+            let tasks = events.tasks().clone();
             let theme = self.theme.clone();
             let mut ui = PageUi {
                 ui: ReactiveUi::new(&scope, &events, self.families.clone())
                     .with_theme(move || theme.clone()),
                 state: &self.state,
-                tasks: &tasks,
                 lifecycle: None,
             };
-            let root = top.route.build(&mut ui);
+            let content = top.route.build(&mut ui);
+            let root = ui.root(content);
             let mut live = Live {
+                slot: TreeSlot::new(
+                    self.cache_limit > 0 && top.route.cache() == PageCache::KeepAlive,
+                ),
                 root,
                 visible,
                 lifecycle: ui.lifecycle,
@@ -258,16 +281,17 @@ impl<R: Route> Router<R> {
 }
 
 impl<R: Route> Component for Router<R> {
+    fn tree_slot(&self) -> Option<&TreeSlot> {
+        self.stack.last()?.live.as_ref().map(|live| &live.slot)
+    }
     fn view(&self) -> View {
         let page = self
             .stack
             .last()
             .and_then(|entry| entry.live.as_ref())
             .expect("active page");
-        // Different visits, including identical routes, must not inherit focus or drafts.
-        column([page.root.view()])
-            .keyed(self.revision.get())
-            .build()
+        self.revision.get();
+        column([page.root.view()]).build()
     }
     fn render_limits(&self) -> RenderLimits {
         self.limits

@@ -281,14 +281,9 @@ impl State {
         }
         .build()
         .unwrap();
-        let time = ui.route(
-            |action| {
-                TimePickerView::themed(theme, self.time, f.to_vec(), action)
-                    .build()
-                    .unwrap()
-            },
-            move |event: &TimeChanged| Some(Message::Time(event.time)),
-        );
+        let time = ui
+            .time_picker(&ui.binding(self.time, Message::Time))
+            .unwrap();
         let mut form = FormView::themed(theme, f.to_vec());
         form.layout = FormLayout::Inline { label_width: 90.0 };
         let form = GroupBoxView::themed(theme, "设置表单", f.to_vec()).build(form.build(vec![

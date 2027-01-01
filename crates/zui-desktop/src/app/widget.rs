@@ -3,7 +3,11 @@ use crate::app::{
     Application, ApplicationError, RefreshMetrics, RefreshPhase, ViewContext, refresh::Profiler,
     view_context,
 };
-use std::time::Duration;
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    time::Duration,
+};
 use zui_core::api::{
     action::ActionEvent, layout::LayoutEngine, text::TextService, view::View, widget::Invalidation,
 };
@@ -51,6 +55,29 @@ pub enum ViewUpdate {
     Subtrees(Vec<(NodeId, View)>),
 }
 
+/// Identity of one mount. A dormant tree belongs to its owner and cannot
+/// outlive it. The host only retains a weak reference to the current slot.
+pub struct TreeSlot {
+    parked: Rc<RefCell<Option<Tree>>>,
+    retain: bool,
+}
+impl TreeSlot {
+    pub fn new(retain: bool) -> Self {
+        Self {
+            parked: Rc::default(),
+            retain,
+        }
+    }
+    /// Retire the slot itself. A host still showing this page during a batch
+    /// of navigation events must not park its tree after the eviction.
+    pub fn evict(&mut self) {
+        self.parked = Rc::default();
+    }
+    pub fn is_cached(&self) -> bool {
+        self.parked.borrow().is_some()
+    }
+}
+
 /// Application-owned state and typed messages. Only unhandled window input is
 /// offered to `update`; control actions are mapped after propagation finishes.
 pub trait ViewApplication {
@@ -59,8 +86,14 @@ pub trait ViewApplication {
         Default::default()
     }
 
+    fn tree_slot(&self) -> Option<&TreeSlot> {
+        None
+    }
     type Message;
     fn view(&self) -> View;
+    /// Deliver pending model changes before taking a view snapshot, including
+    /// frames requested directly without an intervening input event.
+    fn flush_changes(&mut self) {}
     /// Called after the initial tree is built and after successful reconciliation.
     fn view_committed(&mut self) {}
     /// Observable adapters report pending changes without manual rebuild flags.
@@ -124,6 +157,9 @@ pub struct WidgetHost<M, L, T> {
     profiler: Profiler,
     model: M,
     tree: Tree,
+    slot: Option<(Weak<RefCell<Option<Tree>>>, bool)>,
+    limits: TreeLimits,
+    session_epoch: u64,
     layout: L,
     text: T,
     rebuild: bool,
@@ -134,10 +170,16 @@ pub struct WidgetHost<M, L, T> {
 }
 impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     pub fn new(mut model: M, layout: L, text: T, limits: TreeLimits) -> Result<Self, TreeError> {
+        model.flush_changes();
         let tree = Tree::from_view(model.view(), limits)?;
         model.view_committed();
         Ok(Self {
             profiler: Profiler::default(),
+            slot: model
+                .tree_slot()
+                .map(|s| (Rc::downgrade(&s.parked), s.retain)),
+            limits,
+            session_epoch: 0,
             model,
             tree,
             layout,
@@ -176,7 +218,42 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
     pub fn view_context(&self) -> ViewContext<'_> {
         view_context(&self.tree)
     }
+    fn commit_root(&mut self, view: View) -> Result<(), TreeError> {
+        let next = self.model.tree_slot();
+        let same = match (&self.slot, next) {
+            (None, None) => true,
+            (Some((old, _)), Some(new)) => std::ptr::eq(old.as_ptr(), Rc::as_ptr(&new.parked)),
+            _ => false,
+        };
+        if same {
+            return self.tree.reconcile(view).map(|_| ());
+        }
+        // Only park the active tree after the destination validates successfully.
+        let replacement = if let Some(mut cached) = next.and_then(|s| s.parked.take()) {
+            if let Err(error) = cached.reconcile(view) {
+                next.unwrap().parked.replace(Some(cached));
+                return Err(error);
+            }
+            cached
+        } else {
+            Tree::from_view(view, self.limits)?
+        };
+        let mut old = std::mem::replace(&mut self.tree, replacement);
+        if let Some((slot, true)) = self.slot.take()
+            && let Some(slot) = slot.upgrade()
+        {
+            old.suspend_input();
+            old.invalidate(Invalidation::Paint);
+            slot.replace(Some(old));
+        }
+        self.slot = next.map(|s| (Rc::downgrade(&s.parked), s.retain));
+        self.ime = None;
+        self.session_epoch = self.session_epoch.wrapping_add(1);
+        self.next_frame = None;
+        Ok(())
+    }
     fn prepare(&mut self, metrics: WindowMetrics) -> Result<(), TreeError> {
+        self.model.flush_changes();
         self.rebuild |= self.model.view_is_dirty();
         if self.rebuild {
             let started = self.profiler.start();
@@ -190,9 +267,11 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             self.profiler.finish(RefreshPhase::View, started);
             let started = self.profiler.start();
             let result = match update {
-                ViewUpdate::Subtrees(updates) => self.tree.reconcile_subtrees(updates),
-                ViewUpdate::Root(view) => self.tree.reconcile(view),
-                ViewUpdate::Subtree { root, view } => self.tree.reconcile_subtree(root, view),
+                ViewUpdate::Subtrees(updates) => self.tree.reconcile_subtrees(updates).map(|_| ()),
+                ViewUpdate::Root(view) => self.commit_root(view),
+                ViewUpdate::Subtree { root, view } => {
+                    self.tree.reconcile_subtree(root, view).map(|_| ())
+                }
             };
             self.profiler.finish(RefreshPhase::Reconcile, started);
             if let Err(error) = result {
@@ -328,7 +407,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
             self.ime = self.tree.text_input()?.map(|target| ImeRequest {
                 session: ImeSessionId {
                     owner: target.id.0,
-                    generation: target.generation,
+                    generation: target.generation.wrapping_add(self.session_epoch),
                 },
                 cursor_area: target.cursor_area,
             });
@@ -487,7 +566,8 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
                     !target.is_some_and(|target| {
                         self.ime.is_some_and(|request| {
                             request.session.owner == target.id.0
-                                && request.session.generation == target.generation
+                                && request.session.generation
+                                    == target.generation.wrapping_add(self.session_epoch)
                         })
                     })
                 } else {

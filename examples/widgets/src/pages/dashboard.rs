@@ -68,6 +68,7 @@ fn sample(tick: u64) -> f64 {
             (40 - phase) as f64
         }
 }
+#[derive(Clone)]
 pub(crate) enum Message {
     Running(bool),
     Bias(f64),

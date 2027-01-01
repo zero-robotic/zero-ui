@@ -84,9 +84,12 @@ impl From<LayoutError> for TreeError {
 /// IDs are scoped to one tree and never reused during its lifetime. Topology can
 /// only change through validated operations; callers cannot mutate child arrays.
 pub struct Tree {
+    pub(crate) markers: BTreeSet<(crate::api::view::ViewMarker, NodeId)>,
     pub(crate) animation_nodes: BTreeSet<NodeId>,
     pub(crate) scope_candidates: Option<Vec<NodeId>>,
     pub(crate) presentation_cache: crate::tree::presentation::PresentationCache,
+    pub(crate) layout_version: Option<crate::api::layout::LayoutCacheKey>,
+    pub(crate) layout_changes: BTreeSet<NodeId>,
     pub(crate) paint_dirty: BTreeSet<NodeId>,
     pub(crate) render_tree: super::retained::RenderTree,
     pub(crate) events: crate::tree::event::EventState,
@@ -129,9 +132,12 @@ impl Tree {
         };
         let mut tree = Self {
             animation_nodes: BTreeSet::new(),
+            markers: BTreeSet::new(),
             scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
+            layout_version: None,
+            layout_changes: Default::default(),
             render_tree: Default::default(),
             events: Default::default(),
             nodes: BTreeMap::from([(root, node)]),
@@ -147,6 +153,9 @@ impl Tree {
         Ok(tree)
     }
     pub(crate) fn register_callbacks(&mut self, id: NodeId) {
+        if let Some(marker) = &self.nodes[&id].marker {
+            self.markers.insert((marker.clone(), id));
+        }
         let capabilities = self.nodes[&id].capabilities;
         if capabilities.animation {
             self.animation_nodes.insert(id);
@@ -166,6 +175,9 @@ impl Tree {
             self.scope_candidates = None;
         }
         let mut node = self.nodes.remove(&id).expect("mounted node");
+        if let Some(marker) = node.marker.take() {
+            self.markers.remove(&(marker, id));
+        }
         node.widget.lifecycle(id, Lifecycle::Unmounted);
     }
 
@@ -175,6 +187,7 @@ impl Tree {
         }
         let node = self.nodes.get_mut(&id).expect("mounted node");
         if change == Invalidation::Layout {
+            self.layout_changes.insert(id);
             node.needs_prepare = true;
             node.layout_cache_key = Default::default();
         }
@@ -207,6 +220,7 @@ impl Tree {
             self.render_tree.clear();
         }
         if invalidation == Invalidation::Layout {
+            self.layout_version = None;
             for node in self.nodes.values_mut() {
                 node.layout_cache_key = Default::default();
                 node.needs_prepare = true;
@@ -229,6 +243,14 @@ impl Tree {
     }
     pub fn key(&self, id: NodeId) -> Result<Option<&Key>, TreeError> {
         Ok(self.get(id)?.key.as_ref())
+    }
+    /// Resolve an unambiguous mounted association without a tree walk.
+    pub fn node_for_marker(&self, marker: &crate::api::view::ViewMarker) -> Option<NodeId> {
+        let mut matches = self
+            .markers
+            .range((marker.clone(), NodeId(0))..=(marker.clone(), NodeId(u64::MAX)));
+        let id = matches.next()?.1;
+        matches.next().is_none().then_some(id)
     }
     /// Read an opaque upper-layer association without interpreting its meaning.
     pub fn view_marker(

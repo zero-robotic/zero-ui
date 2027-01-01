@@ -1,4 +1,5 @@
 //! cargo run -p zui --example pages
+use zui::ui::LayoutExt;
 use zui::{
     app::{reactive::Region, state::Property},
     desktop::Desktop,
@@ -31,49 +32,53 @@ impl Route for Screen {
     }
 
     fn build(&self, ui: &mut PageUi<'_, Self>) -> Region {
-        let audio = ui.state();
-        let enabled = ui.bind(&audio.enabled);
+        let audio = ui.shared();
+        let enabled = &audio.enabled;
         match self {
-            Self::Home => ui.column(
-                [
+            Self::Home => ui
+                .column([
                     ui.heading("声音设置"),
-                    ui.bind(&audio.volume)
-                        .display(|v| format!("已保存音量 {v:.0}%")),
-                    enabled.checkbox("启用声音"),
-                    ui.button("编辑音量", |nav| {
-                        let current = nav.state().volume.get();
-                        nav.open(Self::EditVolume(current), |audio, result| {
-                            if let Some(value) = result {
-                                audio.volume.set(value).unwrap();
-                            }
-                        });
-                    }),
-                ],
-                12.,
-            ),
+                    ui.display(&audio.volume, |v| format!("已保存音量 {v:.0}%")),
+                    ui.checkbox("启用声音").bind(enabled).build(),
+                    ui.button("编辑音量")
+                        .on_click(|nav| {
+                            let current = nav.state().volume.get();
+                            nav.open(Self::EditVolume(current), |audio, result| {
+                                if let Some(value) = result {
+                                    audio.volume.set(value).unwrap();
+                                }
+                            });
+                        })
+                        .build(),
+                ])
+                .gap(12.),
             Self::EditVolume(initial) => {
-                let draft = ui.enabled_by(&enabled).field(*initial);
+                let draft = ui.state(*initial);
+                let controls = ui.enabled_by(enabled);
                 let range = NumericRange::new(0., 100., 1.).unwrap();
-                ui.column(
-                    [
-                        ui.heading("编辑音量"),
-                        draft.slider(range),
-                        draft.number_input(range),
-                        ui.link("声音开关", Self::Sound),
-                        ui.button("保存", move |nav| nav.finish(draft.get())),
-                        ui.button("取消", Router::back),
-                    ],
-                    12.,
-                )
+                let slider = controls.slider(range).bind(&draft);
+                let reset = controls.button("还原");
+                ui.connect(reset.clicked(), slider.set_to(*initial));
+                ui.column([
+                    ui.heading("编辑音量"),
+                    slider.build(),
+                    controls.number_input(range).bind(&draft).build(),
+                    ui.row([reset.build(), ui.link("声音开关", Self::Sound)])
+                        .gap(12.),
+                    ui.button("保存")
+                        .on_click(move |nav| nav.finish(draft.get()))
+                        .build(),
+                    ui.button("取消").on_click(Router::back).build(),
+                ])
+                .gap(12.)
             }
-            Self::Sound => ui.column(
-                [
+            Self::Sound => ui
+                .column([
                     ui.heading("开关直接同步，音量草稿保留"),
-                    enabled.switch(),
-                    ui.button("返回编辑", Router::back),
-                ],
-                12.,
-            ),
+                    ui.switch().bind(enabled).build(),
+                    ui.button("返回编辑").on_click(Router::back).build(),
+                ])
+                .gap(12.),
         }
     }
 }

@@ -12,7 +12,7 @@ pub mod reactive;
 mod tests;
 mod wake;
 mod widget;
-pub use widget::{ViewAction, ViewApplication, ViewFocusRequest, ViewUpdate, WidgetHost};
+pub use widget::{TreeSlot, ViewAction, ViewApplication, ViewFocusRequest, ViewUpdate, WidgetHost};
 pub use zui_core::tree::{TreeError, TreeLimits};
 
 pub type ApplicationError = Box<dyn std::error::Error + Send + Sync>;

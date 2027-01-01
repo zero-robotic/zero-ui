@@ -8,10 +8,10 @@ use zui::{
 };
 
 fn view(value: &f64, ui: &Ui<'_, f64>) -> View {
-    let level = ui.field(*value, std::convert::identity);
+    let level = ui.binding(*value, std::convert::identity);
     let range = NumericRange::new(0.0, 1.0, 0.05).expect("valid meter range");
     column([
-        level.slider(range),
+        ui.slider(&level, range),
         View::new(
             MeterView::new(level.value(), Color::WHITE, Color::BLACK)
                 .expect("slider produces normalized values"),

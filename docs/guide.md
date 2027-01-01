@@ -163,21 +163,24 @@ fn run<R: OffscreenRenderer + 'static>(
 音量滑块、输入框和预览共用一个属性。用 `Desktop::reactive` 创建窗口时只描述一次控件，框架会为每个控件记录它读到的状态。下例可直接使用本指南开头的依赖配置运行。
 
 ```rust
-use zui::{desktop::Desktop, widgets::NumericRange};
+use zui::{desktop::Desktop, ui::LayoutExt, widgets::NumericRange};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     Desktop::reactive(|ui| {
-        let enabled = ui.field(true);
-        let volume = ui.enabled_by(&enabled).field(50.0);
+        let enabled = ui.state(true);
+        let volume = ui.state(50.0);
         let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
+        let slider = ui.slider(range).bind(&volume).enabled(&enabled);
+        let reset = ui.button("重置").enabled(&enabled);
+        ui.connect(reset.clicked(), slider.set_to(50.0));
 
         ui.column([
-            enabled.checkbox("允许编辑"),
-            volume.slider(range),
-            volume.number_input(range),
-            volume.display(|v| format!("音量 {v:.0}%")),
-            volume.button("重置", |_| 50.0),
-        ], 12.0)
+            ui.checkbox("允许编辑").bind(&enabled).build(),
+            slider.build(),
+            ui.number_input(range).bind(&volume).enabled(&enabled).build(),
+            ui.display(&volume, |v| format!("音量 {v:.0}%")),
+            reset.build(),
+        ]).gap(12.0)
     })
     .title("音量设置")
     .size(360.0, 260.0)
@@ -185,11 +188,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- 用 `ui.field(initial)` 创建局部字段，用 `ui.bind(&source)` 连接已有属性或表单字段。每个字段只声明一次，可直接生成多个控件。克隆字段共享事件订阅和回调。
-- `ui.enabled_by(&enabled)` 让编辑器和重置按钮共用可用状态。复杂条件可用 `ui.disabled_when(move || …)`。只读预览用 `field.display(format)`，读取多个属性时用 `ui.text(move || …)`。
-- `field.button(label, change)` 在点击时读取最新值。编辑器和字段按钮写入成功且值改变时，触发一次 `on_change`。程序调用 `field.set(value)` 会刷新界面，跳过编辑回调。
-- 自定义视图用 `ui.view`，自定义编辑器用 `field.custom`。闭包会在依赖变化时重新执行，捕获的数据需满足 `'static`。
+- 单个控件可以直接写 `ui.switch().value(true).on_edit(|_, v| println!("{v}")).build()`。需要共享时用 `ui.state(initial)` 创建属性，再给每个控件调用 `.bind(&source)`。属性和表单字段都能作为数据源。最后一次调用 `value` 或 `bind` 决定值的来源。
+- 在 `.build()` 前获取信号和槽。构建会消耗控件描述，返回统一的 `Region`，可在同一个数组中组合不同类型的控件。连接只创建一次，局部刷新复用已有路由。
+- `ui.connect(signal, slot)` 按注册顺序调用各个槽。槽的参数为 `(&mut M, T)`，点击的载荷为 `()`。只处理一次点击可写 `.on_click(|model| ...)`。需要转换、筛选或转发时用 `signal.map(...)`、`signal.filter(...)` 或 `ui.emitter::<T>()` 配合 `emitter.forward()`。组件须持有发射器。
+- 连接随发送端或注册它的作用域释放。可保存返回的 `Connection` 并调用 `disconnect()` 提前断开。忽略返回值会保留连接。控件槽通过弱引用访问目标，目标释放后调用无效。信号仅用于 UI 线程，后台操作走 `ui.tasks()`。
+- `.enabled(&enabled)` 控制单个控件，`ui.enabled_by(&enabled)` 作用于组，复杂条件可用 `ui.disabled_when(move || …)`。只读预览用 `ui.display(&source, format)`，读取多个属性时用 `ui.text(move || …)`。
+- 自定义视图用 `ui.view`，自定义编辑器用 `ui.custom(&source, build)`。闭包会在依赖变化时重新执行，捕获的数据需满足 `'static`。
 - 已有 `Component` 可以在初始化时用 `ReactiveUi::new(scope, events, families)`，在 `view` 中挂载保存的区域。可参考[设置表单](../examples/widgets/src/pages/bindings.rs)。
+
+### 动态组件、字段与操作
+
+`use zui::prelude::*` 会导入 `LayoutExt` 和 `batch`。响应式布局统一写成 `ui.column(children).gap(12.0)` 或 `ui.row(children).align_center()`。还可以使用 `ui.grid(columns, children)`、`ui.stack(children)` 和 `ui.scroll(content)`。普通 `View` 和响应式 `Region` 共用尺寸、边距、伸缩和对齐方法。用 `.surface(|c| c.background(color).border(line).radius(8))` 一次创建带装饰的容器，再设置外层尺寸。
+
+```rust,ignore
+let expanded = ui.state(true);
+let ids = ui.state(vec![10_u64, 20]);
+let rows = ui.for_each(&ids, |id| *id, |ui, id| {
+    ui.checkbox(format!("设备 {id}")).value(true).build()
+});
+ui.column([
+    ui.checkbox("显示设备").bind(&expanded).build(),
+    ui.when(&expanded, move |_| rows.clone()),
+    ui.button("倒序").on_click(move |_| {
+        let mut next = ids.get();
+        next.reverse();
+        ids.set(next).unwrap();
+    }).build(),
+]).gap(8.0)
+```
+
+- `ui.component(|ui| ...)` 为可复用组件创建作用域。子组件用 `ui.state` 持有私有值，接收父组件的字段或类型化回调协作。事件和任务结果跟随作用域释放。用 `ui.on_dispose(cleanup)` 注册一次性清理，父作用域销毁也会释放子作用域。清理可能发生在视图更新期间，请勿从清理回调写入属性。
+- `ui.when` 在条件为真时构建子组件，变为假时卸载。若需要每次打开都重新初始化，请在闭包内创建字段和区域。上例把列表放在外层，折叠时仍保留行字段。
+- `ui.for_each` 适合中小集合。业务键必须唯一，重排保留作用域，删除释放行，输入值改变时重新建立该行绑定。大集合使用下文的虚拟列表。
+- `batch(|tx| { tx.set(&expanded, true); tx.set(&ids, vec![10, 20]); })` 支持属性和属性字段。暂存期间读取原值，提交前统一检查作用域，同一字段以最后一次写入为准。返回值是实际改变的字段数。普通 `set` 不参加暂存。
+- 字符串可用 `text_area(lines)`，数值可用 `stepper(range)`，时间与颜色可用 `time_picker(time)` 和 `color_picker(color)`。响应式日期字段支持 `date_picker(date)`，单选 ID 支持 `combo_box(&items)`。弹层按激活时的按钮位置打开，Esc 或外部点击关闭。自行装配 `Component` 时用 `ui.root(content)` 挂载弹层，窗口和路由页面会自动挂载。
+- `Vec<TableRow>` 字段用 `ui.table(&rows, columns).editable(column_id).validate(check).on_select(handler).build()` 创建表格。列宽、选择和字符串排序保留在组件内部，校验通过后根据行列 ID 写回源数据。需要自定义单元格或虚拟行时使用 `DataGridView`。
+
+运行 `cargo run -p zui --example device-panel --locked` 查看[设备配置示例](../crates/zui/examples/device-panel.rs)，包括条件组件、编辑校验、批量复位和后台计算。
 
 <a id="pages"></a>
 
@@ -206,7 +241,7 @@ Desktop::pages(Screen::Home, |scope| Audio {
 }).run()
 ```
 
-共享状态工厂每个窗口执行一次，框架把同一份状态注入各页的 `ui.state()` 和事件里的 `nav.state()`。页面私有值用 `ui.field(initial)` 创建，跨页面字段用 `ui.bind(&ui.state().volume)` 连接，表单可以使用 `FormSession::new(ui.scope(), initial)`。重复打开同一路由也有独立的页面作用域。页面的 `build` 在创建实例时执行一次，动态显示请用 `field.display`、`ui.text` 或 `ui.view` 读取属性。
+共享状态工厂每个窗口执行一次，框架把同一份状态注入各页的 `ui.shared()` 和事件里的 `nav.state()`。页面私有值用 `ui.state(initial)` 创建，跨页面字段用 `ui.slider(range).bind(&ui.shared().volume)` 连接，表单可以使用 `FormSession::new(ui.scope(), initial)`。重复打开同一路由也有独立的页面作用域。页面的 `build` 在创建实例时执行一次，动态显示请用 `ui.display`、`ui.text` 或 `ui.view` 读取属性。
 
 | 调用 | 行为 |
 | --- | --- |
@@ -218,14 +253,14 @@ Desktop::pages(Screen::Home, |scope| Audio {
 | `nav.reset(route)` | 清除全部页面与待返回回调，从新根页开始，保留窗口共享状态 |
 
 ```rust,ignore
-ui.button("编辑", |nav| {
+ui.button("编辑").on_click(|nav| {
     let initial = nav.state().volume.get();
     nav.open(Screen::EditVolume(initial), |audio, result| {
         if let Some(volume) = result {
             audio.volume.set(volume).unwrap();
         }
     });
-})
+}).build()
 ```
 
 返回回调在子页面销毁之后、父页面重新显示或重建之前执行。父页面使用 `Dispose` 时，回调应写入共享状态，原页面的局部属性已经失效。关闭窗口或重置整个栈时，调用方也会销毁，框架直接释放待返回回调。
@@ -236,10 +271,11 @@ ui.button("编辑", |nav| {
 
 | 策略 | 切换到子页面 | 返回 |
 | --- | --- | --- |
-| `PageCache::KeepAlive`（默认） | 收到 Hidden，保留页面属性、区域和订阅，停止视图刷新与输入处理 | 原实例收到 Shown，读取最新共享状态 |
+| `PageCache::KeepAlive`（默认） | 保留页面状态和完整控件树，暂停输入、布局与绘制 | 恢复焦点、编辑草稿和滚动位置，按最新状态协调 |
+| `PageCache::KeepState` | 保留页面属性、区域和订阅，释放控件树 | 原实例收到 Shown，重新创建控件 |
 | `PageCache::Dispose` | 收到 Hidden、Disposed，释放作用域，仅保留路由参数与返回通道 | 创建新实例，收到 Created、Shown |
 
-退出栈或替换时销毁页面实例。缓存按栈条目保存，反复 `push` 会增加历史深度，同层替换用 `replace`。两种策略都会卸载离开的控件树，焦点、光标和未提交的控件内部草稿不会自动保存。需要跨页保留的内容请放在页面属性或表单中。
+退出栈或替换时销毁页面实例。缓存按栈条目保存，反复 `push` 会增加历史深度，同层替换用 `replace`。`Desktop::pages(...).page_cache_limit(3)` 默认最多保留三个隐藏控件树，超限后优先释放离当前页最远的树，仍保留页面状态。设为 0 即只保留状态。可用 `nav.cached_trees()` 查询当前缓存的非活动控件树数。隐藏时结束指针捕获和平台输入法会话，返回时重新同步。必须跨淘汰保留的内容请放在页面属性或表单中。
 
 `ui.tasks()` 的任务结果跟随页面作用域。保留页隐藏期间仍可处理后台结果，销毁后待处理结果会被丢弃，后续投递返回 `PostError::Disposed`。已经运行的工作线程不会被强制终止。
 
@@ -258,36 +294,36 @@ ui.control(|action| SliderView::themed(&theme, range, settings.size, action))
 
 ### 控件联动与组件消息
 
-描述联动时，先确定字段由谁持有。普通 Rust 模型在视图中用 `ui.field(当前值, 修改消息)` 描述字段。多个编辑器复用这个描述，只读预览通过 `field.value()` 读取字段。一次输入只产生一次业务修改请求。下面的滑块和数值输入框共享同一范围和更新逻辑。
+消息视图用 `ui.binding(当前值, 修改消息)` 描述一次绑定。多个编辑器复用这个描述，只读预览通过 `level.value()` 读取字段。一次输入只产生一次业务修改请求。下面的滑块和数值输入框共享同一范围和更新逻辑。
 
 ```rust,ignore
-let level = ui.field(settings.level, Message::SetLevel);
+let level = ui.binding(settings.level, Message::SetLevel);
 column([
-    level.slider(range),
-    level.number_input(range),
-    level.display(|v| format!("当前值 {v}")),
+    ui.slider(&level, range),
+    ui.number_input(&level, range),
+    ui.text(format!("当前值 {}", level.value())),
 ]).build()
 ```
 
 可复用的编辑器组只需接收 `&impl EditField<Value = T>`，调用方选择字段来源。响应式组件在创建阶段调用一次 `events.field(&property)` 或 `events.field(&form_field)`，在视图里同样调用 `editor`。字段从所属组件或表单读取最新值，按编辑器类型复用订阅。普通消息模型则由消息处理器决定是否接受修改。两种方式都复用控件的 `ValueView` 值提取规则，文本的提交或拒绝事件不会被当作新的字段值。构造可能失败的编辑器使用 `try_editor`，例如 Stepper 会返回范围校验错误。
 
-普通消息模型的 `field.button(label, change)` 将当前视图展示的值传给 `change`，激活按钮时发送请求值。计数器和仪表盘分别用它表达加一和切换采样。需要接管窗口事件或离屏绘制时，可以用 `MessageApplication::new(...).on_window_event(...)` 装配同一套类型化消息路由。窗口回调负责处理关闭事件。
+消息视图直接用 `ui.button("加一", count.saturating_add(1))` 发送新值。需要接管窗口事件或离屏绘制时，可以用 `MessageApplication::new(...).on_window_event(...)` 装配同一套类型化消息路由。窗口回调负责处理关闭事件。
 
 单选列表、分段选择器和页签可以共享一个 `u64` 字段和一组稳定的业务 ID。下例使用消息页面，切换任意控件都会发送同一种消息。
 
 ```rust,ignore
-let choice = ui.field(self.selection, Message::Select);
+let choice = ui.binding(self.selection, Message::Select);
 let items = [(10, "草稿"), (40, "已发布")];
 column([
-    choice.segmented(&items),
-    choice.list(&items),
-    choice.tabs(&items, |id| ui.text(format!("当前分类 {id}"))).unwrap(),
+    ui.segmented(&choice, &items),
+    ui.list(&choice, &items),
+    ui.tabs(&choice, &items, |id| Some(zui::widgets::TabId(id)), |id| ui.text(format!("当前分类 {id}"))).unwrap(),
 ]).build()
 ```
 
-响应式页面用 `choice.segmented(&items)` 和 `choice.list(&items)`。页签可用 `choice.tabs([(10, "草稿", drafts), (40, "已发布", published)])` 传入各页的区域。ID 重复或初始选中值不存在时返回 `TabsError`。后续外部写入未知 ID 时，页签栏保留，内容区清空，用户可以重新选择。
+响应式页面用 `ui.segmented(&items).bind(&choice).build()` 和 `ui.list(&items).bind(&choice).build()`。页签可用 `ui.tabs(&choice, [(10, "草稿", drafts), (40, "已发布", published)])` 传入各页的区域。ID 重复或初始选中值不存在时返回 `TabsError`。后续外部写入未知 ID 时，页签栏保留，内容区清空，用户可以重新选择。
 
-当组合控件需要自定义事件转换时，`field.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
+当组合控件需要自定义事件转换时，`binding.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
 
 子页面使用自己的消息类型，例如 `Settings::view(&self, ui: &Ui<'_, SettingsMessage>)`。父页面在组合处写 `ui.map(Message::Settings, |ui| settings.view(ui))`。页面里的按钮、字段编辑和组合控件事件会通过这一个转换进入父页面。循环中重复挂载同一个子组件时，使用 `ui.scoped(item.id, ...)` 并为子视图设置对应的稳定 Key。
 
@@ -304,23 +340,31 @@ column([
 
 状态归属独立于布局父子关系。移动、隐藏或重新挂载控件不会重建仍由页面持有的属性。若希望关闭子页面即清理状态，应让子页面持有自己的 `Scope`，而不是把所有状态留在应用根作用域。
 
-### 控件共享值
+### 直接连接控件
+
+输入框持有自己的值。输入、清空和提交可分别连接到不同操作。
 
 ```rust,ignore
-let query = ui.field(String::new())
-    .on_change(|_, value| println!("编辑 {value}"))
+let query = ui.text_input("搜索")
+    .on_edit(|_, value| println!("编辑 {value}"))
     .on_submit(|_, text| println!("搜索 {text}"));
-
-ui.column([
-    query.text_input("搜索"),
-    query.display(|text| format!("共 {} 个字符", text.chars().count())),
-    query.button("清空", |_| String::new()),
-], 8.0)
+let count = ui.label("共 0 个字符");
+let clear = ui.button("清空");
+ui.connect(clear.clicked(), query.set_to(String::new()));
+ui.connect(
+    query.value_changed().map(|s| format!("共 {} 个字符", s.chars().count())),
+    count.set_text(),
+);
+ui.column([query.build(), count.build(), clear.build()]).gap(8.0)
 ```
 
-按 Enter 单独触发提交。每个字段保留一个编辑回调和一个提交回调，重复配置会覆盖同类回调。
+| 信号 | 快捷写法 | 触发条件 |
+| --- | --- | --- |
+| `value_edited()` | `on_edit` | 用户操作当前控件并成功改变值 |
+| `value_changed()` | `on_change` | 属性或本地值发生变化，包含程序写入和其他控件的修改 |
+| `submitted()` | `on_submit` | 单行文本输入框提交，内容相同也可再次提交 |
 
-绑定的属性是初始值和后续值的唯一来源。控件请求经既有动作队列写入属性，下一次准备视图时读回。没有“控件 A 监听 B，B 再写 A”的双向回调环。
+多个处理器按连接顺序执行。直接连接只传递后续事件，初始值由控件指定。值变化在 UI 分发边界处理，同一轮连续写入合并，回到原值时不通知。每个变化观察器一轮最多通知一次，防止循环回写。多个控件要始终一致时，给它们绑定同一个属性，避免两条方向相反的转换规则产生冲突。
 
 公共契约 `ActionView` 描述主要动作类型，`ValueView` 描述可控值和哪些动作请求修改它。当前按钮、滑块、数值输入、复选框、开关、切换按钮、单选组与文本输入已接入相应契约。第三方控件也能自行实现这些契约，核心无需注册或识别其类型。实现了 `ValueView` 的第三方控件会自动接入字段接口。Stepper 通过 `FieldEditor` 保留构建错误，调用方用 `try_editor` 处理。弹层开启、提交、拒绝等业务动作可以通过类型化消息单独处理。
 
@@ -334,11 +378,11 @@ ui.column([
 let form = FormSession::new(ui.scope(), settings);
 let name = form.field(|data| &data.name, |data| &mut data.name);
 let size = form.field(|data| &data.font_size, |data| &mut data.font_size);
-let name_view = ui.bind(&name.local()).text_input("名称");
-let size_view = ui.bind(&size).slider(range);
+let name_view = ui.text_input("名称").bind(&name.local()).build();
+let size_view = ui.slider(range).bind(&size).build();
 ```
 
-- 多个编辑器实时联动时用 `ui.bind(&name)`。单个文本框只需在保存时读取草稿，可用 `ui.bind(&name.local())`。每次输入都会写入表单，文本框无需逐字重建。取消编辑或调用 `reset` 切换记录时，框架会同步重置文本缓冲。
+- 多个编辑器实时联动时用 `ui.text_input("名称").bind(&name)`。单个文本框只需在保存时读取草稿，可用 `ui.text_input("名称").bind(&name.local())`。每次输入都会写入表单，文本框无需逐字重建。取消编辑或调用 `reset` 切换记录时，框架会同步重置文本缓冲。
 - 在保存事件中调用 `form.save(&tasks, |model| &model.form, validate, persist)`。校验在 UI 线程运行，持久化闭包在后台只读取提交快照。自行选择执行器时可以用 `begin` 和 `finish` 管理同一提交。任务与表单应关联同一组件作用域。
 - `status().errors()` 可获取表单和字段错误。使用 `FormView::build_with_errors` 按字段 Key 显示错误。成功回执更新最近确认值，保留提交后继续修改的草稿；较旧草稿的失败回执不会覆盖当前错误。切换记录会使旧回执失效，已发出的持久化请求仍由业务按记录标识处理。
 - `cancel` 恢复最近确认值。视图可以显式调用 `is_dirty` 来实时控制保存按钮，这会订阅整份草稿。只需提交时读取值的页面，可以让保存按钮保持可用并在提交时校验。默认文本框和原有 `Property` 绑定的行为保持一致。
@@ -347,7 +391,7 @@ let size_view = ui.bind(&size).slider(range);
 
 `Read::map` 或 `Computed::new` 创建只读派生值。依赖由每次读取发现，支持条件分支；派生值当前按读取求值，不缓存计算结果。递归计算检测到环时给出诊断，避免无限递归。框架禁止派生计算和视图观察期间写入属性；用户闭包中的任意外部副作用仍需由调用方避免。
 
-属性更新立即可读；合并的是刷新工作，而非事务。所有控件动作在输入传播结束后按顺序处理，业务事件不会合并。普通 Rust 字段不会自动被观察：可以继续返回 `ViewAction::rebuild()`，或把需要自动刷新的界面数据通过属性暴露。外部业务模型可以将快照写入属性，不需要把整个业务层改写为响应式对象。
+常规属性写入立即可读，重复写入合并刷新。需要先暂存多项写入再统一通知时用 `batch`。所有控件动作在输入传播结束后按顺序处理，业务事件不会合并。普通 Rust 字段不会自动被观察：可以继续返回 `ViewAction::rebuild()`，或把需要自动刷新的界面数据通过属性暴露。外部业务模型可以将快照写入属性，不需要把整个业务层改写为响应式对象。
 
 ### 组件区域和自动局部刷新
 
@@ -360,7 +404,7 @@ let size_view = ui.bind(&size).slider(range);
 
 区域的根样式和 key 必须写在区域构建闭包内部，不能在 `region.view()` 返回后额外修改，否则下一次局部更新无法复现那些修改。同一区域实例只能挂载一次；嵌套区域应有不同的根节点。普通小页面不必拆分区域。
 
-上层使用通用 `ViewMarker` 与保留树建立关联，并验证缓存节点仍携带该标记；标记不改变 Key 匹配、布局和控件行为。控件自身的瞬时状态仍遵循原有 Key 规则，跨父节点移动不保证保留光标等内部状态；页面属性不会因此丢失。
+保留树维护 `ViewMarker` 到节点的索引，挂载和卸载同步更新。上层只对已入队的区域查询索引；标记不改变 Key 匹配、布局和控件行为。控件自身的瞬时状态仍遵循原有 Key 规则，跨父节点移动不保证保留光标等内部状态；页面属性不会因此丢失。
 
 ### 事件生命周期
 
@@ -369,6 +413,8 @@ let size_view = ui.bind(&size).slider(range);
 `Events` 可克隆并用于动态创建子组件。事件 ID 在同一个应用内不复用，避免旧动作误命中新订阅。回调执行期间不持有注册表借用，因此处理器可以安全地创建或销毁子组件及其订阅。
 
 ### 后台结果与外部唤醒
+
+面向按钮等重复操作，使用 `ui.tasks().command(work, finish)`。后台函数接收拥有所有权的输入并返回 `Result<T, E>`。完成回调在 UI 线程执行，可直接捕获字段。命令运行期间再次调用 `run` 返回 `Ok(false)`，可用 `is_running()` 驱动可用状态。线程创建失败由 `run` 返回，业务错误和工作线程 panic 分别传给 `CommandError::Failed` 和 `CommandError::Panicked`。作用域销毁或最后一个命令句柄释放后丢弃结果，已执行的外部操作不会自动撤销。
 
 `ReactiveApplication::with_tasks` 在创建时额外提供 `Tasks<Model>`：
 
@@ -440,7 +486,7 @@ let list = ScrollView::vertical(content)
 
 ## 虚拟列表
 
-普通 ListBox/ScrollView 仍持有全部内容。大量行使用 `VirtualListView`，只创建可见项和预加载项；行工厂必须可重复调用、无 I/O 副作用，并返回有稳定业务 Key 的 View。
+普通 ListBox/ScrollView 仍持有全部内容。大量行使用 `VirtualListView`，只创建可见项和预加载项；行工厂必须可重复调用、无 I/O 副作用，并返回有稳定业务 Key 的 View，或通过 `row_keys` 统一指定。
 
 | 模式 | 适用情况 | 更新规则 |
 | --- | --- | --- |
@@ -452,7 +498,7 @@ let list = ScrollView::vertical(content)
 
 自动模式在宽度、字体 epoch、count、估值、gap 或 `data_revision` 变化时重建高度缓存。内容、字号、行样式、排序或业务身份变化时，应用须增加 `data_revision`。估值应接近实际高度，避免触发行数预算或布局收敛上限。
 
-`preserve_visible_anchor` 保持首个可见逻辑索引及项内偏移，自动模式默认开启。它不识别业务 Key：排序、过滤、插入或删除时由应用重新定位，不能沿用旧索引锚点。
+`preserve_visible_anchor` 保持首个可见逻辑索引及项内偏移，自动模式默认开启。排序、过滤和插入删除时可提供 `row_keys(Rc<[Key]>)`，框架将按首个可见业务键重新定位，并保留项内偏移。键数量必须匹配行数且唯一，顺序不变时复用同一份 Rc。显式滚动指令优先。测量索引达到预算时丢弃远端测量，重放当前窗口一次，窗口本身超限仍会返回错误。
 
 `scroll_to(offset, revision)` 与 `scroll_to_index(index, alignment, revision)` 支持像素/索引跳转；相同请求不会在普通重建时反复拉回位置。对齐支持 Start、Center、End、Nearest。跳转与获取焦点是两个步骤，先完成布局，再按业务 Key 查找新节点，不能保存旧 NodeId。
 

@@ -2,6 +2,9 @@
 //! properties or mutable component borrows. Applications may use any executor.
 use crate::app::ViewAction;
 use std::{
+    any::Any,
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -9,11 +12,58 @@ use std::{
         mpsc::{self, Receiver, SyncSender, TrySendError},
     },
 };
-use zui_core::state::{Disposal, Scope};
+use zui_core::state::{Disposal, Property, Scope, ScopeToken};
 use zui_render::platform::EventWaker;
 
 const CAPACITY: usize = 256;
-type Apply<M> = Box<dyn FnOnce(&mut M) -> ViewAction + Send>;
+type Apply<M> = Box<dyn FnOnce(&mut M, &Handlers<M>) -> ViewAction + Send>;
+type Handler<M> = dyn Fn(&mut M, Box<dyn Any>);
+type Handlers<M> = RefCell<BTreeMap<u64, std::rc::Weak<Handler<M>>>>;
+struct Commands<M> {
+    next: Cell<u64>,
+    handlers: Handlers<M>,
+}
+
+/// Reusable single-flight work. Only owned inputs and results cross threads.
+pub struct Command<I> {
+    start: Rc<dyn Fn(I) -> std::io::Result<bool>>,
+    busy: Property<bool>,
+}
+impl<I> Clone for Command<I> {
+    fn clone(&self) -> Self {
+        Self {
+            start: self.start.clone(),
+            busy: self.busy.clone(),
+        }
+    }
+}
+impl<I> Command<I> {
+    /// False if already running. I/O errors indicate a worker could not start.
+    pub fn run(&self, input: I) -> std::io::Result<bool> {
+        (self.start)(input)
+    }
+    pub fn is_running(&self) -> bool {
+        self.busy.get()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum CommandError<E> {
+    Failed(E),
+    Panicked,
+}
+
+struct Registration<M> {
+    id: u64,
+    commands: Rc<Commands<M>>,
+    _handler: Rc<Handler<M>>,
+}
+impl<M> Drop for Registration<M> {
+    fn drop(&mut self) {
+        self.commands.handlers.borrow_mut().remove(&self.id);
+    }
+}
+
 struct Completion<M> {
     cancelled: Arc<AtomicBool>,
     apply: Apply<M>,
@@ -72,7 +122,7 @@ impl<M: 'static> TaskSender<M> {
         self.sender
             .try_send(Completion {
                 cancelled: self.cancelled.clone(),
-                apply: Box::new(apply),
+                apply: Box::new(move |model, _| apply(model)),
             })
             .map_err(|error| match error {
                 TrySendError::Full(_) => PostError::Full,
@@ -88,12 +138,15 @@ impl<M: 'static> TaskSender<M> {
         &self,
         apply: impl FnOnce(&mut M) -> ViewAction + Send + 'static,
     ) -> Result<(), PostError> {
+        self.deliver(Box::new(move |model, _| apply(model)))
+    }
+    fn deliver(&self, apply: Apply<M>) -> Result<(), PostError> {
         if self.cancelled.load(Ordering::Acquire) {
             return Err(PostError::Disposed);
         }
         match self.sender.try_send(Completion {
             cancelled: self.cancelled.clone(),
-            apply: Box::new(apply),
+            apply,
         }) {
             Ok(()) => {}
             Err(TrySendError::Full(completion)) => {
@@ -122,17 +175,26 @@ impl Drop for TaskLifetime {
 pub struct Tasks<M> {
     sender: TaskSender<M>,
     lifetime: Rc<TaskLifetime>,
+    scope: ScopeToken,
+    commands: Rc<Commands<M>>,
 }
 impl<M> Clone for Tasks<M> {
     fn clone(&self) -> Self {
         Self {
             sender: self.sender.clone(),
             lifetime: self.lifetime.clone(),
+            scope: self.scope.clone(),
+            commands: self.commands.clone(),
         }
     }
 }
 impl<M: 'static> Tasks<M> {
-    fn attach(sender: SyncSender<Completion<M>>, wake: Arc<WakeState>, scope: &Scope) -> Self {
+    fn attach(
+        sender: SyncSender<Completion<M>>,
+        wake: Arc<WakeState>,
+        scope: &Scope,
+        commands: Rc<Commands<M>>,
+    ) -> Self {
         let cancelled = Arc::new(AtomicBool::new(false));
         let cleanup = cancelled.clone();
         let disposal = scope
@@ -144,6 +206,8 @@ impl<M: 'static> Tasks<M> {
                 wake,
                 cancelled: cancelled.clone(),
             },
+            scope: scope.token(),
+            commands,
             lifetime: Rc::new(TaskLifetime {
                 cancelled,
                 _disposal: disposal,
@@ -151,11 +215,86 @@ impl<M: 'static> Tasks<M> {
         }
     }
     pub fn scoped(&self, scope: &Scope) -> Self {
-        Self::attach(self.sender.sender.clone(), self.sender.wake.clone(), scope)
+        Self::attach(
+            self.sender.sender.clone(),
+            self.sender.wake.clone(),
+            scope,
+            self.commands.clone(),
+        )
     }
     pub fn sender(&self) -> TaskSender<M> {
         self.sender.clone()
     }
+    /// Keep the command handle in the component. Dropping its last clone or
+    /// disposing its scope discards outstanding results. The completion may
+    /// capture UI-only fields and runs on the window thread.
+    pub fn command<I: Send + 'static, T: Send + 'static, E: Send + 'static>(
+        &self,
+        work: impl Fn(I) -> Result<T, E> + Send + Sync + 'static,
+        finish: impl Fn(&mut M, Result<T, CommandError<E>>) + 'static,
+    ) -> Command<I> {
+        let id = self.commands.next.get();
+        self.commands
+            .next
+            .set(id.checked_add(1).expect("command identifiers exhausted"));
+        let busy = self.scope.property(false);
+        let running = busy.clone();
+        let handler: Rc<Handler<M>> = Rc::new(move |model, result| {
+            if running.set(false).is_ok() {
+                finish(
+                    model,
+                    *result
+                        .downcast::<Result<T, CommandError<E>>>()
+                        .expect("command result type"),
+                );
+            }
+        });
+        self.commands
+            .handlers
+            .borrow_mut()
+            .insert(id, Rc::downgrade(&handler));
+        let registration = Registration {
+            id,
+            commands: self.commands.clone(),
+            _handler: handler,
+        };
+        let tasks = self.clone();
+        let work = Arc::new(work);
+        let running = busy.clone();
+        Command {
+            busy,
+            start: Rc::new(move |input| {
+                let _registration = &registration;
+                if !running.set(true).map_err(std::io::Error::other)? {
+                    return Ok(false);
+                }
+                let work = work.clone();
+                let sender = tasks.sender();
+                let result = std::thread::Builder::new()
+                    .name("zui-command".into())
+                    .spawn(move || {
+                        let result =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(input)))
+                                .map_err(|_| CommandError::Panicked)
+                                .and_then(|out| out.map_err(CommandError::Failed));
+                        let _ = sender.deliver(Box::new(move |model, handlers| {
+                            let handler =
+                                handlers.borrow().get(&id).and_then(std::rc::Weak::upgrade);
+                            if let Some(handler) = handler {
+                                handler(model, Box::new(result));
+                            }
+                            ViewAction::default()
+                        }));
+                    });
+                if let Err(error) = result {
+                    let _ = running.set(false);
+                    return Err(error);
+                }
+                Ok(true)
+            }),
+        }
+    }
+
     /// Convenience for blocking work. Async runtimes can instead clone `sender`
     /// and post their completion. Return ordinary Result values for task errors.
     pub fn spawn<T: Send + 'static>(
@@ -183,7 +322,15 @@ impl<M: 'static> Mailbox<M> {
     pub(super) fn new(scope: &Scope) -> (Self, Tasks<M>) {
         let (sender, receiver) = mpsc::sync_channel(CAPACITY);
         let wake = Arc::new(WakeState::default());
-        let tasks = Tasks::attach(sender, wake.clone(), scope);
+        let tasks = Tasks::attach(
+            sender,
+            wake.clone(),
+            scope,
+            Rc::new(Commands {
+                next: Cell::new(0),
+                handlers: RefCell::default(),
+            }),
+        );
         (
             Self {
                 receiver,
@@ -208,7 +355,7 @@ impl<M: 'static> Mailbox<M> {
                 break;
             };
             if !completion.cancelled.load(Ordering::Acquire) {
-                let action = (completion.apply)(model);
+                let action = (completion.apply)(model, &self._tasks.commands.handlers);
                 merge(&mut result, action);
                 if result.window.exit {
                     break;
@@ -340,5 +487,43 @@ mod tests {
         let mut model = 0;
         mailbox.drain(&mut model);
         assert_eq!(model, CAPACITY);
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+    #[test]
+    fn commands_apply_ui_only_callbacks_and_discard_disposed_work() {
+        let root = Scope::new();
+        let (mailbox, tasks) = Mailbox::<usize>::new(&root);
+        let child = Scope::new();
+        let value = child.property(0);
+        let out = value.clone();
+        let command = tasks.scoped(&child).command(
+            |v: usize| if v == 0 { Err("empty") } else { Ok(v * 2) },
+            move |model, result| {
+                *model += 1;
+                out.set(result.unwrap_or(77)).unwrap();
+            },
+        );
+        let mut model = 0;
+        for (input, expected) in [(3, 6), (0, 77)] {
+            assert!(command.run(input).unwrap());
+            assert!(!command.run(input).unwrap());
+            let start = std::time::Instant::now();
+            while command.is_running() {
+                mailbox.drain(&mut model);
+                assert!(start.elapsed() < std::time::Duration::from_secs(5));
+                std::thread::yield_now();
+            }
+            assert_eq!(value.get(), expected);
+        }
+        assert_eq!(model, 2);
+        command.run(1).unwrap();
+        drop(child);
+        assert!(command.run(2).is_err());
+        mailbox.drain(&mut model);
+        assert_eq!(model, 2);
     }
 }

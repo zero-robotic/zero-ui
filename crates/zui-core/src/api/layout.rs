@@ -210,9 +210,22 @@ impl PartialEq for LayoutCacheKey {
 }
 impl Eq for LayoutCacheKey {}
 
+/// Opt-in change journal. The owner records every change to measurement,
+/// style or child order since the last committed layout. A new owner or any
+/// incomplete journal must provide no previous identity.
+pub struct LayoutChanges<'a> {
+    pub previous: Option<&'a LayoutCacheKey>,
+    pub current: &'a LayoutCacheKey,
+    pub changed: &'a alloc::collections::BTreeSet<NodeId>,
+    pub count: usize,
+}
+
 /// The owner guarantees stable topology/styles during a compute call.
 /// Measurement can update private text/image caches, but cannot mutate the tree.
 pub trait LayoutTree {
+    fn changes(&self) -> Option<LayoutChanges<'_>> {
+        None
+    }
     /// Opt in to cross-call measurement caching. None conservatively disables
     /// reuse for this node. Styles, child order and viewport are checked by the
     /// engine separately. A key must never be shared by distinct node instances.

@@ -380,8 +380,18 @@ impl Tree {
     }
     /// Window focus loss/suspension cancels input ownership and notifies controls.
     pub fn cancel_input(&mut self) {
-        self.set_capture(None);
         self.set_focus(None);
+        self.release_pointer();
+    }
+    /// Keep keyboard focus and local editing state, but detach platform sessions.
+    pub fn suspend_input(&mut self) {
+        if let Some(id) = self.focused() {
+            self.direct(id, WidgetEvent::Input(InputEvent::ImeDisabled));
+        }
+        self.release_pointer();
+    }
+    fn release_pointer(&mut self) {
+        self.set_capture(None);
         self.set_hover(None);
         self.events.buttons.clear();
         self.events.modifiers = Default::default();

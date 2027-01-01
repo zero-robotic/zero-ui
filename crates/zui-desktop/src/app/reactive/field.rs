@@ -1,5 +1,5 @@
 //! Live fields own their subscriptions independently of view/region rebuilds.
-use super::{Event, Events, FormField, events::Connection};
+use super::{Emitter, Events, FormField, events::Connection};
 use crate::app::ViewAction;
 use std::{
     any::{Any, TypeId},
@@ -14,14 +14,35 @@ use zui_core::api::{
 use zui_core::state::{Property, WriteError};
 
 /// Observable value owned by a component or a form draft.
-pub trait FieldSource: Clone + 'static {
+pub trait FieldSource: 'static {
     type Value: Clone + PartialEq + 'static;
     fn read(&self) -> Self::Value;
+    /// An editor with a local draft can omit per-keystroke rendering dependencies.
+    /// Change listeners still observe the tracked read above.
+    fn editor_value(&self) -> Self::Value {
+        self.read()
+    }
     /// Changes when an editor must discard its local draft, even for equal values.
     fn reset_revision(&self) -> u64 {
         0
     }
     fn write(&self, value: Self::Value) -> Result<bool, WriteError>;
+}
+
+impl<T: Clone + PartialEq + 'static> FieldSource for Rc<dyn FieldSource<Value = T>> {
+    type Value = T;
+    fn read(&self) -> T {
+        self.as_ref().read()
+    }
+    fn editor_value(&self) -> T {
+        self.as_ref().editor_value()
+    }
+    fn write(&self, value: T) -> Result<bool, WriteError> {
+        self.as_ref().write(value)
+    }
+    fn reset_revision(&self) -> u64 {
+        self.as_ref().reset_revision()
+    }
 }
 
 impl<V: Clone + PartialEq + 'static> FieldSource for Property<V> {
@@ -47,14 +68,13 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FieldSource for FormField<T, V>
     }
 }
 
-type Change<M, V> = Rc<dyn Fn(&mut M, V)>;
 type Secondary<M> = Rc<dyn Fn(&mut M, &dyn Any)>;
 
 struct Inner<M, S: FieldSource> {
     source: S,
     events: Events<M>,
     routes: RefCell<BTreeMap<TypeId, Connection>>,
-    changed: RefCell<Option<Change<M, S::Value>>>,
+    edited: Option<Emitter<M, S::Value>>,
     secondary: RefCell<Option<Secondary<M>>>,
 }
 
@@ -67,24 +87,34 @@ impl<M, S: FieldSource> Clone for ReactiveField<M, S> {
     }
 }
 impl<M: 'static> Events<M> {
-    pub fn field<S: FieldSource>(&self, source: &S) -> ReactiveField<M, S> {
+    pub fn field<S: Clone + FieldSource>(&self, source: &S) -> ReactiveField<M, S> {
+        self.editor(source, None)
+    }
+    pub fn editor<S: Clone + FieldSource>(
+        &self,
+        source: &S,
+        edited: Option<Emitter<M, S::Value>>,
+    ) -> ReactiveField<M, S> {
         ReactiveField(Rc::new(Inner {
             source: source.clone(),
             events: self.clone(),
             routes: Default::default(),
-            changed: Default::default(),
+            edited,
             secondary: Default::default(),
         }))
     }
 }
 
 impl<M: 'static, S: FieldSource> ReactiveField<M, S> {
+    pub fn events(&self) -> &Events<M> {
+        &self.0.events
+    }
+    /// Apply a typed composite control edit with the same write/change semantics.
+    pub fn edit(&self, model: &mut M, value: S::Value) {
+        self.0.apply(model, value)
+    }
     pub fn source(&self) -> &S {
         &self.0.source
-    }
-
-    pub fn on_change(&self, handler: impl Fn(&mut M, S::Value) + 'static) {
-        self.0.changed.replace(Some(Rc::new(handler)));
     }
 
     /// Handle non-value actions, such as submission, on the same route.
@@ -96,17 +126,6 @@ impl<M: 'static, S: FieldSource> ReactiveField<M, S> {
         })));
     }
 
-    /// A control requesting a value derived from the latest shared state.
-    pub fn action<T: 'static>(
-        &self,
-        update: impl Fn(S::Value, &T) -> S::Value + 'static,
-    ) -> Event<T> {
-        let field = self.clone();
-        self.0.events.on(move |model, action| {
-            field.0.apply(model, update(field.value(), action));
-            ViewAction::default()
-        })
-    }
     fn route<C: FieldEditor<Value = S::Value>>(&self) -> ActionId {
         let inner = &self.0;
         let register = || {
@@ -138,13 +157,12 @@ impl<M: 'static, S: FieldSource> ReactiveField<M, S> {
     }
 }
 
-impl<M, S: FieldSource> Inner<M, S> {
+impl<M: 'static, S: FieldSource> Inner<M, S> {
     fn apply(&self, model: &mut M, value: S::Value) {
-        if let Ok(true) = self.source.write(value) {
-            let handler = self.changed.borrow().clone();
-            if let Some(handler) = handler {
-                handler(model, self.source.read());
-            }
+        if let Ok(true) = self.source.write(value)
+            && let Some(edited) = self.edited.as_ref()
+        {
+            edited.emit(model, self.source.read());
         }
     }
 }
@@ -152,7 +170,7 @@ impl<M, S: FieldSource> Inner<M, S> {
 impl<M: 'static, S: FieldSource> EditField for ReactiveField<M, S> {
     type Value = S::Value;
     fn value(&self) -> S::Value {
-        self.source().read()
+        self.source().editor_value()
     }
     fn try_editor<C: FieldEditor<Value = S::Value>>(
         &self,

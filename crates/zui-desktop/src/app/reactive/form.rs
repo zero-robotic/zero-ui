@@ -324,7 +324,7 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FormField<T, V> {
 
 impl<T: 'static> FormField<T, String> {
     /// Let the text editor own immediate edits. Re-read only on cancel/reset.
-    pub fn local(&self) -> impl FieldSource<Value = String> + use<T> {
+    pub fn local(&self) -> impl Clone + FieldSource<Value = String> + use<T> {
         LocalText(self.clone())
     }
 }
@@ -337,6 +337,9 @@ impl<T> Clone for LocalText<T> {
 impl<T: 'static> FieldSource for LocalText<T> {
     type Value = String;
     fn read(&self) -> String {
+        self.0.get()
+    }
+    fn editor_value(&self) -> String {
         self.0.snapshot()
     }
     fn write(&self, value: String) -> Result<bool, WriteError> {

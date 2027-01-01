@@ -53,7 +53,7 @@ impl<'a> Controls<'a> {
         ))
     }
     #[track_caller]
-    pub(super) fn slider(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
+    pub fn slider(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
         field.editor(|value, id| {
             let mut spec = SliderView::themed(self.theme, range, value, id);
             spec.disabled = self.disabled;
@@ -61,11 +61,7 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub(super) fn number_input(
-        &self,
-        field: &impl EditField<Value = f64>,
-        range: NumericRange,
-    ) -> View {
+    pub fn number_input(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
         field.editor(|value, id| {
             let mut spec =
                 NumberInputView::themed(self.theme, value, range, self.families.to_vec(), id);
@@ -81,7 +77,7 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub(super) fn text_input(
+    pub fn text_input(
         &self,
         field: &impl EditField<Value = String>,
         placeholder: impl Into<String>,
@@ -100,7 +96,7 @@ impl<'a> Controls<'a> {
         spec
     }
     #[track_caller]
-    pub(super) fn switch(&self, field: &impl EditField<Value = bool>) -> View {
+    pub fn switch(&self, field: &impl EditField<Value = bool>) -> View {
         field.editor(|value, id| {
             let mut spec = SwitchView::themed(self.theme, value, id);
             spec.disabled = self.disabled;
@@ -108,11 +104,7 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub(super) fn checkbox(
-        &self,
-        label: impl Into<String>,
-        field: &impl EditField<Value = bool>,
-    ) -> View {
+    pub fn checkbox(&self, label: impl Into<String>, field: &impl EditField<Value = bool>) -> View {
         field.editor(|value, id| {
             let mut spec = CheckBoxView::themed(
                 self.theme,
@@ -126,11 +118,7 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub(super) fn toggle(
-        &self,
-        label: impl Into<String>,
-        field: &impl EditField<Value = bool>,
-    ) -> View {
+    pub fn toggle(&self, label: impl Into<String>, field: &impl EditField<Value = bool>) -> View {
         field.editor(|value, id| {
             let mut spec =
                 ToggleButtonView::themed(self.theme, label, self.families.to_vec(), value, id);
@@ -140,7 +128,7 @@ impl<'a> Controls<'a> {
     }
     /// Use the same stable business IDs for lists, segments and tabs.
     #[track_caller]
-    pub(super) fn segmented(
+    pub fn segmented(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
@@ -163,7 +151,7 @@ impl<'a> Controls<'a> {
     }
 
     #[track_caller]
-    pub(super) fn list(
+    pub fn list(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
@@ -186,7 +174,7 @@ impl<'a> Controls<'a> {
     }
 
     #[track_caller]
-    pub(super) fn tabs(
+    pub fn tabs(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
@@ -276,5 +264,52 @@ impl FieldEditor for TabEditor {
     }
     fn value_from(change: &TabChanged) -> Option<u64> {
         Some(change.selected.0)
+    }
+}
+
+impl Controls<'_> {
+    #[track_caller]
+    pub fn time_picker(&self, field: &impl EditField<Value = Time>) -> Result<View, DateError> {
+        field.try_editor(|value, id| {
+            let mut spec = TimePickerView::themed(self.theme, value, self.families.to_vec(), id);
+            spec.editor.disabled = self.disabled;
+            spec
+        })
+    }
+    #[track_caller]
+    pub fn color_picker(&self, field: &impl EditField<Value = crate::types::Color>) -> View {
+        field.editor(|value, id| {
+            let mut spec = ColorPickerView::themed(self.theme, value, self.families.to_vec(), id);
+            spec.disabled = self.disabled;
+            spec
+        })
+    }
+    #[track_caller]
+    pub fn text_area(
+        &self,
+        field: &impl EditField<Value = String>,
+        lines: u16,
+        revision: u64,
+    ) -> View {
+        field.editor(|value, id| {
+            let mut spec = TextAreaView::themed(self.theme, value, self.families.to_vec(), id);
+            spec.editor.disabled = self.disabled;
+            spec.editor.revision = revision;
+            spec.visible_lines = lines.max(1);
+            spec
+        })
+    }
+    #[track_caller]
+    pub fn stepper(
+        &self,
+        field: &impl EditField<Value = f64>,
+        range: NumericRange,
+    ) -> Result<View, InvalidStepperValue> {
+        field.try_editor(|value, id| {
+            let mut spec =
+                StepperView::themed(self.theme, self.families.to_vec(), value, range, id);
+            spec.disabled = self.disabled;
+            spec
+        })
     }
 }

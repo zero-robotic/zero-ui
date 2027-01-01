@@ -1,8 +1,7 @@
 //! Independent view observation scopes. Only this upper layer resolves markers
 //! to retained nodes; core transports markers as uninterpreted associations.
 use std::{
-    cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    cell::RefCell,
     rc::{Rc, Weak},
 };
 use zui_core::api::view::{View, ViewMarker};
@@ -21,29 +20,78 @@ thread_local! {
 /// its external state, but follows ordinary retained Key rules for widget state.
 #[derive(Clone)]
 pub struct Region(Rc<RegionInner>);
+#[derive(Default)]
+pub(super) struct Queue(RefCell<Vec<Weak<RegionInner>>>);
+impl Queue {
+    pub fn pending(&self) -> bool {
+        !self.0.borrow().is_empty()
+    }
+    pub fn clear(&self) {
+        self.0.borrow_mut().clear();
+    }
+    pub fn drain(&self) -> Vec<Rc<RegionInner>> {
+        self.0
+            .borrow_mut()
+            .drain(..)
+            .filter_map(|weak| weak.upgrade())
+            .filter(|region| {
+                if !region.observer.borrow().is_dirty() {
+                    return false;
+                }
+                let mut parent = region.parent.borrow().upgrade();
+                while let Some(ancestor) = parent {
+                    if ancestor.observer.borrow().is_dirty() {
+                        return false;
+                    }
+                    parent = ancestor.parent.borrow().upgrade();
+                }
+                true
+            })
+            .collect()
+    }
+}
+
 pub(super) struct RegionInner {
+    queue: RefCell<Weak<Queue>>,
+    parent: RefCell<Weak<RegionInner>>,
     name: Option<String>,
-    build: Box<dyn Fn() -> View>,
+    build: Rc<dyn Fn() -> View>,
     observer: RefCell<Observer>,
     marker: ViewMarker,
-    node: Cell<Option<NodeId>>,
     children: RefCell<Vec<Weak<RegionInner>>>,
 }
 impl Region {
     pub fn new(build: impl Fn() -> View + 'static) -> Self {
-        Self(Rc::new(RegionInner {
-            name: None,
-            build: Box::new(build),
-            observer: RefCell::new(Observer::new()),
-            marker: ViewMarker::default(),
-            node: Cell::new(None),
-            children: RefCell::new(Vec::new()),
+        Self::create(None, build)
+    }
+    fn create(name: Option<String>, build: impl Fn() -> View + 'static) -> Self {
+        Self(Rc::new_cyclic(|weak: &Weak<RegionInner>| {
+            let owner = weak.clone();
+            RegionInner {
+                queue: Default::default(),
+                parent: Default::default(),
+                name,
+                build: Rc::new(build),
+                observer: RefCell::new(Observer::notifying(move || {
+                    if let Some(region) = owner.upgrade()
+                        && let Some(queue) = region.queue.borrow().upgrade()
+                    {
+                        queue.0.borrow_mut().push(owner.clone());
+                    }
+                })),
+                marker: ViewMarker::default(),
+                children: RefCell::new(Vec::new()),
+            }
         }))
     }
     pub fn named(name: impl Into<String>, build: impl Fn() -> View + 'static) -> Self {
-        let mut region = Self::new(build);
-        Rc::get_mut(&mut region.0).unwrap().name = Some(name.into());
-        region
+        Self::create(Some(name.into()), build)
+    }
+    /// Transform the description inside its observation boundary. This adds no
+    /// widget or nested marker, so partial refreshes retain all modifiers.
+    pub fn map_view(self, edit: impl Fn(View) -> View + 'static) -> Self {
+        let build = self.0.build.clone();
+        Self::create(self.0.name.clone(), move || edit(build()))
     }
     pub fn view(&self) -> View {
         let view = self.0.render();
@@ -56,7 +104,7 @@ impl Region {
     }
 }
 impl RegionInner {
-    pub(super) fn render(&self) -> View {
+    fn render(&self) -> View {
         let (mut view, children) = collect(|| {
             self.observer
                 .borrow_mut()
@@ -88,68 +136,62 @@ pub(super) fn collect<T>(build: impl FnOnce() -> T) -> (T, Vec<Weak<RegionInner>
     let value = build();
     let mounts = MOUNTS.with_borrow_mut(|stack| stack.pop().unwrap());
     guard.0 = false;
-    let mut seen = HashSet::new();
-    validate(&mounts, &mut seen);
     (value, mounts)
 }
-fn validate(mounts: &[Weak<RegionInner>], seen: &mut HashSet<*const RegionInner>) {
-    for mount in mounts {
+pub(super) fn detach(mounts: &[Weak<RegionInner>]) {
+    for region in mounts.iter().filter_map(Weak::upgrade) {
+        region.queue.take();
+        region.parent.take();
+        detach(&region.children.borrow());
+    }
+}
+pub(super) fn attach(mounts: &[Weak<RegionInner>], queue: &Rc<Queue>, parent: Weak<RegionInner>) {
+    for region in mounts.iter().filter_map(Weak::upgrade) {
         assert!(
-            seen.insert(mount.as_ptr()),
+            region.queue.borrow().upgrade().is_none(),
             "a region cannot be mounted more than once"
         );
-        if let Some(region) = mount.upgrade() {
-            validate(&region.children.borrow(), seen);
+        region.parent.replace(parent.clone());
+        region.queue.replace(Rc::downgrade(queue));
+        if region.observer.borrow().is_dirty() {
+            queue.0.borrow_mut().push(Rc::downgrade(&region));
+        }
+        attach(&region.children.borrow(), queue, Rc::downgrade(&region));
+    }
+}
+impl Drop for RegionInner {
+    fn drop(&mut self) {
+        if self.queue.get_mut().upgrade().is_some() {
+            detach(self.children.get_mut());
         }
     }
 }
-pub(super) fn is_dirty(mounts: &[Weak<RegionInner>]) -> bool {
-    mounts.iter().any(|mount| {
-        mount.upgrade().is_some_and(|region| {
-            region.observer.borrow().is_dirty() || is_dirty(&region.children.borrow())
+/// Detach the whole batch first. A child may move between independently
+/// invalidated parents in either order without being mounted twice.
+pub(super) fn refresh(
+    queue: &Rc<Queue>,
+    targets: Vec<NodeId>,
+    regions: Vec<Rc<RegionInner>>,
+) -> Vec<(NodeId, View)> {
+    for region in &regions {
+        detach(&region.children.borrow());
+    }
+    targets
+        .into_iter()
+        .zip(regions)
+        .map(|(root, region)| {
+            let view = region.render();
+            attach(&region.children.borrow(), queue, Rc::downgrade(&region));
+            (root, view)
         })
-    })
+        .collect()
 }
-pub(super) fn dirty(mounts: &[Weak<RegionInner>], output: &mut Vec<Rc<RegionInner>>) {
-    for mount in mounts {
-        if let Some(region) = mount.upgrade() {
-            if region.observer.borrow().is_dirty() {
-                output.push(region);
-            } else {
-                dirty(&region.children.borrow(), output);
-            }
-        }
-    }
-}
-/// Resolve all cold markers in one tree traversal. Cached locations still need
-/// an identity check because a region can be moved or replaced.
+
 pub(super) fn locate(tree: &Tree, regions: &[Rc<RegionInner>]) -> Option<Vec<NodeId>> {
-    let mut missing = HashMap::new();
-    for region in regions {
-        if region
-            .node
-            .get()
-            .and_then(|id| tree.view_marker(id).ok().flatten())
-            != Some(&region.marker)
-        {
-            region.node.set(None);
-            missing.insert(&region.marker, region);
-        }
-    }
-    if !missing.is_empty() {
-        let mut todo = vec![tree.root()];
-        while let Some(id) = todo.pop() {
-            if let Some(marker) = tree.view_marker(id).ok()?
-                && let Some(region) = missing.get(marker)
-                && region.node.replace(Some(id)).is_some()
-            {
-                region.node.set(None);
-                return None;
-            }
-            todo.extend_from_slice(tree.children(id).ok()?);
-        }
-    }
-    regions.iter().map(|region| region.node.get()).collect()
+    regions
+        .iter()
+        .map(|region| tree.node_for_marker(&region.marker))
+        .collect()
 }
 
 /// Pending property changes for one independently observed region.
@@ -171,7 +213,4 @@ pub(super) fn changes(mounts: &[Weak<RegionInner>], output: &mut Vec<RegionChang
             changes(&region.children.borrow(), output);
         }
     }
-}
-pub(super) fn validate_mounts(mounts: &[Weak<RegionInner>]) {
-    validate(mounts, &mut HashSet::new());
 }

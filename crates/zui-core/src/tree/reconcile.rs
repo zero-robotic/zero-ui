@@ -30,9 +30,12 @@ impl Tree {
     pub fn from_view(view: View, limits: TreeLimits) -> Result<Self, TreeError> {
         let mut tree = Self {
             animation_nodes: BTreeSet::new(),
+            markers: BTreeSet::new(),
             scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
+            layout_version: None,
+            layout_changes: Default::default(),
             render_tree: Default::default(),
             events: Default::default(),
             nodes: BTreeMap::new(),
@@ -454,7 +457,15 @@ fn apply(tree: &mut Tree, plan: Plan, parent: Option<NodeId>, report: &mut Recon
         if node.clip != view.clip {
             change = change.max(Invalidation::Paint);
         }
-        node.marker = view.marker;
+        if node.marker != view.marker {
+            if let Some(old) = node.marker.take() {
+                tree.markers.remove(&(old, id));
+            }
+            if let Some(marker) = &view.marker {
+                tree.markers.insert((marker.clone(), id));
+            }
+            node.marker = view.marker;
+        }
         node.layout_tag = view.layout_tag;
         node.child_ownership = view.child_ownership;
         node.style = view.style;

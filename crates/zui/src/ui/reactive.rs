@@ -1,5 +1,9 @@
-//! Build once alongside component state. Each field owns its event routes
-//! and observes only the values read while describing that control.
+//! Controls own their event routes. Binding a shared value is optional.
+mod control;
+pub use control::{Button, Editor, Label};
+mod components;
+mod editors;
+mod table;
 use super::Controls;
 use crate::{
     api::{
@@ -9,15 +13,17 @@ use crate::{
     app::{
         ViewAction,
         reactive::{Event, Events, FieldSource, ReactiveField, Region},
-        state::{Property, Scope, WriteError},
+        state::{Property, Scope},
     },
     theme::Theme,
     widgets::{ButtonActivated, ButtonView, NumericRange, TextInputEvent, column, row},
 };
 use std::rc::Rc;
+pub use table::TableEditor;
 
 #[derive(Clone)]
 struct Style {
+    popup: Property<Option<editors::Active>>,
     theme: Rc<dyn Fn() -> Theme>,
     families: Rc<[String]>,
     disabled: Option<Rc<dyn Fn() -> bool>>,
@@ -38,12 +44,16 @@ impl<'a, M: 'static> ReactiveUi<'a, M> {
             scope,
             events,
             style: Style {
+                popup: scope.property(None),
                 theme: Rc::new(Theme::desktop_dark),
                 families: families.into(),
                 disabled: None,
                 key: None,
             },
         }
+    }
+    pub fn tasks(&self) -> &crate::app::reactive::Tasks<M> {
+        self.events.tasks()
     }
     pub fn scope(&self) -> &Scope {
         self.scope
@@ -63,16 +73,13 @@ impl<'a, M: 'static> ReactiveUi<'a, M> {
         }
     }
     /// Enable a group of editors from a shared checkbox or switch.
-    pub fn enabled_by<S: FieldSource<Value = bool>>(&self, field: &Field<M, S>) -> Self {
-        let source = field.source().clone();
+    pub fn enabled_by<S: Clone + FieldSource<Value = bool>>(&self, field: &S) -> Self {
+        let source = field.clone();
         self.disabled_when(move || !source.read())
     }
     pub fn disabled_when(&self, condition: impl Fn() -> bool + 'static) -> Self {
         let mut style = self.style.clone();
-        let parent = style.disabled.take();
-        style.disabled = Some(Rc::new(move || {
-            parent.as_ref().is_some_and(|f| f()) || condition()
-        }));
+        style.disable_when(condition);
         Self {
             scope: self.scope,
             events: self.events,
@@ -80,17 +87,24 @@ impl<'a, M: 'static> ReactiveUi<'a, M> {
         }
     }
 
-    /// A field local to this window, page or component.
-    pub fn field<T: Clone + PartialEq + 'static>(&self, initial: T) -> Field<M, Property<T>> {
-        self.bind(&self.scope.property(initial))
+    /// Shared state is only needed when another reader or writer needs access.
+    pub fn state<T>(&self, initial: T) -> Property<T> {
+        self.scope.property(initial)
     }
 
-    /// Use an existing property, form draft or custom source.
-    pub fn bind<S: FieldSource>(&self, source: &S) -> Field<M, S> {
-        Field {
+    fn bound<S: Clone + FieldSource>(&self, source: &S) -> Bound<M, S> {
+        Bound {
             binding: self.events.field(source),
             style: self.style.clone(),
         }
+    }
+
+    pub fn custom<S: Clone + FieldSource>(
+        &self,
+        source: &S,
+        build: impl Fn(&Controls<'_>, &ReactiveField<M, S>) -> View + 'static,
+    ) -> Region {
+        self.bound(source).custom(build)
     }
 
     pub fn view(&self, describe: impl Fn(&Controls<'_>) -> View + 'static) -> Region {
@@ -99,32 +113,45 @@ impl<'a, M: 'static> ReactiveUi<'a, M> {
     pub fn text(&self, text: impl Fn() -> String + 'static) -> Region {
         self.view(move |ui| ui.text(text()))
     }
+    pub fn display<S: Clone + FieldSource>(
+        &self,
+        source: &S,
+        format: impl Fn(S::Value) -> String + 'static,
+    ) -> Region {
+        let source = source.clone();
+        self.text(move || format(source.read()))
+    }
     pub fn heading(&self, label: impl Into<String>) -> Region {
         let label = label.into();
         self.view(move |ui| ui.heading(&label))
     }
-    pub fn button(&self, label: impl Into<String>, on_click: impl Fn(&mut M) + 'static) -> Region {
-        let label = label.into();
-        self.button_with(move || label.clone(), on_click)
-    }
-    pub fn button_with(
-        &self,
-        label: impl Fn() -> String + 'static,
-        on_click: impl Fn(&mut M) + 'static,
-    ) -> Region {
-        let click = self.events.on(move |model, _: &ButtonActivated| {
-            on_click(model);
-            ViewAction::default()
-        });
-        self.style.button(click, label)
-    }
-
     /// Keep child subscriptions alive without subscribing the layout to child state.
-    pub fn column(&self, children: impl IntoIterator<Item = Region>, gap: f64) -> Region {
-        self.layout(children, move |items| column(items).gap_xy(0., gap).build())
+    pub fn column(&self, children: impl IntoIterator<Item = Region>) -> Region {
+        self.layout(children, move |items| column(items).build())
     }
-    pub fn row(&self, children: impl IntoIterator<Item = Region>, gap: f64) -> Region {
-        self.layout(children, move |items| row(items).gap_xy(gap, 0.).build())
+    pub fn row(&self, children: impl IntoIterator<Item = Region>) -> Region {
+        self.layout(children, move |items| row(items).build())
+    }
+    pub fn stack(&self, children: impl IntoIterator<Item = Region>) -> Region {
+        self.layout(children, |items| crate::widgets::stack(items).build())
+    }
+    pub fn grid(
+        &self,
+        columns: impl IntoIterator<Item = crate::api::layout::Track>,
+        children: impl IntoIterator<Item = Region>,
+    ) -> Region {
+        let columns: Vec<_> = columns.into_iter().collect();
+        self.layout(children, move |items| {
+            crate::widgets::grid(columns.iter().copied(), items).build()
+        })
+    }
+    pub fn scroll(&self, content: Region) -> Region {
+        let key = self.style.key.clone();
+        Region::new(move || {
+            let mut view = crate::widgets::ScrollView::vertical(content.view()).build();
+            view.key = key.clone();
+            view
+        })
     }
     fn layout(
         &self,
@@ -142,6 +169,17 @@ impl<'a, M: 'static> ReactiveUi<'a, M> {
 }
 
 impl Style {
+    fn disable_when(&mut self, condition: impl Fn() -> bool + 'static) {
+        let parent = self.disabled.take();
+        self.disabled = Some(Rc::new(move || {
+            parent.as_ref().is_some_and(|f| f()) || condition()
+        }));
+    }
+    fn enabled(&mut self, source: &(impl Clone + FieldSource<Value = bool>)) {
+        let source = source.clone();
+        self.disable_when(move || !source.read())
+    }
+
     fn button(
         &self,
         click: Event<ButtonActivated>,
@@ -172,57 +210,14 @@ impl Style {
     }
 }
 
-/// Shared value, change handling and control descriptions for a single field.
-/// Clone to capture a handle in a callback. Clones share the same event routes.
-pub struct Field<M, S: FieldSource> {
+struct Bound<M, S: Clone + FieldSource> {
     binding: ReactiveField<M, S>,
     style: Style,
 }
-impl<M, S: FieldSource> Clone for Field<M, S> {
-    fn clone(&self) -> Self {
-        Self {
-            binding: self.binding.clone(),
-            style: self.style.clone(),
-        }
-    }
-}
-impl<M: 'static, S: FieldSource> Field<M, S> {
-    pub fn get(&self) -> S::Value {
-        self.binding.value()
-    }
-    /// Programmatic writes refresh readers without invoking the editor callback.
-    pub fn set(&self, value: S::Value) -> Result<bool, WriteError> {
-        self.binding.source().write(value)
-    }
-    pub fn source(&self) -> &S {
+impl<M: 'static, S: Clone + FieldSource> Bound<M, S> {
+    fn source(&self) -> &S {
         self.binding.source()
     }
-    pub fn on_change(self, handler: impl Fn(&mut M, S::Value) + 'static) -> Self {
-        self.binding.on_change(handler);
-        self
-    }
-    pub fn keyed(&self, key: impl Into<Key>) -> Self {
-        let mut field = self.clone();
-        field.style.key = Some(key.into());
-        field
-    }
-    pub fn display(&self, format: impl Fn(S::Value) -> String + 'static) -> Region {
-        let source = self.source().clone();
-        let mut style = self.style.clone();
-        style.disabled = None;
-        style.region(move |ui| ui.text(format(source.read())))
-    }
-    /// Request a change from the latest value, using the same change hook as editors.
-    pub fn button(
-        &self,
-        label: impl Into<String>,
-        change: impl Fn(S::Value) -> S::Value + 'static,
-    ) -> Region {
-        let label = label.into();
-        let click = self.binding.action(move |value, _| change(value));
-        self.style.button(click, move || label.clone())
-    }
-    /// Custom editors use the same tracked field and stable action route.
     pub fn custom(
         &self,
         build: impl Fn(&Controls<'_>, &ReactiveField<M, S>) -> View + 'static,
@@ -231,37 +226,7 @@ impl<M: 'static, S: FieldSource> Field<M, S> {
         self.style.region(move |ui| build(ui, &field))
     }
 }
-impl<M: 'static, S: FieldSource<Value = bool>> Field<M, S> {
-    pub fn switch(&self) -> Region {
-        self.custom(|ui, f| ui.switch(f))
-    }
-    pub fn checkbox(&self, label: impl Into<String>) -> Region {
-        let label = label.into();
-        self.custom(move |ui, f| ui.checkbox(&label, f))
-    }
-    pub fn toggle(&self, label: impl Into<String>) -> Region {
-        let label = label.into();
-        self.custom(move |ui, f| ui.toggle(&label, f))
-    }
-}
-impl<M: 'static, S: FieldSource<Value = f64>> Field<M, S> {
-    pub fn slider(&self, range: NumericRange) -> Region {
-        self.custom(move |ui, f| ui.slider(f, range))
-    }
-    pub fn number_input(&self, range: NumericRange) -> Region {
-        self.custom(move |ui, f| ui.number_input(f, range))
-    }
-}
-impl<M: 'static, S: FieldSource<Value = String>> Field<M, S> {
-    pub fn on_submit(self, submit: impl Fn(&mut M, &str) + 'static) -> Self {
-        self.binding
-            .on_secondary(move |model, action: &TextInputEvent| {
-                if let TextInputEvent::Submitted(text) = action {
-                    submit(model, text);
-                }
-            });
-        self
-    }
+impl<M: 'static, S: Clone + FieldSource<Value = String>> Bound<M, S> {
     pub fn text_input(&self, placeholder: impl Into<String>) -> Region {
         let placeholder = placeholder.into();
         self.custom(move |ui, field| {
@@ -273,18 +238,11 @@ impl<M: 'static, S: FieldSource<Value = String>> Field<M, S> {
         })
     }
 }
-impl<M: 'static, S: FieldSource<Value = u64>> Field<M, S> {
-    pub fn segmented(&self, choices: &[(u64, impl AsRef<str>)]) -> Region {
-        let choices = owned_choices(choices);
-        self.custom(move |ui, f| ui.segmented(f, &choices))
-    }
-    pub fn list(&self, choices: &[(u64, impl AsRef<str>)]) -> Region {
-        let choices = owned_choices(choices);
-        self.custom(move |ui, f| ui.list(f, &choices))
-    }
+impl<M: 'static> ReactiveUi<'_, M> {
     /// Each child keeps its own subscriptions. Only the selected child is mounted.
     pub fn tabs<L: Into<String>>(
         &self,
+        selection: &(impl Clone + FieldSource<Value = u64>),
         pages: impl IntoIterator<Item = (u64, L, Region)>,
     ) -> Result<Region, crate::widgets::TabsError> {
         use crate::widgets::{TabId, TabsError};
@@ -296,11 +254,11 @@ impl<M: 'static, S: FieldSource<Value = u64>> Field<M, S> {
             }
             choices.push((id, label.into()));
         }
-        let initial = self.get();
+        let initial = selection.read();
         if !children.contains_key(&initial) {
             return Err(TabsError::UnknownSelection(TabId(initial)));
         }
-        Ok(self.custom(move |ui, f| {
+        Ok(self.custom(selection, move |ui, f| {
             // External writes can clear the selection. Keep the header interactive.
             let selected = |id| children.contains_key(&id).then_some(TabId(id));
             ui.tabs(f, &choices, selected, |id| children[&id].view())

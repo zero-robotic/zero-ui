@@ -20,6 +20,7 @@ struct ListProperties {
     scroll: Properties,
     sizes: RowSizes,
     preserve_anchor: bool,
+    keys: Option<Rc<[ViewKey]>>,
     gap: f64,
     index_limits: crate::virtualization::Limits,
     overscan: usize,
@@ -78,6 +79,7 @@ impl VirtualListView {
                 scroll: Properties::default(),
                 sizes,
                 preserve_anchor: false,
+                keys: None,
                 gap: 0.0,
                 index_limits: Default::default(),
                 overscan: 2,
@@ -90,6 +92,14 @@ impl VirtualListView {
             style: LayoutStyle::default(),
             key: None,
         }
+    }
+    /// Retain the first visible business key and its intra-row offset across
+    /// reorder/insertions. The immutable keys also supply the row view keys.
+    /// Reuse the same Rc until the order changes. Explicit scroll requests win.
+    pub fn row_keys(mut self, keys: Rc<[ViewKey]>) -> Self {
+        self.properties.keys = Some(keys);
+        self.properties.preserve_anchor = true;
+        self
     }
     /// Preserve the first visible logical index and its relative position when
     /// heights/gaps change. Requires unchanged item order/identity. Explicit new
@@ -202,6 +212,7 @@ pub struct VirtualList {
     scroll: Scroll,
     index: Option<ExtentIndex>,
     index_dirty: bool,
+    committed_keys: Option<Rc<[ViewKey]>>,
     measurement_context: Option<(f64, u64)>,
     measurement_generation: u64,
     measurement_jump: Option<IndexRequest>,
@@ -256,6 +267,7 @@ impl ViewSpec for ListProperties {
             scroll: self.scroll.build(),
             index: None,
             index_dirty: true,
+            committed_keys: None,
             measurement_context: None,
             measurement_generation: 0,
             measurement_jump: None,
@@ -266,7 +278,13 @@ impl ViewSpec for ListProperties {
     }
     fn update(&self, widget: &mut VirtualList) -> Invalidation {
         let old = &widget.properties;
-        let sizes_changed = !self.sizes.same(&old.sizes)
+        let keys_changed = match (&self.keys, &old.keys) {
+            (Some(a), Some(b)) => !Rc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        let sizes_changed = keys_changed
+            || !self.sizes.same(&old.sizes)
             || self.gap != old.gap
             || self.index_limits != old.index_limits;
         widget.index_dirty |= sizes_changed;
@@ -320,6 +338,17 @@ impl Widget for VirtualList {
             .as_ref()
             .or(self.index.as_ref())
             .ok_or(LayoutError::InvalidStyle(id))?;
+        if replacement.is_some()
+            && let Some(keys) = &self.properties.keys
+            && (keys.len() != index.len()
+                || keys
+                    .iter()
+                    .collect::<alloc::collections::BTreeSet<_>>()
+                    .len()
+                    != keys.len())
+        {
+            return Err(LayoutError::InvalidStyle(id));
+        }
         self.navigation
             .validate(&self.properties.navigable_rows, index.len(), id)?;
         let page = context.content_size.height;
@@ -339,7 +368,13 @@ impl Widget for VirtualList {
                 .transpose()
                 .map_err(|_| LayoutError::InvalidStyle(id))?
                 .flatten()
-                .filter(|anchor| anchor.index < index.len())
+                .and_then(|mut anchor| {
+                    if let (Some(old), Some(new)) = (&self.committed_keys, &self.properties.keys) {
+                        let key = old.get(anchor.index)?;
+                        anchor.index = new.iter().position(|k| k == key)?;
+                    }
+                    (anchor.index < index.len()).then_some(anchor)
+                })
         } else {
             None
         };
@@ -370,6 +405,7 @@ impl Widget for VirtualList {
                     .checked_add(1)
                     .ok_or(LayoutError::BudgetExceeded)?;
             }
+            self.committed_keys = self.properties.keys.clone();
             self.index = Some(index);
         }
         if self.properties.sizes.measured() {
@@ -390,7 +426,13 @@ impl Widget for VirtualList {
         let mut children = Vec::with_capacity(window.items.len());
         for index in window.items {
             let height = self.properties.sizes.height(index);
-            let row = (self.properties.factory)(index);
+            let mut row = (self.properties.factory)(index);
+            if let Some(keys) = &self.committed_keys {
+                if row.key.as_ref().is_some_and(|key| key != &keys[index]) {
+                    return Err(LayoutError::InvalidStyle(context.id));
+                }
+                row.key = Some(keys[index].clone());
+            }
             let key = row
                 .key
                 .clone()

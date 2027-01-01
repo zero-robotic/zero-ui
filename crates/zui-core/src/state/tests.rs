@@ -142,3 +142,81 @@ fn diagnostics_identify_changed_named_dependencies() {
         }]
     );
 }
+
+#[test]
+fn notifies_once_per_batch_and_releases_replaced_sources() {
+    let scope = Scope::new();
+    let a = scope.property(0);
+    let b = scope.property(0);
+    let calls = Rc::new(Cell::new(0));
+    let observed = calls.clone();
+    let mut observer = Observer::notifying(move || observed.set(observed.get() + 1));
+    observer.observe(|| (a.get(), b.get()));
+    for i in 1..100 {
+        a.set(i).unwrap();
+        b.set(i).unwrap();
+    }
+    assert_eq!(calls.get(), 1);
+    observer.observe(|| a.get());
+    b.set(101).unwrap();
+    assert_eq!(calls.get(), 1);
+    drop(a);
+    assert_eq!(calls.get(), 2);
+    assert!(observer.is_dirty());
+}
+
+#[test]
+fn batches_publish_final_values_only_and_validate_all_scopes() {
+    let scope = Scope::new();
+    let temporary = Scope::new();
+    let a = scope.property(0);
+    let b = temporary.property(1);
+    let values = Rc::new(RefCell::new(Vec::new()));
+    let mut observer = Observer::notifying({
+        let (a, b, values) = (a.clone(), b.clone(), values.clone());
+        move || values.borrow_mut().push((a.get(), b.get()))
+    });
+    observer.observe(|| (a.get(), b.get()));
+    assert_eq!(
+        batch(|tx| {
+            tx.set(&a, 1);
+            tx.set(&b, 2);
+            tx.set(&a, 3);
+            assert_eq!(a.get(), 0);
+        }),
+        Ok(2)
+    );
+    assert_eq!(*values.borrow(), [(3, 2)]);
+    assert_eq!(
+        batch(|tx| {
+            tx.set(&a, 0);
+            tx.set(&a, 3);
+        }),
+        Ok(0)
+    );
+    drop(temporary);
+    assert_eq!(
+        batch(|tx| {
+            tx.set(&a, 42);
+            tx.set(&b, 42);
+        }),
+        Err(WriteError::Disposed)
+    );
+    assert_eq!(a.get(), 3);
+}
+
+#[test]
+fn parent_disposes_escaped_children_exactly_once() {
+    let parent = Scope::new();
+    let child = parent.token().child();
+    let calls = Rc::new(Cell::new(0));
+    let log = calls.clone();
+    child.on_dispose(move || log.set(log.get() + 1));
+    let state = child.property(0);
+    drop(parent);
+    assert_eq!(calls.get(), 1);
+    assert_eq!(state.set(1), Err(WriteError::Disposed));
+    assert!(!child.token().child().token().is_alive());
+    drop(child);
+    assert_eq!(calls.get(), 1);
+}

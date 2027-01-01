@@ -84,14 +84,19 @@ impl Extras {
             s.width = Dimension::Percent(1.0);
         })
         .build();
-        let scheme = ui.field(self.selection, Message::Select);
+        let scheme = ui.binding(self.selection, Message::Select);
         let choices = [(1, "方案 1"), (2, "方案 2"), (3, "方案 3")];
-        let tabs = scheme
-            .tabs(&choices, |id| {
-                ui.text(format!(
-                    "页签 {id} · 组合说明：{note} · 当前设定 {level:.0}%"
-                ))
-            })
+        let tabs = ui
+            .tabs(
+                &scheme,
+                &choices,
+                |id| Some(zui::widgets::TabId(id)),
+                |id| {
+                    ui.text(format!(
+                        "页签 {id} · 组合说明：{note} · 当前设定 {level:.0}%"
+                    ))
+                },
+            )
             .unwrap();
         let mut image = ImageView::new(self.image.clone());
         image.fit = match self.selection {
@@ -131,12 +136,12 @@ impl Extras {
             },
             move |event: &ListMultiSelectionChanged| Some(Message::Multi(event.selected.clone())),
         );
-        let expanded = ui.field(self.expanded, Message::Expand);
-        let toggle = expanded.toggle("显示详情").styled(LayoutStyle {
+        let expanded = ui.binding(self.expanded, Message::Expand);
+        let toggle = ui.toggle("显示详情", &expanded).styled(LayoutStyle {
             padding: Edges::all(10.0),
             ..Default::default()
         });
-        let switch = expanded.switch();
+        let switch = ui.switch(&expanded);
         let disclosure = expanded.route(
             |value, action| {
                 DisclosureView::themed(
@@ -150,8 +155,8 @@ impl Extras {
             },
             |event: &DisclosureChanged| event.expanded,
         );
-        let segmented = scheme.segmented(&choices);
-        let list = scheme.list(&choices).styled(LayoutStyle {
+        let segmented = ui.segmented(&scheme, &choices);
+        let list = ui.list(&scheme, &choices).styled(LayoutStyle {
             height: Dimension::Length(120.0),
             ..Default::default()
         });

@@ -384,3 +384,43 @@ fn explicit_index_compaction_preserves_realized_identity_and_scroll_position() {
     );
     assert!(tree.scene().is_ok());
 }
+
+#[test]
+fn measured_cache_reclaims_distant_windows_without_losing_jump_targets() {
+    let make = |target: usize| {
+        VirtualListView::measured(1_000_000, 20., 1, |i| {
+            View::new(MeterView::new(1., Color::WHITE, Color::WHITE).unwrap())
+                .keyed(i as u64)
+                .styled(LayoutStyle {
+                    height: Dimension::Length(30.),
+                    ..Default::default()
+                })
+        })
+        .index_limits(zui_widgets::VirtualIndexLimits {
+            max_index_bytes: 16 * 1024,
+            ..Default::default()
+        })
+        .scroll_to_index(target, ScrollAlignment::Start, target as u64)
+        .scrollbar(None)
+        .style(|s| {
+            s.width = Dimension::Length(100.);
+            s.height = Dimension::Length(80.);
+        })
+        .build()
+    };
+    let mut tree = Tree::from_view(make(0), Default::default()).unwrap();
+    layout(&mut tree);
+    for target in (1..65).map(|i| i * 15001) {
+        tree.reconcile(make(target)).unwrap();
+        layout(&mut tree);
+        let hit = tree.hit_test(Point::new(5., 5.)).unwrap().unwrap().id;
+        assert_eq!(
+            tree.key(hit).unwrap(),
+            Some(&ViewKey::Number(target as u64))
+        );
+        tree.update_widget::<VirtualList>(tree.root(), Invalidation::None, |list| {
+            assert!(list.allocated_index_bytes() <= 16 * 1024);
+        })
+        .unwrap();
+    }
+}

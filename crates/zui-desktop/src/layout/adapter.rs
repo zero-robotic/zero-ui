@@ -8,6 +8,7 @@ pub(crate) struct Entry {
     /// Scratch flags for the current compute pass. Published entries are unvisited.
     pub visited: bool,
     pub dirty: bool,
+    pub parent: Option<NodeId>,
     pub kind: LayoutKind,
     pub style: taffy::Style,
     pub cache: taffy::Cache,
@@ -24,6 +25,7 @@ impl Entry {
         Self {
             visited: false,
             dirty: true,
+            parent: None,
             kind,
             style,
             cache: taffy::Cache::new(),

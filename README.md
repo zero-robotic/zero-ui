@@ -103,10 +103,9 @@ Desktop::application(0_u64)
     .size(360.0, 180.0)
     .update(|count, value| *count = value)
     .view(|count, ui| {
-        let count = ui.field(*count, std::convert::identity);
         column([
-            ui.heading(format!("点击次数：{}", count.value())),
-            count.button("加一", |n| n.saturating_add(1)),
+            ui.heading(format!("点击次数：{}", count)),
+            ui.button("加一", count.saturating_add(1)),
         ])
         .padding(24.0)
         .gap(16.0)
@@ -115,7 +114,7 @@ Desktop::application(0_u64)
     .run()?;
 ```
 
-完整启动代码见 [minimal](examples/minimal/README.md)。共享字段、局部刷新和后台任务见 [应用状态](docs/guide.md#state)。
+完整启动代码见 [minimal](examples/minimal/README.md)。控件直接连接、共享状态、局部刷新和后台任务见 [应用状态](docs/guide.md#state)。
 
 ## 更多示例
 

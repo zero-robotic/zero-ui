@@ -235,3 +235,29 @@ fn mixed_rows_render_gpu() {
         &mut pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap(),
     );
 }
+
+#[test]
+fn business_keys_keep_the_visible_row_across_reorder() {
+    let view = |keys: Vec<u64>| {
+        VirtualListView::new(keys.len(), 20., |i| {
+            View::new(MeterView::new(1., color(i), color(i)).unwrap())
+        })
+        .row_keys(keys.into_iter().map(Key::Number).collect())
+        .style(|s| {
+            s.width = Dimension::Length(100.);
+            s.height = Dimension::Length(80.);
+        })
+    };
+    let mut tree = Tree::from_view(
+        view((0..40).collect()).scroll_to(105., 1).build(),
+        Default::default(),
+    )
+    .unwrap();
+    layout(&mut tree);
+    assert_eq!(offset(&mut tree), 105.);
+    let mut keys: Vec<_> = (0..40).collect();
+    keys.swap(5, 15);
+    tree.reconcile(view(keys).build()).unwrap();
+    layout(&mut tree);
+    assert_eq!(offset(&mut tree), 305.);
+}

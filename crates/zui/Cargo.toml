@@ -37,3 +37,11 @@ workspace = true
 [[example]]
 name = "pages"
 required-features = ["desktop", "system-fonts"]
+
+[[example]]
+name = "region-bench"
+required-features = ["desktop"]
+
+[[example]]
+name = "device-panel"
+required-features = ["desktop", "system-fonts"]

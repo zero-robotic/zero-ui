@@ -38,6 +38,16 @@ impl PartialEq for ViewMarker {
     }
 }
 impl Eq for ViewMarker {}
+impl Ord for ViewMarker {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        Arc::as_ptr(&self.0).cmp(&Arc::as_ptr(&other.0))
+    }
+}
+impl PartialOrd for ViewMarker {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
 impl core::hash::Hash for ViewMarker {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         core::ptr::hash(Arc::as_ptr(&self.0), state)

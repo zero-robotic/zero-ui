@@ -46,7 +46,7 @@ impl State {
             },
             TypeRole::Caption,
         );
-        let level = ui.field(self.level, Message::SetLevel);
+        let level = ui.binding(self.level, Message::SetLevel);
         let stepper = level
             .try_editor(|value, id| {
                 let mut spec = StepperView::themed(theme, families.to_vec(), value, range, id);
@@ -110,8 +110,7 @@ impl State {
             row([
                 column([
                     ui.label(format!("设定值：{:.0}%", self.level), TypeRole::Caption),
-                    level
-                        .slider(range)
+                    ui.slider(&level, range)
                         .keyed("level")
                         .styled(zui::api::layout::LayoutStyle {
                             height: Dimension::Length(36.0),
@@ -128,14 +127,16 @@ impl State {
                 .gap(8.0)
                 .width(Dimension::Length(320.0))
                 .build(),
-                ui.field(self.input.clone(), Message::SetInput)
-                    .text_input("输入文字")
-                    .keyed("input")
-                    .styled(zui::api::layout::LayoutStyle {
-                        width: Dimension::Length(320.0),
-                        min_height: Dimension::Length(28.0),
-                        ..Default::default()
-                    }),
+                ui.text_input(
+                    &ui.binding(self.input.clone(), Message::SetInput),
+                    "输入文字",
+                )
+                .keyed("input")
+                .styled(zui::api::layout::LayoutStyle {
+                    width: Dimension::Length(320.0),
+                    min_height: Dimension::Length(28.0),
+                    ..Default::default()
+                }),
             ])
             .gap_xy(24.0, 12.0)
             .wrap(true)

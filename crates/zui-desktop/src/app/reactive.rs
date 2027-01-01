@@ -1,11 +1,13 @@
 //! Optional state-driven application adapter. Core and controls only see the
 //! existing View and opaque action contracts.
 mod events;
+mod signal;
+pub use signal::{Connection, Emitter, Signal};
 mod field;
 pub use field::{FieldSource, ReactiveField};
 mod form;
 mod tasks;
-pub use tasks::{PostError, TaskSender, Tasks};
+pub use tasks::{Command, CommandError, PostError, TaskSender, Tasks};
 mod region;
 use crate::app::{ViewAction, ViewApplication, ViewContext, ViewUpdate};
 pub use events::{Event, Events};
@@ -13,7 +15,7 @@ pub use form::{FormErrors, FormField, FormSession, FormStatus, FormSubmission};
 pub use region::{Region, RegionChanges};
 use std::{
     cell::{Cell, RefCell},
-    rc::Weak,
+    rc::{Rc, Weak},
     time::Duration,
 };
 use zui_core::api::{action::ActionEvent, view::View};
@@ -23,6 +25,9 @@ use zui_render::types::Color;
 
 /// A component creates its state once, and describes its UI from that state.
 pub trait Component: Sized + 'static {
+    fn tree_slot(&self) -> Option<&super::TreeSlot> {
+        None
+    }
     /// Configuration applied on each window connection.
     fn render_limits(&self) -> zui_render::renderer::RenderLimits {
         Default::default()
@@ -63,6 +68,7 @@ pub struct ReactiveApplication<M> {
     observer: RefCell<Observer>,
     _scope: Scope,
     force_root: Cell<bool>,
+    queue: Rc<region::Queue>,
     regions: RefCell<Vec<Weak<region::RegionInner>>>,
 }
 impl<M: Component> ReactiveApplication<M> {
@@ -71,8 +77,8 @@ impl<M: Component> ReactiveApplication<M> {
     }
     pub fn with_tasks(create: impl FnOnce(&Scope, &mut Events<M>, Tasks<M>) -> M) -> Self {
         let scope = Scope::new();
-        let mut events = Events::new(&scope);
         let (mailbox, tasks) = tasks::Mailbox::new(&scope);
+        let mut events = Events::new(&scope, tasks.clone());
         let model = create(&scope, &mut events, tasks);
         Self {
             model,
@@ -81,6 +87,7 @@ impl<M: Component> ReactiveApplication<M> {
             observer: RefCell::new(Observer::new()),
             _scope: scope,
             force_root: Cell::new(false),
+            queue: Rc::default(),
             regions: RefCell::new(Vec::new()),
         }
     }
@@ -103,31 +110,34 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
         self.model.render_limits()
     }
 
+    fn tree_slot(&self) -> Option<&super::TreeSlot> {
+        self.model.tree_slot()
+    }
     type Message = ();
     fn view(&self) -> View {
+        self.queue.clear();
+        region::detach(&self.regions.borrow());
         let (view, regions) =
             region::collect(|| self.observer.borrow_mut().observe(|| self.model.view()));
+        region::attach(&regions, &self.queue, Weak::new());
         *self.regions.borrow_mut() = regions;
         self.force_root.set(false);
         view
     }
+    fn flush_changes(&mut self) {
+        self.events.flush(&mut self.model);
+    }
     fn view_is_dirty(&self) -> bool {
-        self.observer.borrow().is_dirty() || region::is_dirty(&self.regions.borrow())
+        self.observer.borrow().is_dirty() || self.queue.pending()
     }
     fn view_update(&self, tree: &ViewContext<'_>) -> ViewUpdate {
         if !self.force_root.get() && !self.observer.borrow().is_dirty() {
-            let mut dirty = Vec::new();
-            region::dirty(&self.regions.borrow(), &mut dirty);
+            let dirty = self.queue.drain();
             // Resolve every marker before rendering mutates observer subscriptions.
             if !dirty.is_empty()
                 && let Some(targets) = region::locate(tree.tree, &dirty)
             {
-                let mut updates: Vec<_> = targets
-                    .into_iter()
-                    .zip(dirty)
-                    .map(|(root, region)| (root, region.render()))
-                    .collect();
-                region::validate_mounts(&self.regions.borrow());
+                let mut updates = region::refresh(&self.queue, targets, dirty);
                 if updates.len() == 1 {
                     let (root, view) = updates.pop().expect("single region");
                     return ViewUpdate::Subtree { root, view };
@@ -137,8 +147,9 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
         }
         ViewUpdate::Root(self.view())
     }
-    fn action(&mut self, event: &ActionEvent, _: &ViewContext<'_>) -> ViewAction {
-        let response = self.events.dispatch(&mut self.model, event);
+    fn action(&mut self, event: &ActionEvent, tree: &ViewContext<'_>) -> ViewAction {
+        let response = self.events.dispatch(&mut self.model, event, Some(tree));
+        self.events.flush(&mut self.model);
         self.force_root
             .set(self.force_root.get() || response.rebuild);
         response
@@ -153,6 +164,7 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
         if !response.window.exit {
             tasks::merge(&mut response, self.model.update(event, metrics, elapsed));
         }
+        self.events.flush(&mut self.model);
         self.force_root
             .set(self.force_root.get() || response.rebuild);
         response
@@ -160,6 +172,7 @@ impl<M: Component> ViewApplication for ReactiveApplication<M> {
     fn connected(&mut self, window: &dyn NativeWindow) {
         self.mailbox.connect(window.event_waker());
         self.model.connected(window);
+        self.events.flush(&mut self.model);
         self.force_root.set(true);
     }
     fn disconnected(&mut self) {

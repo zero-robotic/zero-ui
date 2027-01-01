@@ -6,6 +6,11 @@ use zui_render::types::{Rect, Size};
 
 #[derive(Default)]
 struct Tree {
+    journal: Option<(
+        Option<LayoutCacheKey>,
+        LayoutCacheKey,
+        std::collections::BTreeSet<NodeId>,
+    )>,
     nodes: BTreeMap<NodeId, Node>,
     writes: usize,
     measures: Vec<MeasureInput>,
@@ -36,6 +41,15 @@ impl Tree {
     }
 }
 impl LayoutTree for Tree {
+    fn changes(&self) -> Option<LayoutChanges<'_>> {
+        let (previous, current, changed) = self.journal.as_ref()?;
+        Some(LayoutChanges {
+            previous: previous.as_ref(),
+            current,
+            changed,
+            count: self.nodes.len(),
+        })
+    }
     fn cache_key(&self, id: NodeId) -> Option<LayoutCacheKey> {
         self.keys.get(&id).cloned()
     }
@@ -695,4 +709,31 @@ fn cached_flex_grid_and_stack_match_fresh_layout_after_reorder_and_resize() {
             matches_fresh(&mut tree, &mut engine, size);
         }
     }
+}
+
+#[test]
+fn change_journal_preserves_sibling_caches_and_validates_changed_topology() {
+    let mut tree = cached_fixture();
+    let mut engine = TaffyLayout::default();
+    let size = Size::new(200., 200.);
+    let first = LayoutCacheKey::default();
+    tree.journal = Some((None, first.clone(), Default::default()));
+    engine.compute(&mut tree, NodeId(1), size).unwrap();
+    let next = LayoutCacheKey::default();
+    tree.journal = Some((Some(first), next.clone(), [NodeId(2)].into()));
+    tree.nodes.get_mut(&NodeId(2)).unwrap().natural.height = 31.;
+    tree.keys.insert(NodeId(2), LayoutCacheKey::default());
+    tree.measured_ids.clear();
+    engine.compute(&mut tree, NodeId(1), size).unwrap();
+    assert_eq!(tree.bounds(2).size.height, 31.);
+    assert!(tree.measured_ids.contains(&NodeId(2)));
+    assert!(!tree.measured_ids.contains(&NodeId(3)));
+    let writes = tree.writes;
+    tree.journal = Some((Some(next), LayoutCacheKey::default(), [NodeId(1)].into()));
+    tree.nodes.get_mut(&NodeId(1)).unwrap().children = vec![NodeId(2), NodeId(2)];
+    assert_eq!(
+        engine.compute(&mut tree, NodeId(1), size),
+        Err(LayoutError::RepeatedNode(NodeId(2)))
+    );
+    assert_eq!(tree.writes, writes);
 }

@@ -77,19 +77,21 @@ pub mod api {
 #[cfg(feature = "desktop")]
 pub mod app {
     pub use zui_desktop::app::{
-        Application, ApplicationError, ViewAction, ViewApplication, ViewContext, ViewFocusRequest,
-        ViewUpdate, run,
+        Application, ApplicationError, TreeSlot, ViewAction, ViewApplication, ViewContext,
+        ViewFocusRequest, ViewUpdate, run,
     };
     pub mod reactive {
         pub use zui_desktop::app::reactive::{
-            Component, Event, Events, FieldSource, FormErrors, FormField, FormSession, FormStatus,
-            FormSubmission, PostError, ReactiveApplication, ReactiveField, RefreshDiagnostics,
-            Region, RegionChanges, TaskSender, Tasks,
+            Command, CommandError, Component, Connection, Emitter, Event, Events, FieldSource,
+            FormErrors, FormField, FormSession, FormStatus, FormSubmission, PostError,
+            ReactiveApplication, ReactiveField, RefreshDiagnostics, Region, RegionChanges, Signal,
+            TaskSender, Tasks,
         };
     }
     pub mod state {
         pub use zui_core::state::{
-            Computed, Disposal, Property, Read, Scope, ScopeToken, StateChange, WriteError,
+            Batch, Computed, Disposal, Property, Read, Scope, ScopeToken, StateChange, WriteError,
+            batch,
         };
     }
 }
@@ -180,10 +182,12 @@ pub mod prelude {
         view::View,
     };
     #[cfg(feature = "desktop")]
-    pub use crate::app::{ViewAction, ViewApplication};
+    pub use crate::app::{ViewAction, ViewApplication, state::batch};
     #[cfg(feature = "desktop")]
     pub use crate::desktop::Desktop;
     pub use crate::platform::WindowConfig;
     pub use crate::theme::{Theme, TypeRole};
     pub use crate::types::{Color, Point, Rect, Size};
+    #[cfg(feature = "desktop")]
+    pub use crate::ui::LayoutExt;
 }

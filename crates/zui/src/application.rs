@@ -197,21 +197,24 @@ impl Desktop {
     /// Describe controls once. Each resulting region observes its own state.
     ///
     /// ```no_run
-    /// use zui::{desktop::Desktop, widgets::NumericRange};
+    /// use zui::{desktop::Desktop, ui::LayoutExt, widgets::NumericRange};
     ///
     /// fn main() -> Result<(), Box<dyn std::error::Error>> {
     ///     Desktop::reactive(|ui| {
-    ///         let enabled = ui.field(true);
-    ///         let volume = ui.enabled_by(&enabled).field(50.0);
+    ///         let enabled = ui.state(true);
+    ///         let volume = ui.state(50.0);
     ///         let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
+    ///         let slider = ui.slider(range).bind(&volume).enabled(&enabled);
+    ///         let reset = ui.button("重置").enabled(&enabled);
+    ///         ui.connect(reset.clicked(), slider.set_to(50.0));
     ///
     ///         ui.column([
-    ///             enabled.checkbox("允许编辑"),
-    ///             volume.slider(range),
-    ///             volume.number_input(range),
-    ///             volume.display(|v| format!("音量 {v:.0}%")),
-    ///             volume.button("重置", |_| 50.0),
-    ///         ], 12.0)
+    ///             ui.checkbox("允许编辑").bind(&enabled).build(),
+    ///             slider.build(),
+    ///             ui.number_input(range).bind(&volume).enabled(&enabled).build(),
+    ///             ui.display(&volume, |v| format!("音量 {v:.0}%")),
+    ///             reset.build(),
+    ///         ]).gap(12.0)
     ///     })
     ///     .title("音量设置")
     ///     .size(360.0, 260.0)
@@ -234,7 +237,7 @@ impl<F: FnOnce(&ReactiveUi<'_, Panel>) -> Region> WindowBuilder<Reactive<F>> {
         let app = ReactiveApplication::new(|scope, events| {
             let ui = ReactiveUi::new(scope, events, families).with_theme(move || theme.clone());
             Panel {
-                root: build(&ui),
+                root: ui.root(build(&ui)),
                 limits,
             }
         });
@@ -253,6 +256,7 @@ impl<F: FnOnce(&ReactiveUi<'_, Panel>) -> Region> WindowBuilder<Reactive<F>> {
 pub struct Pages<R, F> {
     initial: R,
     provide: F,
+    cache_limit: usize,
 }
 
 impl Desktop {
@@ -261,20 +265,33 @@ impl Desktop {
         initial: R,
         provide: F,
     ) -> WindowBuilder<Pages<R, F>> {
-        WindowBuilder::configure(Pages { initial, provide })
+        WindowBuilder::configure(Pages {
+            initial,
+            provide,
+            cache_limit: 3,
+        })
     }
 }
 
 impl<R: Route, F: FnOnce(&Scope) -> R::State> WindowBuilder<Pages<R, F>> {
+    /// Maximum number of inactive widget trees. Eviction keeps page state.
+    pub fn page_cache_limit(mut self, count: usize) -> Self {
+        self.app.cache_limit = count;
+        self
+    }
     fn assemble(mut self) -> Result<(Settings, ReactiveApplication<Router<R>>), TextError> {
         let style = (
             self.settings.theme.clone(),
             self.settings.fonts()?,
             self.settings.limits,
         );
-        let Pages { initial, provide } = self.app;
-        let app = ReactiveApplication::with_tasks(|scope, events, tasks| {
-            Router::new(initial, provide(scope), scope, events, tasks, style)
+        let Pages {
+            initial,
+            provide,
+            cache_limit,
+        } = self.app;
+        let app = ReactiveApplication::new(|scope, events| {
+            Router::new(initial, provide(scope), scope, events, style, cache_limit)
         });
         Ok((self.settings, app))
     }

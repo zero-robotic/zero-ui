@@ -1,7 +1,7 @@
 //! Single-threaded UI state. Independent of widgets, trees and platform services.
 //!
 //! Create properties once in a component's scope; observe reads while building
-//! its view. Writes only change versions: consumers decide when to refresh, so
+//! its view. Writes mark observers dirty once per observation cycle, so
 //! several writes naturally coalesce without dropping operation events.
 use std::{
     cell::{Cell, RefCell},
@@ -14,15 +14,51 @@ thread_local! {
     static COMPUTING: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
 }
 
+#[derive(Default)]
+struct Signal {
+    dirty: Cell<bool>,
+    enqueue: Option<Box<dyn Fn()>>,
+}
+impl Signal {
+    fn invalidate(&self) {
+        if !self.dirty.replace(true)
+            && let Some(enqueue) = &self.enqueue
+        {
+            enqueue();
+        }
+    }
+}
+
+#[derive(Default)]
+struct Revision {
+    version: Cell<u64>,
+    readers: RefCell<BTreeMap<*const Signal, Weak<Signal>>>,
+}
+impl Revision {
+    fn notify(&self) {
+        // One-shot subscriptions. A reentrant notification cannot borrow this list.
+        let readers = self.readers.take();
+        for reader in readers.into_values().filter_map(|r| r.upgrade()) {
+            reader.invalidate();
+        }
+    }
+}
+impl Drop for Revision {
+    fn drop(&mut self) {
+        self.notify();
+    }
+}
+
 #[derive(Clone)]
 struct Dependency {
     name: Option<Rc<str>>,
-    revision: Weak<Cell<u64>>,
+    revision: Weak<Revision>,
     seen: u64,
 }
 
 /// Owns property writes and cleanup registrations, independently of layout.
 pub struct Scope {
+    parent: Option<Disposal>,
     lifetime: Rc<Lifetime>,
 }
 struct Lifetime {
@@ -33,6 +69,7 @@ struct Lifetime {
 impl Default for Scope {
     fn default() -> Self {
         Self {
+            parent: None,
             lifetime: Rc::new(Lifetime {
                 active: Cell::new(true),
                 next: Cell::new(0),
@@ -44,6 +81,14 @@ impl Default for Scope {
 impl Scope {
     pub fn new() -> Self {
         Self::default()
+    }
+    /// Run once at disposal. Use token().on_dispose for a removable registration.
+    pub fn on_dispose(&self, cleanup: impl FnOnce() + 'static) {
+        if self.lifetime.active.get() {
+            self.lifetime.register(cleanup);
+        } else {
+            cleanup();
+        }
     }
     pub fn token(&self) -> ScopeToken {
         ScopeToken(Rc::downgrade(&self.lifetime))
@@ -57,26 +102,51 @@ impl Scope {
         self.token().property(value)
     }
 }
-impl Drop for Scope {
-    fn drop(&mut self) {
-        self.lifetime.active.set(false);
-        let cleanups = std::mem::take(&mut *self.lifetime.cleanups.borrow_mut());
+impl Lifetime {
+    fn register(&self, cleanup: impl FnOnce() + 'static) -> u64 {
+        let id = self.next.get();
+        self.next
+            .set(id.checked_add(1).expect("scope registration IDs exhausted"));
+        self.cleanups.borrow_mut().insert(id, Box::new(cleanup));
+        id
+    }
+    fn dispose(&self) {
+        if !self.active.replace(false) {
+            return;
+        }
+        let cleanups = self.cleanups.take();
         for cleanup in cleanups.into_values() {
             cleanup();
         }
+    }
+}
+impl Drop for Scope {
+    fn drop(&mut self) {
+        self.lifetime.dispose();
     }
 }
 /// Weak lifetime capability; retaining it does not keep a component alive.
 #[derive(Clone)]
 pub struct ScopeToken(Weak<Lifetime>);
 impl ScopeToken {
+    /// A child cannot outlive its parent, even when a region handle escapes.
+    pub fn child(&self) -> Scope {
+        let mut scope = Scope::new();
+        let lifetime = Rc::downgrade(&scope.lifetime);
+        scope.parent = Some(self.on_dispose(move || {
+            if let Some(life) = lifetime.upgrade() {
+                life.dispose();
+            }
+        }));
+        scope
+    }
     /// Create a property with this scope's lifetime. An expired scope yields
     /// a readable property whose writes return `WriteError::Disposed`.
     pub fn property<T>(&self, value: T) -> Property<T> {
         Property {
             name: None,
             value: Rc::new(RefCell::new(value)),
-            revision: Rc::new(Cell::new(0)),
+            revision: Rc::default(),
             owner: self.clone(),
         }
     }
@@ -90,10 +160,7 @@ impl ScopeToken {
         if let Some(life) = self.0.upgrade()
             && life.active.get()
         {
-            let id = life.next.get();
-            life.next
-                .set(id.checked_add(1).expect("scope registration IDs exhausted"));
-            life.cleanups.borrow_mut().insert(id, Box::new(cleanup));
+            let id = life.register(cleanup);
             Disposal {
                 scope: self.clone(),
                 id,
@@ -136,7 +203,7 @@ impl std::error::Error for WriteError {}
 pub struct Property<T> {
     name: Option<Rc<str>>,
     value: Rc<RefCell<T>>,
-    revision: Rc<Cell<u64>>,
+    revision: Rc<Revision>,
     owner: ScopeToken,
 }
 impl<T> Clone for Property<T> {
@@ -156,7 +223,7 @@ impl<T: Clone + 'static> Property<T> {
                 reads.push(Dependency {
                     name: self.name.clone(),
                     revision: Rc::downgrade(&self.revision),
-                    seen: self.revision.get(),
+                    seen: self.revision.version.get(),
                 });
             }
         });
@@ -168,24 +235,84 @@ impl<T: Clone + 'static> Property<T> {
         Read(Rc::new(move || property.get()))
     }
 }
+fn check_write() -> Result<(), WriteError> {
+    if READS.with_borrow(|frames| !frames.is_empty())
+        || COMPUTING.with_borrow(|stack| !stack.is_empty())
+    {
+        return Err(WriteError::DuringObservation);
+    }
+    Ok(())
+}
+impl<T> AsRef<Property<T>> for Property<T> {
+    fn as_ref(&self) -> &Property<T> {
+        self
+    }
+}
 impl<T: PartialEq> Property<T> {
     pub fn set(&self, value: T) -> Result<bool, WriteError> {
         if !self.owner.is_alive() {
             return Err(WriteError::Disposed);
         }
-        if READS.with_borrow(|frames| !frames.is_empty())
-            || COMPUTING.with_borrow(|stack| !stack.is_empty())
-        {
-            return Err(WriteError::DuringObservation);
+        check_write()?;
+        let changed = self.replace(value);
+        if changed {
+            self.revision.notify();
         }
+        Ok(changed)
+    }
+    fn replace(&self, value: T) -> bool {
         let mut current = self.value.borrow_mut();
         if *current == value {
-            return Ok(false);
+            return false;
         }
         *current = value;
-        self.revision.set(self.revision.get().wrapping_add(1));
-        Ok(true)
+        drop(current);
+        self.revision
+            .version
+            .set(self.revision.version.get().wrapping_add(1));
+        true
     }
+}
+
+struct Pending {
+    owner: ScopeToken,
+    revision: Rc<Revision>,
+    apply: Box<dyn FnOnce() -> bool>,
+}
+/// Staged writes, deduplicated by property identity. Reads during staging see
+/// the old values. Direct writes outside this object are not part of the batch.
+pub struct Batch(BTreeMap<*const Revision, Pending>);
+impl Batch {
+    pub fn set<T: PartialEq + 'static>(&mut self, target: &impl AsRef<Property<T>>, value: T) {
+        let property = target.as_ref().clone();
+        self.0.insert(
+            Rc::as_ptr(&property.revision),
+            Pending {
+                owner: property.owner.clone(),
+                revision: property.revision.clone(),
+                apply: Box::new(move || property.replace(value)),
+            },
+        );
+    }
+}
+/// Validate all owners before committing; notify only after the final values
+/// are installed. Returns the number of distinct changed properties.
+pub fn batch(stage: impl FnOnce(&mut Batch)) -> Result<usize, WriteError> {
+    check_write()?;
+    let mut writes = Batch(BTreeMap::new());
+    stage(&mut writes);
+    if writes.0.values().any(|write| !write.owner.is_alive()) {
+        return Err(WriteError::Disposed);
+    }
+    let changed: Vec<_> = writes
+        .0
+        .into_values()
+        .filter_map(|write| (write.apply)().then_some(write.revision))
+        .collect();
+    for revision in &changed {
+        revision.notify();
+    }
+    Ok(changed.len())
 }
 
 /// Read-only source, including an adapter to an external observable model.
@@ -257,6 +384,12 @@ pub struct StateChange {
 #[derive(Default)]
 pub struct Observer {
     dependencies: Vec<Dependency>,
+    signal: Rc<Signal>,
+}
+impl Drop for Observer {
+    fn drop(&mut self) {
+        self.disconnect();
+    }
 }
 impl Observer {
     pub fn new() -> Self {
@@ -266,7 +399,10 @@ impl Observer {
         self.dependencies
             .iter()
             .filter_map(|dependency| {
-                let current = dependency.revision.upgrade().map(|value| value.get());
+                let current = dependency
+                    .revision
+                    .upgrade()
+                    .map(|value| value.version.get());
                 (current != Some(dependency.seen)).then(|| StateChange {
                     name: dependency.name.as_ref().map(ToString::to_string),
                     previous_version: dependency.seen,
@@ -275,13 +411,28 @@ impl Observer {
             })
             .collect()
     }
+    /// The callback must only enqueue work. Rendering happens after the write batch.
+    pub fn notifying(enqueue: impl Fn() + 'static) -> Self {
+        Self {
+            signal: Rc::new(Signal {
+                enqueue: Some(Box::new(enqueue)),
+                ..Default::default()
+            }),
+            dependencies: Vec::new(),
+        }
+    }
+    fn disconnect(&mut self) {
+        for dep in &self.dependencies {
+            if let Some(revision) = dep.revision.upgrade() {
+                revision
+                    .readers
+                    .borrow_mut()
+                    .remove(&Rc::as_ptr(&self.signal));
+            }
+        }
+    }
     pub fn is_dirty(&self) -> bool {
-        self.dependencies.iter().any(|dependency| {
-            dependency
-                .revision
-                .upgrade()
-                .is_none_or(|revision| revision.get() != dependency.seen)
-        })
+        self.signal.dirty.get()
     }
     /// Replace dependencies only after a successful build. Panic unwinding
     /// restores tracking and keeps the previous successful dependencies.
@@ -317,6 +468,18 @@ impl Observer {
                 parent.extend(dependencies.iter().cloned());
             }
         });
+        self.disconnect();
+        self.signal.dirty.set(false);
+        for dependency in &dependencies {
+            if let Some(revision) = dependency.revision.upgrade() {
+                revision
+                    .readers
+                    .borrow_mut()
+                    .insert(Rc::as_ptr(&self.signal), Rc::downgrade(&self.signal));
+            } else {
+                self.signal.invalidate();
+            }
+        }
         self.dependencies = dependencies;
         value
     }
