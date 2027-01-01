@@ -88,7 +88,7 @@ pub struct Tree {
     pub(crate) scope_candidates: Option<Vec<NodeId>>,
     pub(crate) presentation_cache: crate::tree::presentation::PresentationCache,
     pub(crate) paint_dirty: BTreeSet<NodeId>,
-    pub(crate) paint_cache: crate::tree::paint_cache::PaintCache,
+    pub(crate) render_tree: super::retained::RenderTree,
     pub(crate) events: crate::tree::event::EventState,
     pub(crate) nodes: BTreeMap<NodeId, Node>,
     pub(crate) root: NodeId,
@@ -132,7 +132,7 @@ impl Tree {
             scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
-            paint_cache: Default::default(),
+            render_tree: Default::default(),
             events: Default::default(),
             nodes: BTreeMap::from([(root, node)]),
             root,
@@ -157,8 +157,10 @@ impl Tree {
     }
 
     pub(crate) fn unmount(&mut self, id: NodeId) {
-        self.paint_cache.remove(id);
+        // Focus/capture cancellation may invalidate this node one last time.
         self.detach_input(id);
+        self.paint_dirty.remove(&id);
+        self.render_tree.remove(id);
         self.animation_nodes.remove(&id);
         if self.nodes[&id].capabilities.focus_scope {
             self.scope_candidates = None;
@@ -202,7 +204,7 @@ impl Tree {
     pub fn invalidate(&mut self, invalidation: Invalidation) {
         if invalidation != Invalidation::None {
             self.presentation_cache.invalidate();
-            self.paint_cache.clear();
+            self.render_tree.clear();
         }
         if invalidation == Invalidation::Layout {
             for node in self.nodes.values_mut() {
@@ -213,11 +215,11 @@ impl Tree {
         self.dirty = self.dirty.max(invalidation);
     }
     pub fn set_paint_cache_budget(&mut self, bytes: usize) {
-        self.paint_cache.clear();
-        self.paint_cache.budget = bytes;
+        self.render_tree.clear();
+        self.render_tree.budget = bytes;
     }
     pub fn paint_cache_stats(&self) -> crate::tree::PaintCacheStats {
-        self.paint_cache.stats
+        self.render_tree.stats
     }
     pub fn children(&self, id: NodeId) -> Result<&[NodeId], TreeError> {
         Ok(&self.get(id)?.children)

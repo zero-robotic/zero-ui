@@ -32,7 +32,12 @@ impl RendererFactory for MustNotPresent {
     }
 }
 impl Presenter for MustNotPresent {
-    fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
+    fn present(
+        &mut self,
+        _: &Scene,
+        _: Frame,
+        _: &FrameDamage,
+    ) -> Result<Presentation, RenderError> {
         panic!("failed application frame must never be presented")
     }
 }
@@ -225,7 +230,12 @@ fn driver_disables_ime_on_focus_loss_hidden_frames_errors_and_disconnect() {
     window.log.lock().unwrap().clear();
     struct FailedPresenter;
     impl Presenter for FailedPresenter {
-        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
+        fn present(
+            &mut self,
+            _: &Scene,
+            _: Frame,
+            _: &FrameDamage,
+        ) -> Result<Presentation, RenderError> {
             Err(RenderError::DeviceLost)
         }
     }
@@ -570,7 +580,12 @@ fn custom_renderer_reconnects_and_retries() {
         }
     }
     impl Presenter for Reports {
-        fn present(&mut self, _: &Scene, _: Frame) -> Result<Presentation, RenderError> {
+        fn present(
+            &mut self,
+            _: &Scene,
+            _: Frame,
+            _: &FrameDamage,
+        ) -> Result<Presentation, RenderError> {
             self.count += 1;
             if self.count == 1 {
                 return Ok(Presentation::Retry);
@@ -591,13 +606,16 @@ fn custom_renderer_reconnects_and_retries() {
             .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
             .unwrap();
         assert_eq!(retry.wake_at, Some(Duration::from_millis(16)));
+        assert!(driver.previous.is_none());
         for _ in 0..4 {
             let action = driver
                 .event(WindowEvent::RedrawRequested, metrics, Duration::ZERO)
                 .unwrap();
             assert_eq!(action.wake_at, None);
         }
+        assert!(driver.previous.is_some());
         driver.disconnected();
+        assert!(driver.previous.is_none());
         assert!(driver.presenter.is_none());
     }
 }

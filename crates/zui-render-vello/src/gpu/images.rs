@@ -13,9 +13,14 @@ impl Images {
     pub(super) fn prepare(
         &mut self,
         scene: &Scene,
+        regional: bool,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<(), RenderError> {
+        // A patch omits off-region resources. Prune on a complete scene
+        // or a cache miss so arbitrary new identities cannot grow the cache.
+        if regional && scene.commands().iter().all(|cmd| !matches!(cmd, Command::Image { image, .. } if !self.entries.contains_key(&image.id()))) {
+            return Ok(()); }
         let mut used = BTreeMap::new();
         // Validate all sizes before any uploads or changes to retained resources.
         let maximum = device

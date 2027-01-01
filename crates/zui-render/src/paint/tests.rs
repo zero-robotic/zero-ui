@@ -128,3 +128,15 @@ fn validate_styles_and_bound_generated_work() {
         Err(RenderError::SceneTooComplex)
     ));
 }
+
+#[test]
+fn regional_updates_can_only_reuse_released_capacity() {
+    let empty = Scene::new();
+    let mut one = Scene::new();
+    one.painter()
+        .fill_rect(Rect::new(0., 0., 10., 10.), Color::BLACK);
+    let mut budget = RegionalBudget::default();
+    assert!(budget.replace(&one, &empty));
+    assert!(budget.replace(&empty, &one));
+    assert!(!budget.replace(&empty, &one));
+}

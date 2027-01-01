@@ -62,11 +62,11 @@ impl CpuRenderer {
         frame: Frame,
         target: &mut PixelBuffer,
     ) -> Result<(), RenderError> {
-        self.prepare_resources(prepared.scene());
+        self.prepare_resources(prepared.scene(), false);
         self.render_region_into(
             prepared,
             frame,
-            crate::common::damage::PixelRegion::full(frame),
+            crate::common::damage::DamageRect::full(frame),
             target,
             None,
         )
@@ -81,16 +81,16 @@ impl CpuRenderer {
         self.preparer.prepare(scene, frame.scale, self.limits)
     }
 
-    fn prepare_resources(&mut self, scene: &Scene) {
-        self.fonts.prepare(scene);
-        self.images.prepare(scene);
+    fn prepare_resources(&mut self, scene: &Scene, regional: bool) {
+        self.fonts.prepare(scene, regional);
+        self.images.prepare(scene, regional);
     }
 
     pub(crate) fn render_region_into(
         &mut self,
         prepared: &crate::common::PreparedScene,
         frame: Frame,
-        region: crate::common::damage::PixelRegion,
+        region: crate::common::damage::DamageRect,
         target: &mut PixelBuffer,
         plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(), RenderError> {

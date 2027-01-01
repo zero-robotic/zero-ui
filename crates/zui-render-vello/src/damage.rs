@@ -5,6 +5,17 @@ pub struct DamageConfig {
     pub max_pixel_bytes: usize,
 }
 
+#[cfg(any(feature = "gpu", feature = "cpu"))]
+impl DamageConfig {
+    pub(crate) fn supports_updates(self, extent: zui_render::types::Extent) -> bool {
+        self.max_regions >= zui_render::renderer::FrameDamage::MAX_REGIONS
+            && self.max_scene_bytes != 0
+            && extent
+                .rgba_len()
+                .is_some_and(|bytes| bytes <= self.max_pixel_bytes / 2)
+    }
+}
+
 impl Default for DamageConfig {
     fn default() -> Self {
         Self {

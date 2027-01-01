@@ -3,7 +3,9 @@ use std::sync::Arc;
 use zui_render::paint::Scene;
 #[cfg(feature = "gpu")]
 use zui_render::platform::{NativeWindow, PlatformError};
-use zui_render::renderer::{Frame, Presentation, Presenter, RenderError, RenderLimits};
+use zui_render::renderer::{
+    Frame, FrameDamage, Presentation, Presenter, RenderError, RenderLimits,
+};
 
 #[cfg(feature = "cpu")]
 pub struct CpuPresenter<S> {
@@ -24,8 +26,16 @@ impl<S: zui_render::platform::PixelPresenter> CpuPresenter<S> {
 
 #[cfg(feature = "cpu")]
 impl<S: zui_render::platform::PixelPresenter> Presenter for CpuPresenter<S> {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
-        let pixels = self.renderer.render(scene, frame)?;
+    fn supports_updates(&self, extent: zui_render::types::Extent) -> bool {
+        self.renderer.supports_updates(extent)
+    }
+    fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        let pixels = self.renderer.render_update(scene, frame, damage)?;
         self.surface.present(pixels)?;
         Ok(Presentation::Presented)
     }
@@ -33,8 +43,16 @@ impl<S: zui_render::platform::PixelPresenter> Presenter for CpuPresenter<S> {
 
 #[cfg(feature = "gpu")]
 impl Presenter for crate::GpuSurface<Arc<dyn NativeWindow>> {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
-        crate::GpuSurface::present(self, scene, frame)
+    fn supports_updates(&self, extent: zui_render::types::Extent) -> bool {
+        crate::GpuSurface::supports_updates(self, extent)
+    }
+    fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        crate::GpuSurface::present(self, scene, frame, damage)
     }
 }
 

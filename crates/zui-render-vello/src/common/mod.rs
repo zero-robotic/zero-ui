@@ -34,7 +34,14 @@ pub use vello_common::{kurbo, peniko};
 #[derive(Default)]
 pub struct FontCache(BTreeMap<zui_render::paint::FontId, peniko::FontData>);
 impl FontCache {
-    pub(crate) fn prepare(&mut self, scene: &Scene) {
+    pub(crate) fn prepare(&mut self, scene: &Scene, regional: bool) {
+        if self.0.is_empty() {
+            return;
+        }
+        // A patch omits off-region resources. Prune on a complete scene
+        // or a cache miss so arbitrary new identities cannot grow the cache.
+        if regional && scene.commands().iter().all(|cmd| !matches!(cmd, Command::Glyphs { run, .. } if !self.0.contains_key(&run.font.id()))) {
+            return; }
         let used: BTreeSet<_> = scene
             .commands()
             .iter()
@@ -111,7 +118,7 @@ pub fn dimensions(frame: Frame, limits: RenderLimits) -> Result<(u16, u16), Rend
 pub fn replay_filtered(
     scene: &Scene,
     frame: Frame,
-    region: damage::PixelRegion,
+    region: damage::DamageRect,
     fonts: &mut FontCache,
     canvas: &mut impl Canvas,
     plan: Option<&damage::DamagePlan>,

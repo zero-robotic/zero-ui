@@ -5,36 +5,17 @@ use super::{
 use crate::{DamageConfig, DamageStats};
 use std::sync::Arc;
 use zui_render::paint::{Command, Scene};
-use zui_render::renderer::{Frame, RenderError};
+use zui_render::renderer::{Frame, FrameDamage, RenderError};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PixelRegion {
-    pub x: u32,
-    pub y: u32,
-    pub width: u32,
-    pub height: u32,
-}
+pub use zui_render::renderer::DamageRect;
 
-impl PixelRegion {
-    pub fn full(frame: Frame) -> Self {
-        Self {
-            x: 0,
-            y: 0,
-            width: frame.extent.width,
-            height: frame.extent.height,
-        }
-    }
-    pub fn rect(self) -> Rect {
-        Rect::new(
-            self.x as f64,
-            self.y as f64,
-            (self.x + self.width) as f64,
-            (self.y + self.height) as f64,
-        )
-    }
-    pub fn pixels(self) -> u64 {
-        u64::from(self.width) * u64::from(self.height)
-    }
+fn rect(r: DamageRect) -> Rect {
+    Rect::new(
+        r.x as f64,
+        r.y as f64,
+        (r.x + r.width) as f64,
+        (r.y + r.height) as f64,
+    )
 }
 
 struct Draw {
@@ -57,7 +38,7 @@ struct Snapshot {
 }
 
 pub struct DamagePlan {
-    pub regions: Vec<PixelRegion>,
+    pub regions: Vec<DamageRect>,
     snapshot: Option<Arc<Snapshot>>,
 }
 
@@ -65,7 +46,7 @@ impl DamagePlan {
     #[cfg(feature = "cpu")]
     pub fn full(frame: Frame) -> Self {
         Self {
-            regions: vec![PixelRegion::full(frame)],
+            regions: vec![DamageRect::full(frame)],
             snapshot: None,
         }
     }
@@ -74,14 +55,14 @@ impl DamagePlan {
     pub(super) fn visit(
         &self,
         scene: &Scene,
-        region: PixelRegion,
+        region: DamageRect,
         mut replay: impl FnMut(&[Command]) -> Result<(), RenderError>,
     ) -> Result<(), RenderError> {
         let commands = scene.commands();
         let Some(snapshot) = &self.snapshot else {
             return replay(commands);
         };
-        let area = region.rect();
+        let area = rect(region);
         let mut cursor = 0;
         for (draws, bounds) in snapshot.draws.chunks(BLOCK_SIZE).zip(&snapshot.blocks) {
             if intersect(*bounds, area).area() == 0. {
@@ -104,6 +85,7 @@ impl DamagePlan {
 
 pub struct DamageTracker {
     previous: Option<Arc<Snapshot>>,
+    target_frame: Option<Frame>,
     config: DamageConfig,
     stats: DamageStats,
 }
@@ -112,19 +94,39 @@ impl DamageTracker {
     pub fn new(config: DamageConfig) -> Self {
         Self {
             previous: None,
+            target_frame: None,
             config,
             stats: Default::default(),
         }
     }
     pub fn invalidate(&mut self) {
         self.previous = None;
+        self.target_frame = None;
         self.stats = Default::default();
     }
     pub fn stats(&self) -> DamageStats {
         self.stats
     }
-    pub fn plan(&self, scene: &Scene, frame: Frame) -> Result<DamagePlan, RenderError> {
-        let full = PixelRegion::full(frame);
+    pub fn plan(
+        &self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<DamagePlan, RenderError> {
+        if let FrameDamage::Regions(rects) = damage {
+            if self.target_frame != Some(frame) || rects.len() > self.config.max_regions {
+                return Err(RenderError::InvalidTarget);
+            }
+            if rects.iter().any(|r| !r.fits(frame)) {
+                return Err(RenderError::InvalidTarget);
+            }
+            // A partial command stream is never a valid full-frame diff base.
+            return Ok(DamagePlan {
+                regions: rects.clone(),
+                snapshot: None,
+            });
+        }
+        let full = DamageRect::full(frame);
         if let Some(previous) = &self.previous
             && previous.frame == frame
             && previous.scene.same_commands(scene)
@@ -192,7 +194,7 @@ impl DamageTracker {
                 let mut expanded = false;
                 for group in new.draws.iter().filter(|d| d.filtered) {
                     if regions.iter().any(|region| {
-                        let area = intersect(group.raw_bounds, region.rect());
+                        let area = intersect(group.raw_bounds, rect(*region));
                         area.area() > 0. && area != group.raw_bounds
                     }) {
                         add(
@@ -223,7 +225,7 @@ impl DamageTracker {
         self.stats = DamageStats {
             regions: plan.regions.len(),
             rasterized_pixels: plan.regions.iter().map(|region| region.pixels()).sum(),
-            total_pixels: PixelRegion::full(frame).pixels(),
+            total_pixels: DamageRect::full(frame).pixels(),
             reused_frame: plan.regions.is_empty(),
             retained_bytes: plan
                 .snapshot
@@ -231,6 +233,7 @@ impl DamageTracker {
                 .map_or(0, |snapshot| snapshot.bytes)
                 .saturating_add(pixel_bytes),
         };
+        self.target_frame = Some(frame);
         self.previous = plan.snapshot;
     }
 }
@@ -246,7 +249,7 @@ impl Snapshot {
         if budget == 0 || bytes > budget {
             return Ok(None);
         }
-        let full = PixelRegion::full(frame).rect();
+        let full = rect(DamageRect::full(frame));
         let scale = Affine::scale(frame.scale);
         let mut clip_bounds = vec![full];
         let mut clips = Vec::new();
@@ -344,7 +347,7 @@ fn group_bounds<'a>(
     frame: Frame,
     outset: f64,
 ) -> Result<(usize, Rect, bool), RenderError> {
-    let full = PixelRegion::full(frame).rect();
+    let full = rect(DamageRect::full(frame));
     let mut stack = Vec::new();
     let mut padding = outset;
     let mut filtered = outset > 0.;
@@ -419,7 +422,7 @@ fn same_geometry(before: &Command, after: &Command) -> bool {
 }
 
 fn command_bounds(command: &Command, frame: Frame) -> Result<Rect, RenderError> {
-    let full = PixelRegion::full(frame).rect();
+    let full = rect(DamageRect::full(frame));
     let (bounds, transform, padding) = match command {
         Command::Fill {
             path, transform, ..
@@ -530,11 +533,11 @@ pub fn intersect(left: Rect, right: Rect) -> Rect {
     }
 }
 
-fn add(regions: &mut Vec<PixelRegion>, bounds: Rect, full: PixelRegion, limit: usize) {
+fn add(regions: &mut Vec<DamageRect>, bounds: Rect, full: DamageRect, limit: usize) {
     if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
         return;
     }
-    let mut area = PixelRegion {
+    let mut area = DamageRect {
         x: bounds.x0.floor().max(0.0) as u32,
         y: bounds.y0.floor().max(0.0) as u32,
         width: 0,

@@ -7,6 +7,14 @@
 - `render-check` 提供 Vello 离屏预览和渲染回归测试。
 - `window-check` 支持 Vello 和 Skia 窗口检查，刷新性能基准使用 Vello。
 
+## 持久渲染树基准
+
+```sh
+cargo run --locked --release -p zui-render-check --no-default-features --features cpu --example retained-tree -- 31
+```
+
+同一棵树的实现分别使用完整提交和允许局部提交两种模式，两者都使用 Vello 保留式 CPU 渲染器。完整提交仍允许后端比较命令差异。每种场景交替运行四轮，每轮预热后采样 31 帧。CSV 报告更新及场景生成、到像素输出的耗时和提交命令数，不含窗口呈现。计时外逐帧与禁用缓存的完整重绘对比，图表描边允许每通道差 1，其他场景要求完全一致。
+
 ## 窗口检查与控件演示
 
 默认窗口用径向渐变背景、虚线参考线和带阴影的渐变柱状图检查图层混合与高斯模糊。单击或按空格切换配色。

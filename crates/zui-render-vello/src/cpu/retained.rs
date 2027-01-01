@@ -1,8 +1,8 @@
 use super::CpuRenderer;
-use crate::common::damage::{DamagePlan, DamageTracker, PixelRegion};
+use crate::common::damage::{DamagePlan, DamageRect, DamageTracker};
 use crate::{DamageConfig, DamageStats};
 use zui_render::paint::Scene;
-use zui_render::renderer::{Frame, PixelBuffer, RenderError, RenderLimits};
+use zui_render::renderer::{Frame, FrameDamage, PixelBuffer, RenderError, RenderLimits};
 
 pub struct RetainedCpuRenderer {
     renderer: CpuRenderer,
@@ -51,13 +51,32 @@ impl RetainedCpuRenderer {
         self.damage.invalidate();
     }
     pub fn render(&mut self, scene: &Scene, frame: Frame) -> Result<&PixelBuffer, RenderError> {
-        if let Err(error) = self.update(scene, frame) {
+        self.render_update(scene, frame, &FrameDamage::Full)
+    }
+    pub fn supports_updates(&self, extent: zui_render::types::Extent) -> bool {
+        self.config.supports_updates(extent) && !self.renderer.preparer.has_bitmap_fonts()
+    }
+    pub fn render_update(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<&PixelBuffer, RenderError> {
+        if let Err(error) = self.update(scene, frame, damage) {
             self.invalidate();
             return Err(error);
         }
         Ok(self.pixels.as_ref().expect("successful render has target"))
     }
-    fn update(&mut self, scene: &Scene, frame: Frame) -> Result<(), RenderError> {
+    fn update(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<(), RenderError> {
+        if !matches!(damage, FrameDamage::Full) && !self.supports_updates(frame.extent) {
+            return Err(RenderError::InvalidTarget);
+        }
         let prepared = self.renderer.prepare(scene, frame)?;
         let scene = prepared.scene();
         let bytes = frame.extent.rgba_len().ok_or(RenderError::TargetTooLarge)?;
@@ -67,7 +86,7 @@ impl RetainedCpuRenderer {
             self.scratch = None;
         }
         let plan = if cache_pixels {
-            self.damage.plan(scene, frame)?
+            self.damage.plan(scene, frame, damage)?
         } else {
             DamagePlan::full(frame)
         };
@@ -80,10 +99,11 @@ impl RetainedCpuRenderer {
             self.pixels = Some(PixelBuffer::new(frame.extent, self.limits)?);
         }
         if !plan.regions.is_empty() {
-            self.renderer.prepare_resources(scene);
+            self.renderer
+                .prepare_resources(scene, matches!(damage, FrameDamage::Regions(_)));
         }
         for region in &plan.regions {
-            if *region == PixelRegion::full(frame) {
+            if *region == DamageRect::full(frame) {
                 self.renderer.render_region_into(
                     &prepared,
                     frame,

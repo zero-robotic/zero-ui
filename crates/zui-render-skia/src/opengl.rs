@@ -133,7 +133,15 @@ impl Drop for GlPresenter {
 }
 
 impl Presenter for GlPresenter {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
+    fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &zui_render::renderer::FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        if !matches!(damage, zui_render::renderer::FrameDamage::Full) {
+            return Err(RenderError::InvalidTarget);
+        }
         // Embedded GL views can temporarily bind a different context on this thread.
         self.context
             .make_current(&self.surface)

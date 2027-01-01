@@ -72,7 +72,11 @@ impl Scene {
         Arc::ptr_eq(&self.commands, &other.commands) || self.commands == other.commands
     }
     pub fn clear(&mut self) {
-        Arc::make_mut(&mut self.commands).clear();
+        if let Some(commands) = Arc::get_mut(&mut self.commands) {
+            commands.clear();
+        } else {
+            *self = Self::new();
+        }
     }
     pub fn storage_bytes(&self) -> usize {
         self.commands.iter().fold(
@@ -256,5 +260,71 @@ impl Scene {
             return Err(RenderError::UnbalancedScope);
         }
         Ok(())
+    }
+}
+
+/// Spare command and path capacity relative to the last validated full
+/// submission. A patch can release capacity and later reuse it without
+/// revalidating unrelated nodes. Reset on every full submission.
+#[derive(Default)]
+pub struct RegionalBudget {
+    commands: usize,
+    elements: usize,
+}
+
+impl RegionalBudget {
+    /// Changes to scope nesting, resources or dashed paths need full validation.
+    /// On failure the caller must submit a full scene and reset the budget.
+    pub fn replace(&mut self, old: &Scene, new: &Scene) -> bool {
+        use Command::*;
+        fn plain(cmd: &Command) -> Option<usize> {
+            match cmd {
+                Fill { path, .. } => Some(path.elements().len()),
+                Stroke { path, style, .. } if style.dash.is_none() => Some(path.elements().len()),
+                _ => None,
+            }
+        }
+        let old = old.commands();
+        let new = new.commands();
+        let common = old.len().min(new.len());
+        for (before, after) in old.iter().zip(new) {
+            match (before, after) {
+                (Glyphs { run: a, .. }, Glyphs { run: b, .. }) if a == b => (),
+                (Image { image: a, .. }, Image { image: b, .. }) if a == b => (),
+                (PushClip { path: a, .. }, PushClip { path: b, .. })
+                    if b.elements().len() <= a.elements().len() =>
+                {
+                    continue;
+                }
+                _ => match (plain(before), plain(after)) {
+                    (Some(a), Some(b)) => {
+                        let Some(left) = (self.elements + a).checked_sub(b) else {
+                            return false;
+                        };
+                        self.elements = left;
+                    }
+                    _ if before == after => continue,
+                    _ => return false,
+                },
+            }
+        }
+        for cmd in &old[common..] {
+            let Some(count) = plain(cmd) else {
+                return false;
+            };
+            self.commands += 1;
+            self.elements += count;
+        }
+        for cmd in &new[common..] {
+            let Some(count) = plain(cmd) else {
+                return false;
+            };
+            if self.commands == 0 || self.elements < count {
+                return false;
+            }
+            self.commands -= 1;
+            self.elements -= count;
+        }
+        true
     }
 }

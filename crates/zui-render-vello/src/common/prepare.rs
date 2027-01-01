@@ -47,6 +47,10 @@ impl ScenePreparer {
             self.previous = None;
         }
     }
+    // Bitmap selection and fallback budgets depend on all images in the frame.
+    pub fn has_bitmap_fonts(&self) -> bool {
+        self.formats.values().any(|value| *value)
+    }
     pub fn stats(&self) -> &GlyphPreparationStats {
         &self.stats
     }

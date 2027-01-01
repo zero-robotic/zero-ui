@@ -4,7 +4,7 @@ use zui_render::paint::Scene;
 use zui_render::renderer::{Frame, RenderError, RenderLimits};
 use zui_render::types::Extent;
 
-use zui_render::renderer::Presentation;
+use zui_render::renderer::{FrameDamage, Presentation};
 
 /// Native surface renderer independent of winit. The owner keeps the native
 /// handle alive and this adapter owns its compatible GPU device and swapchain.
@@ -76,7 +76,18 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         self.renderer.adapter_name()
     }
 
-    pub fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
+    pub fn supports_updates(&self, extent: Extent) -> bool {
+        self.renderer.supports_updates(extent)
+    }
+    pub fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        if !matches!(damage, FrameDamage::Full) && !self.supports_updates(frame.extent) {
+            return Err(RenderError::InvalidTarget);
+        }
         // Validate before configuring/allocating GPU surfaces, including device limits.
         let prepared = self.renderer.prepare_scene(scene, frame)?;
         if self.configured != Some(frame.extent) {
@@ -110,7 +121,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
             ..Default::default()
         });
         self.renderer
-            .render_prepared_to_view(&prepared, frame, &view)?;
+            .render_prepared_to_view(&prepared, frame, &view, damage)?;
         self.renderer.queue.present(texture);
         if reconfigure {
             self.configured = None;

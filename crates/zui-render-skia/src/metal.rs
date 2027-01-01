@@ -107,7 +107,15 @@ impl Drop for MetalPresenter {
 }
 
 impl Presenter for MetalPresenter {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
+    fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &zui_render::renderer::FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        if !matches!(damage, zui_render::renderer::FrameDamage::Full) {
+            return Err(RenderError::InvalidTarget);
+        }
         let size = self.renderer.dimensions(&mut self.context, scene, frame)?;
         autoreleasepool(|_| {
             let pixels = CGSize::new(f64::from(size.0), f64::from(size.1));

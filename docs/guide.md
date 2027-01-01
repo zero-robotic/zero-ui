@@ -130,7 +130,7 @@ Vello 默认用占位符处理可恢复的位图字形错误。直接使用 Vell
 
 控件通过 `Painter` 生成 `Scene`。适配器按顺序读取 `scene.commands()` 中的 `zui::paint::Command`，并使用 `Frame` 中的尺寸、缩放和背景色绘制。
 
-**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer/mod.rs)。窗口连接或恢复时，工厂用传入的窗口和 `RenderLimits` 创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presentation::Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
+**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer/mod.rs)。窗口连接或恢复时，工厂用传入的窗口和 `RenderLimits` 创建新的呈现器。默认只接收完整场景。能保留目标时可通过 `Presenter::supports_updates` 开启局部提交，按 `present` 的 `FrameDamage` 参数重绘指定物理区域，空区域沿用上一帧。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presentation::Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
 
 **输出像素缓冲**。关闭默认特性并启用 `software`。引擎实现 `zui::render::OffscreenRenderer`，返回与帧尺寸一致的预乘 RGBA8 缓冲。`Software` 负责校验和窗口提交。下面的函数接受任意兼容引擎的构造函数。
 
@@ -659,7 +659,7 @@ MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展
 | --- | --- |
 | 普通桌面应用 | 使用 `Desktop::application` 装配状态、更新函数和视图。已有 `ViewApplication` 时使用 `desktop.run(config, &renderer, model)`。 |
 | 离屏快照 | 使用 `Desktop::host` 构建宿主，再调用 `Application::draw` 生成场景。`WidgetHost::draw` 不推进控件定时。 |
-| 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
+| 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，传入同一目标上次成功呈现的连续帧（首次、重试、遮挡或不支持局部更新时传 `None`），将返回的 `FrameDamage` 随场景交给呈现器。控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
 | 替换布局或文字服务 | 开启 `zui-desktop` 的 `runtime` 特性，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |
 
 `animate` 保留给只返回重绘标志的调用方或自定义实现。驱动使用 `animate_action`，以保留同次推进产生的退出和唤醒请求。`ViewApplication::view` 描述 UI，`map_action` 和 `message` 处理业务动作，`update` 接收窗口事件及未消费的输入。

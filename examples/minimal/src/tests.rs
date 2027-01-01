@@ -50,7 +50,7 @@ fn typed_counter_activates_with_the_keyboard_draws_and_closes() {
         .unwrap();
     assert_eq!(*host.model().state(), 2);
     let mut scene = Scene::new();
-    host.draw_frame(&mut scene, metrics, Duration::ZERO)
+    host.draw_frame(&mut scene, metrics, Duration::ZERO, None)
         .unwrap();
     scene.validate(Default::default()).unwrap();
     #[cfg(feature = "skia")]

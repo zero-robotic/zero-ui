@@ -23,7 +23,7 @@ use zui_render::platform::{
     ImeRequest, NativeWindow, PlatformError, RunReport, WindowAction, WindowConfig, WindowEvent,
     WindowHandler, WindowMetrics,
 };
-use zui_render::renderer::Frame;
+use zui_render::renderer::{Frame, FrameDamage};
 use zui_render::renderer::{Presentation, Presenter, RendererFactory};
 use zui_render::types::Color;
 
@@ -108,15 +108,17 @@ pub trait Application {
     ) -> Result<(), ApplicationError>;
     /// Builds a frame and returns any window actions generated during preparation.
     /// A redraw in the result requests another frame. If exit is requested, the
-    /// driver skips presentation.
+    /// driver skips presentation. A previous frame authorizes a regional
+    /// submission only for an unchanged target and background.
     fn draw_frame(
         &mut self,
         scene: &mut Scene,
         metrics: WindowMetrics,
         elapsed: Duration,
-    ) -> Result<WindowAction, ApplicationError> {
+        _previous: Option<Frame>,
+    ) -> Result<(WindowAction, FrameDamage), ApplicationError> {
         self.draw(scene, metrics, elapsed)?;
-        Ok(WindowAction::default())
+        Ok((WindowAction::default(), FrameDamage::Full))
     }
     fn background(&self) -> Color {
         Color::BLACK
@@ -139,6 +141,7 @@ struct Driver<'a, A> {
     window: Option<Arc<dyn NativeWindow>>,
     presenter: Option<Box<dyn Presenter>>,
     scene: Scene,
+    previous: Option<Frame>,
     wake: wake::WakeSchedule,
     ime: ime::ImeSync,
     input_available: bool,
@@ -152,6 +155,7 @@ impl<'a, A: Application> Driver<'a, A> {
             window: None,
             presenter: None,
             scene: Scene::new(),
+            previous: None,
             wake: wake::WakeSchedule::default(),
             ime: ime::ImeSync::default(),
             input_available: true,
@@ -188,6 +192,7 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
         let presenter = self
             .renderer
             .create(window.clone(), self.application.render_limits())?;
+        self.previous = None;
         self.presenter = Some(presenter);
         self.application.connected(window.as_ref());
         window.set_ime_enabled(false);
@@ -209,6 +214,7 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
         let drawable = metrics.drawable();
         if event == WindowEvent::RedrawRequested {
             if !drawable {
+                self.previous = None;
                 self.sync_ime(false)?;
                 self.sync_animation(false);
                 return Ok(WindowAction {
@@ -217,16 +223,22 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
                 });
             }
             self.scene.clear();
-            let action = match self
-                .application
-                .draw_frame(&mut self.scene, metrics, elapsed)
-            {
-                Ok(action) => action,
-                Err(error) => {
-                    self.sync_ime(false)?;
-                    return Err(PlatformError::Handler(error));
-                }
-            };
+            let previous = self.previous.take().filter(|_| {
+                self.presenter
+                    .as_ref()
+                    .is_some_and(|p| p.supports_updates(metrics.extent))
+            });
+            let (action, damage) =
+                match self
+                    .application
+                    .draw_frame(&mut self.scene, metrics, elapsed, previous)
+                {
+                    Ok(action) => action,
+                    Err(error) => {
+                        self.sync_ime(false)?;
+                        return Err(PlatformError::Handler(error));
+                    }
+                };
             if action.exit {
                 self.sync_ime(false)?;
                 self.sync_animation(false);
@@ -247,7 +259,7 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
                     .application
                     .profiling_enabled()
                     .then(std::time::Instant::now);
-                let presentation = match presenter.present(&self.scene, frame) {
+                let presentation = match presenter.present(&self.scene, frame, &damage) {
                     Ok(presentation) => presentation,
                     Err(error) => {
                         self.sync_ime(false)?;
@@ -256,6 +268,9 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
                 };
                 if let Some(started) = started {
                     self.application.record_presentation(started.elapsed());
+                }
+                if presentation == Presentation::Presented {
+                    self.previous = Some(frame);
                 }
                 match presentation {
                     Presentation::Presented | Presentation::Occluded => self.wake.presented(),
@@ -302,6 +317,7 @@ impl<A: Application> WindowHandler for Driver<'_, A> {
         // None is always valid, so this cannot fail validation.
         let _ = self.sync_ime(false);
         // Drop all display resources while the native handle is still alive.
+        self.previous = None;
         self.presenter = None;
         self.window = None;
         self.wake = wake::WakeSchedule::default();

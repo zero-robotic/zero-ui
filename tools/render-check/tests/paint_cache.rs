@@ -29,6 +29,9 @@ impl ViewSpec for Counted {
     }
 }
 impl Widget for Counted {
+    fn capabilities(&self) -> WidgetCapabilities {
+        WidgetCapabilities::STATIC
+    }
     fn paint(&self, context: PaintContext, painter: &mut Painter<'_>) {
         self.calls.set(self.calls.get() + 1);
         painter.fill_rect(
@@ -76,8 +79,8 @@ fn clean_subtrees_skip_callbacks_and_global_invalidation_and_budgets_rebuild() {
     assert_eq!(calls.get(), 51);
     tree.reconcile(make(true)).unwrap();
     let changed = tree.scene().unwrap();
-    assert_eq!(tree.paint_cache_stats().painted_nodes, 2);
-    assert_eq!(tree.paint_cache_stats().reused_subtrees, 49);
+    assert_eq!(tree.paint_cache_stats().painted_nodes, 1);
+    assert_eq!(tree.paint_cache_stats().reused_nodes, 50);
     assert_ne!(original.commands(), changed.commands());
     let leaf = tree.children(tree.root()).unwrap()[20];
     tree.update_widget::<Counted>(leaf, Invalidation::Layout, |widget| {
@@ -86,7 +89,7 @@ fn clean_subtrees_skip_callbacks_and_global_invalidation_and_budgets_rebuild() {
     .unwrap();
     tree.layout(&mut layout, Size::new(400.0, 100.0)).unwrap();
     assert!(original.same_commands(&tree.scene().unwrap()));
-    assert_eq!(tree.paint_cache_stats().painted_nodes, 2);
+    assert_eq!(tree.paint_cache_stats().painted_nodes, 1);
     tree.reconcile(make(true)).unwrap();
     assert!(changed.same_commands(&tree.scene().unwrap()));
     tree.invalidate(Invalidation::Paint);

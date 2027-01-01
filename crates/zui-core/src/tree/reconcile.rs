@@ -33,7 +33,7 @@ impl Tree {
             scope_candidates: None,
             presentation_cache: Default::default(),
             paint_dirty: BTreeSet::new(),
-            paint_cache: Default::default(),
+            render_tree: Default::default(),
             events: Default::default(),
             nodes: BTreeMap::new(),
             root: NodeId(0),

@@ -5,8 +5,7 @@ use crate::api::{
 };
 use crate::tree::{Tree, TreeError, node::Node, presentation::Presentation};
 use alloc::{collections::BTreeMap, vec::Vec};
-use zui_render::paint::{Painter, Path, Scene};
-use zui_render::types::{Affine, NodeId, Point, Rect, Size};
+use zui_render::types::{NodeId, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
@@ -154,7 +153,7 @@ impl Tree {
         }
         self.dirty = Invalidation::Layout;
         if self.text_epoch != Some(epoch) {
-            self.paint_cache.clear();
+            self.render_tree.clear();
         }
         if !viewport.is_valid() {
             return Err(LayoutError::InvalidViewport.into());
@@ -181,11 +180,12 @@ impl Tree {
             let layout = adapter.outputs[node.layout_output].1;
             if node.layout != layout {
                 node.needs_prepare = true;
-                self.paint_dirty.insert(id);
             }
             if node.capabilities.cacheable_prepare && !node.needs_prepare {
                 continue;
             }
+            // Even unchanged geometry may produce new local paint after prepare.
+            self.paint_dirty.insert(id);
             let content_size = content_bounds(node, layout.bounds).size;
             node.widget.prepare(PrepareContext {
                 id,
@@ -198,6 +198,7 @@ impl Tree {
             node.layout = adapter.outputs[node.layout_output].1;
             node.needs_prepare = false;
         }
+        self.render_tree.geometry_changed = true;
         self.viewport = Some(viewport);
         self.text_epoch = Some(epoch);
         self.dirty = Invalidation::Paint;
@@ -218,82 +219,6 @@ impl Tree {
         } else {
             Ok(())
         }
-    }
-    /// Composes cached subtrees in child order; renderers receive no widget references.
-    pub fn scene(&mut self) -> Result<Scene, TreeError> {
-        self.ready()?;
-        self.paint_cache.stats.reused_subtrees = 0;
-        self.paint_cache.stats.painted_nodes = 0;
-        for id in core::mem::take(&mut self.paint_dirty) {
-            let mut current = Some(id);
-            while let Some(id) = current {
-                self.paint_cache.remove(id);
-                current = self.nodes.get(&id).and_then(|node| node.parent);
-            }
-        }
-        if let Some(scene) = self.paint_cache.get(self.root) {
-            self.dirty = Invalidation::None;
-            return Ok(scene);
-        }
-        let presentation = self.presentation()?;
-        let scene = self.paint_node(self.root, &presentation);
-        self.dirty = Invalidation::None;
-        Ok(scene)
-    }
-    fn paint_node(&mut self, id: NodeId, presentation: &Presentation) -> Scene {
-        if let Some(scene) = self.paint_cache.get(id) {
-            return scene;
-        }
-        self.paint_cache.stats.painted_nodes += 1;
-        let children = self.nodes[&id].children.clone();
-        let child_scenes: alloc::vec::Vec<_> = children
-            .into_iter()
-            .map(|child| self.paint_node(child, presentation))
-            .collect();
-        let node = &self.nodes[&id];
-        let bounds = node.layout.bounds;
-        let mut scene = Scene::new();
-        let mut painter = scene.painter();
-        painter.with_transform(
-            Affine::translate(bounds.origin.x, bounds.origin.y),
-            |painter| {
-                let draw = |painter: &mut Painter<'_>| {
-                    let context = PaintContext {
-                        id,
-                        size: bounds.size,
-                        content_bounds: content_bounds(node, bounds),
-                    };
-                    node.widget.paint(context, painter);
-                    let viewport = presentation[&id].children;
-                    let draw_children = |painter: &mut Painter<'_>| {
-                        painter.with_transform(
-                            Affine::translate(viewport.translation.x, viewport.translation.y),
-                            |painter| {
-                                for child in &child_scenes {
-                                    painter.append(child);
-                                }
-                            },
-                        );
-                    };
-                    if let Some(clip) = viewport.clip {
-                        painter.with_clip(Path::rectangle(clip), draw_children);
-                    } else {
-                        draw_children(painter);
-                    }
-                    node.widget.paint_foreground(context, painter);
-                };
-                if node.clip {
-                    painter.with_clip(
-                        Path::rectangle(Rect::new(0.0, 0.0, bounds.size.width, bounds.size.height)),
-                        draw,
-                    );
-                } else {
-                    draw(painter);
-                }
-            },
-        );
-        self.paint_cache.insert(id, &scene);
-        scene
     }
     /// Reverse paint order, sharing the same transforms and rectangular clips.
     /// An unclipped parent may contain a hittable overflowing child.

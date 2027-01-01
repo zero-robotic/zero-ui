@@ -12,6 +12,7 @@ use zui_render::paint::Scene;
 use zui_render::platform::{
     ImeRequest, ImeSessionId, InputEvent, NativeWindow, WindowAction, WindowEvent, WindowMetrics,
 };
+use zui_render::renderer::{Frame, FrameDamage};
 use zui_render::types::{Color, NodeId};
 
 /// One-shot application intent resolved against the current committed tree.
@@ -279,18 +280,19 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         scene: &mut Scene,
         metrics: WindowMetrics,
         frame_time: Option<Duration>,
-    ) -> Result<WindowAction, TreeError> {
+        previous: Option<Frame>,
+    ) -> Result<(WindowAction, FrameDamage), TreeError> {
         let mut action = WindowAction::default();
         if !metrics.drawable() {
             self.ime = None;
             self.next_frame = None;
-            return Ok(action);
+            return Ok((action, FrameDamage::Full));
         }
         self.prepare(metrics)?;
         if let Some(elapsed) = frame_time {
             self.advance(true, elapsed, &mut action)?;
             if action.exit {
-                return Ok(action);
+                return Ok((action, FrameDamage::Full));
             }
             // The redraw request from a rebuild also lets the next frame
             // discover timers mounted after this advance.
@@ -301,10 +303,16 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> WidgetHost<M, L, T> {
         self.refresh_ime(true)?;
         // Publish only after reconciliation, layout and preparation succeed.
         let started = self.profiler.start();
-        let result = self.tree.scene();
+        let frame = Frame {
+            extent: metrics.extent,
+            scale: metrics.scale,
+            background: self.model.background(),
+        };
+        let result = self.tree.scene_update(frame, previous);
         self.profiler.finish(RefreshPhase::Scene, started);
-        *scene = result?;
-        Ok(action)
+        let (next, damage) = result?;
+        *scene = next;
+        Ok((action, damage))
     }
     fn refresh_ime(&mut self, drawable: bool) -> Result<(), TreeError> {
         if !drawable
@@ -520,7 +528,7 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         metrics: WindowMetrics,
         _: Duration,
     ) -> Result<(), ApplicationError> {
-        self.render_scene(scene, metrics, None)?;
+        self.render_scene(scene, metrics, None, None)?;
         Ok(())
     }
     fn draw_frame(
@@ -528,8 +536,9 @@ impl<M: ViewApplication, L: LayoutEngine, T: TextService> Application for Widget
         scene: &mut Scene,
         metrics: WindowMetrics,
         elapsed: Duration,
-    ) -> Result<WindowAction, ApplicationError> {
-        Ok(self.render_scene(scene, metrics, Some(elapsed))?)
+        previous: Option<Frame>,
+    ) -> Result<(WindowAction, FrameDamage), ApplicationError> {
+        Ok(self.render_scene(scene, metrics, Some(elapsed), previous)?)
     }
     fn background(&self) -> Color {
         self.model.background()

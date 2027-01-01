@@ -13,7 +13,7 @@ use crate::contract::{RenderError, RenderLimits};
 pub use image::{ImageError, ImageId, ImageLimits, ImageResource};
 pub use painter::Painter;
 pub use path::{Path, PathElement};
-pub use scene::{Command, ImageSampling, Scene};
+pub use scene::{Command, ImageSampling, RegionalBudget, Scene};
 pub use style::{
     BlendMode, Brush, DashPattern, FillRule, Filter, Layer, LineCap, LineJoin, StrokeStyle,
 };

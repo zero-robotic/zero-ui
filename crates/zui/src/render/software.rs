@@ -34,7 +34,15 @@ struct Pixels<R, S> {
 }
 
 impl<R: OffscreenRenderer, S: PixelPresenter> Presenter for Pixels<R, S> {
-    fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
+    fn present(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &zui_render::renderer::FrameDamage,
+    ) -> Result<Presentation, RenderError> {
+        if !matches!(damage, zui_render::renderer::FrameDamage::Full) {
+            return Err(RenderError::InvalidTarget);
+        }
         frame.validate(self.limits)?;
         scene.validate_at_scale(self.limits, frame.scale)?;
         let pixels = self.engine.render(scene, frame)?;
@@ -91,16 +99,22 @@ mod tests {
             frame.background,
         );
         assert_eq!(
-            adapter.present(&scene, frame).unwrap(),
+            adapter
+                .present(&scene, frame, &zui_render::renderer::FrameDamage::Full)
+                .unwrap(),
             Presentation::Presented
         );
         frame.extent.width = 3;
         assert!(matches!(
-            adapter.present(&scene, frame),
+            adapter.present(&scene, frame, &zui_render::renderer::FrameDamage::Full),
             Err(RenderError::InvalidTarget)
         ));
         frame.scale = 0.0;
-        assert!(adapter.present(&scene, frame).is_err());
+        assert!(
+            adapter
+                .present(&scene, frame, &zui_render::renderer::FrameDamage::Full)
+                .is_err()
+        );
         assert_eq!(adapter.surface.0, 1);
     }
 }

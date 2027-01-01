@@ -1,7 +1,7 @@
 //! Select the enabled engines at the desktop assembly boundary.
 pub use zui_render::renderer::{
-    Frame, OffscreenRenderer, PixelBuffer, Presentation, Presenter, RenderError, RenderLimits,
-    RendererFactory,
+    DamageRect, Frame, FrameDamage, OffscreenRenderer, PixelBuffer, Presentation, Presenter,
+    RenderError, RenderLimits, RendererFactory,
 };
 #[cfg(feature = "desktop")]
 mod builtin;

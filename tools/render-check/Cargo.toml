@@ -7,6 +7,10 @@ license.workspace = true
 publish = false
 
 [[example]]
+name = "retained-tree"
+required-features = ["cpu"]
+
+[[example]]
 name = "skia-pixels"
 required-features = ["skia-window"]
 

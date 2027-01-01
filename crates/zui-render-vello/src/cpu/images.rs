@@ -9,7 +9,14 @@ use zui_render::renderer::RenderError;
 #[derive(Default)]
 pub(super) struct Images(BTreeMap<ImageId, Arc<Pixmap>>);
 impl Images {
-    pub(super) fn prepare(&mut self, scene: &Scene) {
+    pub(super) fn prepare(&mut self, scene: &Scene, regional: bool) {
+        if self.0.is_empty() {
+            return;
+        }
+        // A patch omits off-region resources. Prune on a complete scene
+        // or a cache miss so arbitrary new identities cannot grow the cache.
+        if regional && scene.commands().iter().all(|cmd| !matches!(cmd, Command::Image { image, .. } if !self.0.contains_key(&image.id()))) {
+            return; }
         let used: BTreeSet<_> = scene
             .commands()
             .iter()
@@ -55,10 +62,10 @@ mod tests {
         drop(first);
         let mut scene = Scene::new();
         scene.painter().image(image.clone(), ImageSampling::Nearest);
-        cache.prepare(&scene);
+        cache.prepare(&scene, false);
         assert!(weak.upgrade().is_some());
         scene.clear();
-        cache.prepare(&scene);
+        cache.prepare(&scene, false);
         assert!(weak.upgrade().is_none());
         assert_eq!(cache.get(&image).unwrap().data_as_u8_slice(), image.bytes());
     }

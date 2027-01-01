@@ -1,8 +1,8 @@
 use super::{GpuRenderer, readback};
-use crate::common::damage::{DamageTracker, PixelRegion};
+use crate::common::damage::{DamageRect, DamageTracker};
 use crate::{DamageConfig, DamageStats};
 use zui_render::paint::Scene;
-use zui_render::renderer::{Frame, PixelBuffer, RenderError};
+use zui_render::renderer::{Frame, FrameDamage, PixelBuffer, RenderError};
 use zui_render::types::Extent;
 
 pub(super) struct Retention {
@@ -30,12 +30,26 @@ impl GpuRenderer {
         scene: &Scene,
         frame: Frame,
     ) -> Result<PixelBuffer, RenderError> {
+        self.render_retained_update(scene, frame, &FrameDamage::Full)
+    }
+    pub fn supports_updates(&self, extent: Extent) -> bool {
+        self.damage_config.supports_updates(extent) && !self.preparer.has_bitmap_fonts()
+    }
+    pub fn render_retained_update(
+        &mut self,
+        scene: &Scene,
+        frame: Frame,
+        damage: &FrameDamage,
+    ) -> Result<PixelBuffer, RenderError> {
+        if !matches!(damage, FrameDamage::Full) && !self.supports_updates(frame.extent) {
+            return Err(RenderError::InvalidTarget);
+        }
         let prepared = self.prepare_scene(scene, frame)?;
         if frame.extent.rgba_len().unwrap().saturating_mul(2) > self.damage_config.max_pixel_bytes {
             self.retained = None;
             return self.render_prepared(&prepared, frame);
         }
-        self.with_retained(&prepared, frame, |renderer, retained| {
+        self.with_retained(&prepared, frame, damage, |renderer, retained| {
             let encoder = renderer.device.create_command_encoder(&Default::default());
             let mut pixels = readback::copy(
                 &renderer.device,
@@ -57,6 +71,7 @@ impl GpuRenderer {
         &mut self,
         prepared: &crate::common::PreparedScene,
         frame: Frame,
+        damage: &FrameDamage,
         finish: impl FnOnce(&mut Self, &mut Retention) -> Result<ResultValue, RenderError>,
     ) -> Result<ResultValue, RenderError> {
         let mut retained = self.retained.take().unwrap_or_else(|| Retention {
@@ -66,7 +81,7 @@ impl GpuRenderer {
             pipeline: None,
         });
         let result = retained
-            .update(self, prepared, frame)
+            .update(self, prepared, frame, damage)
             .and_then(|()| finish(self, &mut retained));
         if result.is_err() {
             retained.damage.invalidate();
@@ -82,16 +97,17 @@ impl Retention {
         renderer: &mut GpuRenderer,
         prepared: &crate::common::PreparedScene,
         frame: Frame,
+        damage: &FrameDamage,
     ) -> Result<(), RenderError> {
         let scene = prepared.scene();
-        let plan = self.damage.plan(scene, frame)?;
+        let plan = self.damage.plan(scene, frame, damage)?;
         if self.target.as_ref().is_none_or(|texture| {
             texture.width() != frame.extent.width || texture.height() != frame.extent.height
         }) {
             self.scratch = None;
         }
         if !plan.regions.is_empty() {
-            renderer.prepare_resources(scene)?;
+            renderer.prepare_resources(scene, matches!(damage, FrameDamage::Regions(_)))?;
         }
         ensure_texture(&mut self.target, renderer, frame.extent);
         for region in &plan.regions {
@@ -99,7 +115,7 @@ impl Retention {
                 prepared,
                 frame,
                 *region,
-                (*region != PixelRegion::full(frame)).then_some(&plan),
+                (*region != DamageRect::full(frame)).then_some(&plan),
             )?;
             #[cfg(feature = "profiling")]
             let timing_view = renderer.timing.as_ref().map(|_| {
@@ -111,7 +127,7 @@ impl Retention {
             #[cfg(not(feature = "profiling"))]
             let timing_view: Option<wgpu::TextureView> = None;
             let mut encoder = renderer.begin_submission(timing_view.as_ref());
-            if *region == PixelRegion::full(frame) {
+            if *region == DamageRect::full(frame) {
                 let view = self
                     .target
                     .as_ref()
@@ -295,7 +311,12 @@ mod tests {
             ensure_texture(&mut output, &renderer, frame.extent);
             let output = output.unwrap();
             renderer
-                .render_to_view(&scene, frame, &output.create_view(&Default::default()))
+                .render_to_view(
+                    &scene,
+                    frame,
+                    &output.create_view(&Default::default()),
+                    &FrameDamage::Full,
+                )
                 .unwrap();
             #[cfg(feature = "profiling")]
             {

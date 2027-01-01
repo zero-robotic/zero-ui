@@ -181,7 +181,7 @@ mod tests {
             occluded: false,
         };
         let mut scene = zui::paint::Scene::new();
-        host.draw_frame(&mut scene, metrics, Duration::ZERO)
+        host.draw_frame(&mut scene, metrics, Duration::ZERO, None)
             .unwrap();
         let find = |tree: zui::app::ViewContext<'_>, key: &str| {
             let key = key.into();
@@ -224,7 +224,7 @@ mod tests {
             let target = point(host.view_context(), header);
             click(&mut host, target);
             assert_eq!(host.model().state().sort.unwrap().direction, direction);
-            host.draw_frame(&mut scene, metrics, Duration::ZERO)
+            host.draw_frame(&mut scene, metrics, Duration::ZERO, None)
                 .unwrap();
         }
         assert_eq!(find(host.view_context(), "row-3"), row);

@@ -125,9 +125,15 @@ impl GpuRenderer {
         scene: &Scene,
         frame: Frame,
         view: &wgpu::TextureView,
+        damage: &zui_render::renderer::FrameDamage,
     ) -> Result<(), RenderError> {
+        if !matches!(damage, zui_render::renderer::FrameDamage::Full)
+            && !self.supports_updates(frame.extent)
+        {
+            return Err(RenderError::InvalidTarget);
+        }
         let prepared = self.prepare_scene(scene, frame)?;
-        self.render_prepared_to_view(&prepared, frame, view)
+        self.render_prepared_to_view(&prepared, frame, view, damage)
     }
 
     fn render_prepared_to_view(
@@ -135,10 +141,11 @@ impl GpuRenderer {
         prepared: &crate::common::PreparedScene,
         frame: Frame,
         view: &wgpu::TextureView,
+        damage: &zui_render::renderer::FrameDamage,
     ) -> Result<(), RenderError> {
         if frame.extent.rgba_len().unwrap().saturating_mul(2) <= self.damage_config.max_pixel_bytes
         {
-            return self.with_retained(prepared, frame, |renderer, retained| {
+            return self.with_retained(prepared, frame, damage, |renderer, retained| {
                 retained.present(renderer, view)
             });
         }
@@ -188,11 +195,11 @@ impl GpuRenderer {
         prepared: &crate::common::PreparedScene,
         frame: Frame,
     ) -> Result<(u16, u16), RenderError> {
-        self.prepare_resources(prepared.scene())?;
+        self.prepare_resources(prepared.scene(), false)?;
         self.prepare_region(
             prepared,
             frame,
-            crate::common::damage::PixelRegion::full(frame),
+            crate::common::damage::DamageRect::full(frame),
             None,
         )
     }
@@ -218,16 +225,17 @@ impl GpuRenderer {
         result
     }
 
-    fn prepare_resources(&mut self, scene: &Scene) -> Result<(), RenderError> {
-        self.fonts.prepare(scene);
-        self.images.prepare(scene, &self.device, &self.queue)
+    fn prepare_resources(&mut self, scene: &Scene, regional: bool) -> Result<(), RenderError> {
+        self.fonts.prepare(scene, regional);
+        self.images
+            .prepare(scene, regional, &self.device, &self.queue)
     }
 
     fn prepare_region(
         &mut self,
         prepared: &crate::common::PreparedScene,
         frame: Frame,
-        region: crate::common::damage::PixelRegion,
+        region: crate::common::damage::DamageRect,
         plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(u16, u16), RenderError> {
         let (width, height) = (region.width as u16, region.height as u16);

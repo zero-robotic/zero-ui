@@ -101,15 +101,21 @@ fn main() {
             });
             let view = target.create_view(&Default::default());
             let mut scene = Scene::new();
-            host.draw_frame(&mut scene, metrics, Duration::ZERO)
+            host.draw_frame(&mut scene, metrics, Duration::ZERO, None)
                 .unwrap();
             for iteration in 0..samples + 30 {
                 let elapsed = Duration::from_millis(iteration as u64 * 16);
                 let events = events(kind);
                 let begin = Instant::now();
                 host.update_batch(events, metrics, elapsed).unwrap();
-                host.draw_frame(&mut scene, metrics, elapsed).unwrap();
-                renderer.render_to_view(&scene, frame, &view).unwrap();
+                let previous =
+                    (iteration > 0 && renderer.supports_updates(frame.extent)).then_some(frame);
+                let (_, damage) = host
+                    .draw_frame(&mut scene, metrics, elapsed, previous)
+                    .unwrap();
+                renderer
+                    .render_to_view(&scene, frame, &view, &damage)
+                    .unwrap();
                 let submitted = Instant::now();
                 renderer
                     .device()

@@ -79,7 +79,7 @@ fn main() {
         };
         let mut renderer = zui_render_vello::RetainedCpuRenderer::default();
         let mut scene = zui_render::paint::Scene::new();
-        host.draw_frame(&mut scene, metrics, Duration::ZERO)
+        host.draw_frame(&mut scene, metrics, Duration::ZERO, None)
             .unwrap();
         let mut totals = Vec::new();
         let (mut update, mut draw, mut cpu) = (0.0, 0.0, 0.0);
@@ -94,9 +94,13 @@ fn main() {
             let begin = Instant::now();
             host.update_batch(events, metrics, elapsed).unwrap();
             let after_update = Instant::now();
-            host.draw_frame(&mut scene, metrics, elapsed).unwrap();
+            let previous =
+                (iteration > 0 && renderer.supports_updates(frame.extent)).then_some(frame);
+            let (_, damage) = host
+                .draw_frame(&mut scene, metrics, elapsed, previous)
+                .unwrap();
             let after_draw = Instant::now();
-            let pixels = renderer.render(&scene, frame).unwrap();
+            let pixels = renderer.render_update(&scene, frame, &damage).unwrap();
             let end = Instant::now();
             host.record_presentation(end - after_draw);
             if iteration >= 20 {

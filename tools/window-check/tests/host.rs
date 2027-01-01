@@ -178,7 +178,7 @@ fn failed_draw_preserves_caller_scene_and_recovers_from_new_state() {
     assert!(error.to_string().contains("UnknownFamily"));
     assert_eq!(scene.commands(), initial);
     let frame_error = host
-        .draw_frame(&mut scene, size, Duration::ZERO)
+        .draw_frame(&mut scene, size, Duration::ZERO, None)
         .unwrap_err();
     assert!(frame_error.to_string().contains("UnknownFamily"));
     assert_eq!(scene.commands(), initial);
