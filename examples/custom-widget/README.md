@@ -1,6 +1,6 @@
 # 独立自定义控件示例
 
-`Meter` 展示如何仅通过 `zui_core::api::widget::Widget`、ZUI 几何值和 `Painter` 实现控件。该包只直接依赖 `zui-core` 和 `zui-render`，无需布局引擎、窗口系统或 Vello。
+`Meter` 展示如何仅通过 `zui_core::api::widget::Widget`、ZUI 几何值和 `Painter` 实现控件。控件库的常规依赖只有 `zui-core` 和 `zui-render`，无需布局引擎、窗口系统或 Vello。
 
 控件提供固有测量和局部坐标绘制，数值必须是 0 到 1 之间的有限数。更改数值只需要 `Invalidation::Paint`。实例由上层创建并插入 `zui_core::tree::Tree`；核心通过公共契约调用，不需要添加 Meter 分支或注册表。
 
@@ -12,7 +12,7 @@
 cargo run -p custom-widget --example linked --locked
 ```
 
-上层完整装配与验证位于 `tools/render-check/tests/custom_widget.rs`，包含真实像素断言和跳过重新布局的检查：
+Vello 的装配与验证位于 `tools/render-check/tests/custom_widget.rs`，包含真实像素断言和跳过重新布局的检查：
 
 ```sh
 cargo test -p zui-render-check --test custom_widget --locked

@@ -7,7 +7,9 @@ cargo run -p rich-editor --locked
 cargo run -p rich-editor --no-default-features --features cpu --locked -- cpu
 ```
 
-默认构建 CPU/GPU，省略运行参数使用 GPU。点击编辑区开始输入，Cmd/Ctrl+B、I 为选区添加粗体或斜体，Cmd/Ctrl+Z 撤销。可在中文组合输入期间缩放、滚动，检查候选框位置和版本确认。关闭窗口退出；`--smoke-ms 1600` 用于自动启动并退出，不替代真实输入法验收。
+默认构建 Vello CPU 和 GPU，省略参数时使用 Vello GPU。切换到 Skia 见[示例运行约定](../README.md#运行约定)。
+
+点击编辑区开始输入，Cmd/Ctrl+B、I 为选区添加粗体或斜体，Cmd/Ctrl+Z 撤销。可在中文组合输入期间缩放、滚动，检查候选框位置和版本确认。关闭窗口退出；`--smoke-ms 1600` 用于自动启动并退出，不替代真实输入法验收。
 
 ## 阅读入口
 

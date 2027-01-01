@@ -47,7 +47,7 @@ ZUI 是一个 Rust 自绘 GUI 框架，面向桌面工具、编辑界面与数�
 ## 为什么使用 ZUI
 
 - **用 Rust 描述界面**：声明式 View 配合属性绑定和类型化事件，稳定 Key 保留控件状态，后台结果回到 UI 线程处理。
-- **按部署需求选择渲染**：CPU/GPU 共享布局与绘制契约，可只编译所需后端；按需刷新和区域重绘减少重复工作。
+- **按部署需求选择渲染**：Vello 和 Skia 共用布局与绘制命令，可按需编译。Vello 支持保留缓冲和区域重绘，Skia 每帧重绘整个窗口。
 - **组合常用桌面界面**：Flex/Grid、滚动与虚拟列表，配合表单、树、可编辑表格、菜单和可拖动排序页签。
 - **接入编辑与可视化能力**：纯文本/富文本、撤销重做、IME 桥接和剪贴板；通过 Canvas、自定义 Widget 或可选图表与大屏扩展界面。
 
@@ -63,17 +63,18 @@ ZUI 使用自绘控件统一外观，系统窗口、输入法和剪贴板通过�
 git clone https://github.com/zero-robotic/zero-ui.git
 cd zero-ui
 
-# 启动最小计数器，默认使用 GPU。
+# 启动最小计数器，默认使用 Vello GPU。
 cargo run -p minimal --locked
 ```
 
-如需软件渲染，仅编译 CPU 后端：
+无需 GPU 时可以单独编译 Vello CPU 或 Skia CPU。
 
 ```sh
 cargo run -p minimal --no-default-features --features cpu --locked
+cargo run -p minimal --no-default-features --features skia --locked
 ```
 
-使用 Skia 可运行 `cargo run -p widgets --no-default-features --features skia-opengl`。在 macOS 上将特性改为 `skia-metal` 可使用 Metal，改为 `skia` 可使用 CPU。默认配置使用 Vello GPU，初始化失败会报告错误。后端选择及依赖裁剪见[功能开关](docs/guide.md#entry)。
+要使用 Skia GPU，将上面的 `skia` 换成 `skia-metal`（仅 macOS）或 `skia-opengl`（桌面 OpenGL 3.3 Core）。首次构建需获取 Skia 原生库。引擎初始化失败时会返回错误，不会自动切换到 CPU。详见[选择绘制引擎](docs/guide.md#renderers)。
 
 ### 接入现有项目
 
@@ -128,7 +129,7 @@ Desktop::application(0_u64)
 | [图表与监控](examples/widgets/README.md#图表与监控) | `cargo run -p widgets --locked -- cpu --page dashboard` | 指标卡、趋势图与模拟采样 |
 | [OpenGL](examples/opengl/README.md) | `cargo run -p opengl --locked -- cpu` | 自定义 shader，仍需要原生 GL 环境 |
 
-这些命令选择 CPU 运行；仅编译 CPU 时还需使用对应示例的 feature 配置。更多参数及自定义控件示例见[示例目录](examples/README.md)。
+上表的 `-- cpu` 在启动时选择 Vello CPU，仍会编译默认启用的 Vello GPU。只编译所需窗口后端的方式见[示例运行约定](examples/README.md#运行约定)。
 
 <details>
 <summary><b>没有桌面会话？生成离屏预览</b></summary>
@@ -160,6 +161,7 @@ cargo run -p zui-render-check --no-default-features --features cpu --locked -- c
 | 用途 | 入口 |
 | --- | --- |
 | 接入应用、使用状态、布局和控件 | [应用开发指南](docs/guide.md) |
+| 查看 10 个框架 crate 的职责、依赖图和绘制流程 | [架构与模块说明](docs/infra.md) |
 | 开发控件、修改运行时、适配渲染与平台 | [内部机制与工程约束](docs/internals.md) |
 | 了解未完成能力和待验收范围 | [路线图与验收](docs/roadmap.md) |
 

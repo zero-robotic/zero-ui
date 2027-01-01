@@ -4,31 +4,39 @@
 
 - `python3 tools/check-dependencies.py`：检查内部依赖边及功能隔离；需要本地 Cargo 依赖缓存。
 - `python3 tools/check-mcu.py --target thumbv7em-none-eabihf`：编译裸机目标上的可移植库；需要预先安装对应 Rust target。
-- `render-check`：离屏渲染预览和渲染回归测试。
-- `window-check`：窗口交互检查和刷新性能基准。
+- `render-check` 提供 Vello 离屏预览和渲染回归测试。
+- `window-check` 支持 Vello 和 Skia 窗口检查，刷新性能基准使用 Vello。
 
 ## 窗口检查与控件演示
 
-`window-check` 保留原生窗口事件、标签页状态恢复和异步图片加载检查：
+`zui-window-check` 默认编译 Vello GPU 和 CPU。第一个位置参数选择已编译的后端，`--tabs` 和 `--images` 分别检查标签页状态恢复和异步图片加载，两者互斥。`--smoke-ms` 设置自动退出时间。
 
 ```sh
-cargo run -p zui-window-check -- cpu
-cargo run -p zui-window-check -- cpu --tabs
-cargo run -p zui-window-check -- cpu --images
+cargo run -p zui-window-check --locked -- cpu
+cargo run -p zui-window-check --locked -- cpu --tabs
+cargo run -p zui-window-check --locked -- cpu --images
+cargo run -p zui-window-check --locked --no-default-features --features skia -- --tabs --smoke-ms 1600
+cargo run -p zui-window-check --locked --no-default-features --features skia-opengl -- --smoke-ms 1600
+# 仅 macOS
+cargo run -p zui-window-check --locked --no-default-features --features skia-metal -- --smoke-ms 1600
 ```
 
-可追加 `--smoke-ms 1600` 自动退出。控件与监控演示统一到 `widgets`，原 `--widgets` 和 `--dashboard` 入口已移除，对应命令为：
+控件和监控演示见 [widgets](../examples/widgets/README.md)。检查整窗绘制与嵌入 GL 控件共存时，使用 [opengl 示例](../examples/opengl/README.md)。
+
+## 离屏渲染回归
+
+`zui-render-check` 的预览命令按顺序接收后端名、输出路径和场景名。后端只接受 `cpu` 或 `gpu`，省略时默认选择 `gpu`。仅编译 CPU 时仍需显式传入 `cpu`。可用场景见[预览入口](render-check/src/main.rs)。
 
 ```sh
-cargo run -p widgets -- cpu
-cargo run -p widgets -- cpu --page dashboard
+cargo run -p zui-render-check --no-default-features --features cpu --locked -- cpu artifacts/desktop.png desktop-dark
+cargo test -p zui-render-check --no-default-features --features cpu --locked --test popups_and_inputs --test data_views
 ```
 
-对应的模型、交互和定时采样测试也归入 `widgets`，避免维护两套演示。
-`render-check` 的弹窗与输入测试位于 `tests/popups_and_inputs.rs`，数据视图测试位于 `tests/data_views.rs`：
+Skia CPU 的裁剪、变换、字形和预乘透明度回归由适配器自身覆盖。最小应用另有启用 `skia` 后运行的场景像素检查。
 
 ```sh
-cargo test -p zui-render-check --no-default-features --features cpu --test popups_and_inputs --test data_views
+cargo test -p zui-render-skia --locked
+cargo test -p minimal --no-default-features --features skia --locked
 ```
 
 ## 比较刷新性能

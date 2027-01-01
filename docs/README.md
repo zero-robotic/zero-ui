@@ -10,6 +10,7 @@
 ## 常用主题
 
 - 应用：[依赖与启动](guide.md#entry) · [状态与后台任务](guide.md#state) · [宿主与窗口](guide.md#host)
+- 绘制：[选择引擎](guide.md#renderers) · [内置后端](infra.md#内置后端) · [接入其他绘制库](infra.md#接入其他绘制库) · [嵌入 OpenGL 控件](guide.md#opengl)
 - 界面：[布局滚动](guide.md#layout) · [虚拟列表](guide.md#virtual-list) · [控件](guide.md#controls) · [主题图标](guide.md#appearance)
 - 内容：[纯文本与草稿](guide.md#text-input) · [富文本](guide.md#rich-text) · [图片与绘制](guide.md#graphics) · [图表大屏](guide.md#extras)
 - 内部：[依赖约束](internals.md#architecture) · [节点身份](internals.md#runtime) · [事件与焦点](internals.md#events) · [渲染缓存](internals.md#rendering) · [平台](internals.md#platform)

@@ -7,6 +7,7 @@
 ## 导航
 
 - [依赖与启动](#entry)
+- [选择绘制引擎](#renderers)
 - [状态、事件与后台任务](#state)
 - [布局与滚动](#layout)
 - [虚拟列表](#virtual-list)
@@ -50,9 +51,9 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 | `charts` | 公开 `zui::extras` 图表能力 |
 | `dashboard` | charts 与大屏组合控件 |
 
-无默认特性、也未选择 desktop 时，只有公共契约、绘制描述、主题及控件，不引入窗口、文字实现或渲染器；这不是对整个入口的 no_std 承诺。使用内置渲染器需启用 `cpu`、`gpu`、`skia-metal`、`skia-opengl` 或 `skia`。使用外部引擎可单独开启 `desktop` 或 `software`，并在启动前注入渲染器。
+关闭默认特性后，`zui` 仍提供核心契约、绘制描述、主题和控件。仅启用 `desktop` 或 `software` 时，需要自行注入绘制引擎才能启动窗口。直接使用底层库和 `no_std` 的范围见[桌面装配与功能开关](infra.md#桌面装配与功能开关)。
 
-CPU-only 不引入 wgpu/GPU 渲染器，GPU-only 不引入 CPU 渲染器。注意 Cargo 特性会在同一依赖图中合并：其他依赖若开启 GPU，单处 `default-features = false` 无法关闭它。image 关闭只隐藏入口的图片解码 API；`zui-render-vello` 仍引入 `zui-image`，用于位图字形处理，因此不能声称关闭 image 就消除 PNG 依赖。
+Cargo 会合并依赖图中同一个包启用的特性。单独启用 `cpu` 不引入 wgpu，单独启用 `gpu` 不引入 Vello CPU，单独启用 Skia 后端无需 Vello。若其他依赖启用了额外后端，当前依赖上的 `default-features = false` 无法关闭它们。关闭 `image` 会隐藏入口的图片解码 API，Vello 仍依赖 PNG 解码来处理部分位图字形。
 
 ### 使用
 
@@ -73,17 +74,34 @@ Desktop::application(0_u64)
 
 常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui_desktop::app::WidgetHost` 和 `zui_core::tree::Tree`。
 
-### 接入其他绘制库
+<a id="renderers"></a>
 
-控件通过 `Painter` 生成 `Scene`，渲染器按顺序读取 `scene.commands()` 中的 `zui::paint::Command`。使用 `.renderer(factory)` 选择绘制引擎。通过 `use zui::render::Renderer` 引入内置引擎。启用多个特性时，默认优先级为 `Renderer::VelloGpu`、`Renderer::VelloCpu`、`Renderer::SkiaMetal`、`Renderer::SkiaOpenGl`、`Renderer::SkiaCpu`。调用 `.host()` 时由外部驱动负责呈现。
+### 选择绘制引擎
 
-**使用 Skia**。在依赖设置中关闭默认特性，启用所需后端和字体，例如 `["skia-opengl", "system-fonts"]`。首次构建需要获取 rust-skia 的原生库。以下命令在控件展厅中分别演示单独编译和运行时选择。
+用 Cargo 特性决定要编译哪些引擎，再通过 `.renderer(factory)` 选择当前窗口使用的实现。未指定时，`.run()` 使用 `Renderer::preferred()` 返回的首个已编译后端。初始化失败会返回错误。可用选项和顺序见[内置后端](infra.md#内置后端)。调用 `.host()` 时由外部驱动负责呈现。
+
+`minimal` 等示例使用 `Renderer::from_args` 解析第一个位置参数。应用也可以在 `main` 中读取参数并传给构建器。
+
+```rust,ignore
+use zui::{desktop::Desktop, render::Renderer};
+
+let mut args = std::env::args().skip(1).peekable();
+let renderer = Renderer::from_args(&mut args)?;
+Desktop::application(())
+    .renderer(renderer)
+    .update(|_, ()| {})
+    .view(|_, ui| ui.text("ZUI"))
+    .run()?;
+```
+
+**使用 Skia**。在依赖设置中关闭默认特性，启用所需后端和字体，例如 `["skia-opengl", "system-fonts"]`。首次构建需要获取 rust-skia 的原生库。前三条命令各启用一个后端，最后一条同时编译 Skia CPU 和 OpenGL，并在启动时选择 CPU。
 
 ```sh
-cargo run -p widgets --no-default-features --features skia
-cargo run -p widgets --no-default-features --features skia-metal
-cargo run -p widgets --no-default-features --features skia-opengl
-cargo run -p widgets --no-default-features --features skia-metal,skia-opengl -- skia-opengl
+cargo run -p widgets --locked --no-default-features --features skia
+# 仅 macOS
+cargo run -p widgets --locked --no-default-features --features skia-metal
+cargo run -p widgets --locked --no-default-features --features skia-opengl
+cargo run -p widgets --locked --no-default-features --features skia,skia-opengl -- skia
 ```
 
 应用可在 `Desktop::application(state)` 后添加 `.renderer(Renderer::SkiaMetal)` 或 `.renderer(Renderer::SkiaOpenGl)`。两者每帧直接重绘整个窗口，无需把画面读回 CPU。`skia-opengl` 控制整窗绘制，与嵌入 OpenGL 控件的 `zui-opengl` 相互独立。
@@ -92,7 +110,11 @@ cargo run -p widgets --no-default-features --features skia-metal,skia-opengl -- 
 
 **单独使用离屏适配器**。无需启动窗口时，可直接依赖 `zui-render-skia`，或为 `zui-render-vello` 关闭默认特性并启用 `cpu` 或 `gpu`。三个实现 `SkiaRenderer`、`CpuRenderer` 和 `GpuRenderer` 均接受同一份 `Scene` 和 `Frame`。窗口应用仍从 `zui::render` 选择引擎。
 
-**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/lib.rs)。窗口连接或恢复时，工厂用传入的窗口和资源预算创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
+### 接入其他绘制库
+
+控件通过 `Painter` 生成 `Scene`。适配器按顺序读取 `scene.commands()` 中的 `zui::paint::Command`，并使用 `Frame` 中的尺寸、缩放和背景色绘制。
+
+**直接绘制到窗口**。关闭默认特性并启用 `desktop`。实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer.rs)。窗口连接或恢复时，工厂用传入的窗口和资源预算创建新的呈现器。每次提交时，呈现器校验 `Frame` 和 `Scene`，将逻辑坐标按 `frame.scale` 缩放一次，绘制到 `frame.extent` 指定的物理表面。返回 `Presented` 表示成功，`Retry` 请求延迟重绘，`Occluded` 等待窗口再次请求重绘。窗口断开时驱动先释放呈现器。可参考[内置后端](../crates/zui/src/render/builtin.rs)。
 
 **输出像素缓冲**。关闭默认特性并启用 `software`。引擎实现 `zui::paint::OffscreenRenderer`，返回与帧尺寸一致的预乘 RGBA8 缓冲。`Software` 负责校验和窗口提交。下面的函数接受任意兼容引擎的构造函数。
 
@@ -495,7 +517,7 @@ TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通�
 
 ### 可见段落布局与滚动锚点
 
-`zui-widgets::rich_viewport::RichViewport` 通过公共 `TextService` 实现可复用的可见区域布局，已接入 `RichTextInput`。它保留段落高度索引，仅准备可见段落、预取邻段以及选区端点邻段；离屏段落的字形和几何释放，高度在首次测量前为估值。返回快照仅包含已准备段落，离屏位置的光标查询返回 `UnpreparedPosition`。全文 `layout_rich` 仍可供导出或短文本调用。
+`zui_widgets::rich_viewport::RichViewport` 通过公共 `TextService` 实现可复用的可见区域布局，已接入 `RichTextInput`。它保留段落高度索引，仅准备可见段落、预取邻段以及选区端点邻段；离屏段落的字形和几何释放，高度在首次测量前为估值。返回快照仅包含已准备段落，离屏位置的光标查询返回 `UnpreparedPosition`。全文 `layout_rich` 仍可供导出或短文本调用。
 
 内容变化保留相同前后段的布局，宽度/字体变化使段落布局失效。重排以视口顶部的文本位置和行内偏移恢复滚动；前方编辑先映射文本锚点，再更新高度索引。CRLF 在局部排版中去除分隔回车，同时保留全文位置。滚动触发布局准备，候选区域与绘制继续引用同一结果。
 
@@ -537,7 +559,7 @@ CanvasView 接收自然尺寸及 `(context, painter)` 回调，适合被动网�
 
 ### OpenGlView
 
-单独依赖 `zui-opengl`，普通控件与默认 zui 入口不增加 GL 依赖。Windows/macOS 创建独立上下文和 FBO，再同步回读为 ImageResource；CPU/GPU 渲染器都可显示，但 GPU 路径需要重新上传，不是零拷贝。
+通过 `zui-opengl` 嵌入局部 GL 内容，窗口可使用任意已启用的[绘制引擎](#renderers)。仅使用 `skia-opengl` 绘制整窗时无需此控件库。Windows/macOS 创建独立上下文和 FBO，再同步回读为 ImageResource；CPU/GPU 渲染器都可显示，但 GPU 路径需要重新上传，不是零拷贝。
 
 在初次显示和 ScaleChanged 时同步 `scale_factor` 并重建。`request_redraw()` 更新 revision，仍需应用触发重建；`frame_interval` 请求连续帧，不保证目标 FPS。`visible=false` 暂停绘制/输入；父级裁剪不会自动设置该标志。
 
@@ -568,7 +590,7 @@ MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展
 
 | 场景 | 调用入口 |
 | --- | --- |
-| 普通桌面应用 | 使用 `Desktop::application` 装配状态、更新函数和视图。也可用 `Desktop::run` 运行自定义的 `ViewApplication`。 |
+| 普通桌面应用 | 使用 `Desktop::application` 装配状态、更新函数和视图。已有 `ViewApplication` 时使用 `desktop.run(config, &renderer, model)`。 |
 | 离屏快照 | 使用 `Desktop::host` 构建宿主，再调用 `Application::draw` 生成场景。`WidgetHost::draw` 不推进控件定时。 |
 | 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
 | 替换布局或文字服务 | 开启 `zui-desktop` 的 `runtime` 特性，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |

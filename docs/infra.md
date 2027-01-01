@@ -6,29 +6,32 @@ ZUI 是面向桌面工具、编辑界面和数据可视化的 Rust 自绘 GUI �
 
 ## 运行流程
 
+[Desktop::application](../crates/zui/src/desktop.rs) 接收应用状态。[应用构建器](../crates/zui/src/application.rs) 将更新和视图回调组装为 `MessageApplication`。调用 `.run()` 会启动窗口事件循环，调用 `.host()` 则把宿主交给外部驱动，用于自定义事件循环或离屏绘制。
+
+下图展示一次输入触发重绘时的数据流。窗口驱动负责调度，控件树生成绘制命令，引擎适配器将命令绘制到窗口。
+
 ```mermaid
 flowchart TD
-    App["应用模型与组件状态"] --> View["View：声明界面"]
-    View --> Host["WidgetHost：准备并提交"]
-    Host --> Tree["Tree：协调、布局与控件准备"]
-    Tree --> Scene["Scene：绘制命令和资源"]
-    Scene --> Adapter["zui-render · Presenter"]
-    Adapter --> Render["Vello、Skia 或外部绘制引擎"]
-    Render --> Window["原生窗口"]
-    Window -->|输入、尺寸、唤醒| Host
-    Host -->|路由控件输入| Tree
+    Window["原生窗口"] -->|winit 事件| Driver["Driver"]
+    Driver -->|输入与唤醒| Host["WidgetHost"]
+    Host -->|命中与事件分发| Tree["Tree"]
     Tree -->|控件动作| Host
-    Host -->|消息、未处理输入| App
+    Host -->|消息与未处理输入| App["应用模型"]
+    App -->|View 或子树更新| Host
+    Host -->|协调、布局、准备| Tree
+    Tree -->|控件通过 Painter 记录命令| Scene["Scene"]
+    Scene -->|绘制命令和资源| Presenter["引擎适配器实现的 Presenter"]
+    Driver -->|Frame 尺寸、缩放、背景色| Presenter
+    Presenter -->|提交像素或 GPU 表面| Window
+    Presenter -->|Presentation| Driver
 ```
 
-图中箭头表示运行时的数据流。静态依赖通过公开契约连接，窗口后端和渲染器无需了解具体控件或业务模型。实际依赖见各 crate 的 `Cargo.toml`，允许的依赖方向和特性隔离由 [依赖检查脚本](../tools/check-dependencies.py) 约束。
+1. **连接窗口。** [窗口事件循环](../crates/zui-desktop/src/window/runner.rs) 创建原生窗口。[Driver](../crates/zui-desktop/src/app/mod.rs) 调用 `RendererFactory::create` 为本次连接创建呈现器。断开时先释放呈现器，再释放窗口引用。重新连接时会创建新的呈现器。
+2. **分发输入。** [WidgetHost](../crates/zui-desktop/src/app/widget.rs) 把输入交给 `Tree`。控件树管理命中、焦点和指针捕获。事件传播结束后，宿主把控件动作映射为应用消息，并把未处理的输入交给应用。
+3. **更新界面。** 宿主合并刷新请求，按 `ViewUpdate` 更新根视图、一棵或多棵子树。[Tree](../crates/zui-core/src/tree/mod.rs) 按身份复用控件，按需执行布局、文字测量和绘制准备。[ReactiveApplication](../crates/zui-desktop/src/app/reactive.rs) 还可跟踪属性读取，让独立的 `Region` 请求局部更新。
+4. **绘制和调度。** 驱动调用 `Application::draw_frame` 生成场景，再调用 `Presenter::present`。`Presented` 表示已提交，`Retry` 请求延迟重试，`Occluded` 等待窗口系统再次请求重绘。[唤醒调度](../crates/zui-desktop/src/app/wake.rs) 分别管理应用、动画和呈现重试的期限。
 
-1. **生成界面描述。** 应用模型生成 `View`。需要响应式绑定时，`ReactiveApplication` 跟踪属性读取，并可以让独立的 `Region` 请求局部更新。
-2. **协调与准备。** `WidgetHost` 合并刷新请求，`Tree` 按节点身份复用、创建或卸载控件。布局引擎计算几何，文字服务负责测量和排版，控件基于最终尺寸完成准备。
-3. **生成并呈现帧。** 控件通过 `Painter` 生成 `Scene`。CPU 和 GPU 后端消费同一种场景格式，分别由软件表面和 GPU 表面完成窗口呈现。
-4. **处理输入与定时。** 窗口后端把原生事件交给宿主，核心负责命中、焦点、指针捕获和控件事件分发。宿主把控件动作交回应用，并分别管理业务唤醒、控件动画和呈现重试的期限。没有刷新和定时工作时，窗口等待事件。
-
-业务确认值由应用持有，悬停、按压和编辑草稿等临时交互状态由控件持有，节点身份、焦点和捕获由 `Tree` 管理。应用回调通过 `ViewContext` 读取节点与已提交的几何。身份复用、失效传播和事件顺序的细节见[内部机制](internals.md#runtime)。
+业务值由应用持有，悬停、按压和编辑草稿等临时状态由控件持有。应用回调可通过 `ViewContext` 查询节点身份与已提交的几何。详见[内部机制](internals.md#runtime)。
 
 ## 10 个框架 crate
 
@@ -45,29 +48,72 @@ flowchart TD
 | [`zui-render-skia`](../crates/zui-render-skia/src/lib.rs) | CPU 通过 `OffscreenRenderer` 输出 RGBA8 缓冲，窗口通过 `Software` 提交像素。Metal 和 OpenGL 通过 `RendererFactory` 创建原生窗口呈现器。 |
 | [`zui-opengl`](../crates/zui-opengl/src/lib.rs) | 独立的可选桌面扩展。管理 OpenGL 控件的上下文和离屏帧缓冲，把回读结果转换为公共图片资源，再交给 ZUI 正常合成。 |
 
-## 桌面装配与功能开关
+### 依赖方向
 
-[桌面装配入口](../crates/zui/src/render/builtin.rs)根据 Cargo 特性公开可用的 `Renderer` 选项，并为每次窗口连接创建呈现器。应用也能用 `.renderer(factory)` 注入自己的实现。下图展示主要依赖方向，省略扩展组件和部分直接依赖。
+箭头从使用方指向依赖项。实线表示常规依赖，虚线表示可选依赖。图中列出 10 个框架 crate 之间的直接生产依赖，省略第三方库和测试依赖。`zui-opengl` 由使用嵌入式 OpenGL 控件的应用直接引入。
 
 ```mermaid
 flowchart TD
-    ZUI["zui"] --> Desktop["zui-desktop"]
+    ZUI["zui"] --> Core["zui-core"]
+    ZUI --> Render["zui-render"]
     ZUI --> Widgets["zui-widgets"]
-    Desktop --> Core["zui-core"]
-    Widgets --> Core
-    Core --> Render["zui-render"]
+    ZUI -.-> Desktop["zui-desktop"]
+    ZUI -.-> Vello["zui-render-vello"]
+    ZUI -.-> Skia["zui-render-skia"]
+    ZUI -.-> Image["zui-image"]
+    ZUI -.-> Extras["zui-extras"]
+    Extras -.-> Widgets
+    Extras -.-> Core
+    Extras -.-> Render
+    Desktop --> Core
     Desktop --> Render
+    Widgets --> Core
     Widgets --> Render
-    ZUI --> Vello["zui-render-vello"]
-    ZUI --> Skia["zui-render-skia"]
+    GL["zui-opengl"] --> Core
+    GL --> Render
+    Core --> Render
+    Vello --> Image
     Vello --> Render
+    Image --> Render
     Skia --> Render
 ```
 
-- **底层特性。** `zui-desktop` 的 `runtime` 启用应用宿主、窗口和 `zui-core/state`。单独启用 `layout` 或 `text` 可在离屏环境使用对应服务，无需 winit。禁用 `state` 时，`zui-core` 可与 `zui-render`、`zui-widgets`、`zui-extras` 一起用于 `no_std` 编译。
-- **默认入口。** `zui` 默认启用 GPU 和系统字体。只需软件渲染时，关闭默认特性并启用 `cpu` 或 `skia`；如需系统字体或原生纯文本剪贴板，再加上对应特性。
-- **可选能力。** `clipboard` 由默认桌面装配注入原生纯文本剪贴板，`clipboard-wayland` 增加 Wayland 支持。图表、大屏和业务侧 PNG 解码通过 `charts`、`dashboard` 和 `image` 导出。渲染器仍使用 PNG 解码部分位图字形。
-- **扩展边界。** 自定义控件可以通过 `zui::api` 和 `zui::paint` 实现。替换布局、文字或窗口适配器时，显式依赖对应底层 crate。可移植模块的编译检查与嵌入式整机适配分开验收。
+`zui-render` 定义公共契约，`zui-core`、`zui-widgets` 和 `zui-desktop` 都不依赖具体绘制引擎。`zui` 在入口处选择实现。[依赖检查脚本](../tools/check-dependencies.py) 校验允许的依赖方向、循环依赖及不同特性组合引入的传递依赖。
+
+## 绘制与呈现
+
+控件通过 [Painter](../crates/zui-render/src/paint/scene.rs) 把逻辑坐标下的图元、路径、图片和已排版的字形记录到 `Scene`。[Frame](../crates/zui-render/src/paint/target.rs) 提供目标的物理像素尺寸、缩放系数和背景色。同一份场景可以交给不同引擎，控件无需持有 GPU 上下文或原生窗口句柄。
+
+### 内置后端
+
+下表按 [Renderer::AVAILABLE](../crates/zui/src/render/builtin.rs) 的优先级排列。应用可用 `.renderer(Renderer::SkiaMetal)` 等方式显式选择。未指定时，`.run()` 选择当前构建中排在最前的可用实现。初始化失败会返回错误，不会自动尝试下一项。
+
+| `zui` 特性 | `Renderer` 选项 | 窗口呈现路径 |
+| --- | --- | --- |
+| `gpu` | `VelloGpu` | [GpuSurface](../crates/zui-render-vello/src/gpu/surface.rs) 通过 wgpu 绘制到窗口表面。 |
+| `cpu` | `VelloCpu` | [CpuPresenter](../crates/zui-render-vello/src/presenter.rs) 使用保留像素缓冲的 `RetainedCpuRenderer`，通过 `SoftwareSurface` 提交。 |
+| `skia-metal` | `SkiaMetal` | 仅 macOS。[Metal 呈现器](../crates/zui-render-skia/src/metal.rs) 直接绘制到 `CAMetalLayer` 的纹理，在同一命令队列提交并呈现。 |
+| `skia-opengl` | `SkiaOpenGl` | [OpenGL 呈现器](../crates/zui-render-skia/src/opengl.rs) 通过 glutin 创建桌面 OpenGL 3.3 Core 上下文，绘制到默认帧缓冲并交换前后缓冲。 |
+| `skia` | `SkiaCpu` | `SkiaRenderer` 生成 RGBA8 像素，由 [Software](../crates/zui/src/render/software.rs) 交给 `SoftwareSurface` 提交。 |
+
+三种 Skia 路径共用 [Canvas 绘制逻辑](../crates/zui-render-skia/src/lib.rs)，每帧完整重绘。Metal 和 OpenGL 通过 [Ganesh](../crates/zui-render-skia/src/gpu.rs) 包装原生绘制目标，无需将整帧读回 CPU。独立的 [zui-opengl](../crates/zui-opengl/src/lib.rs) 只负责嵌入控件，其内容会读回为图片，由当前窗口引擎合成。
+
+### 接入其他绘制库
+
+- **直接呈现到窗口**时，启用 `desktop`，实现 [RendererFactory 和 Presenter](../crates/zui-render/src/renderer.rs)。工厂接收 `NativeWindow` 和 `RenderLimits`，呈现器消费 `Scene` 与 `Frame`。通过 `.renderer(factory)` 注入即可，无需修改内置枚举。
+- **输出像素**时，实现 [OffscreenRenderer](../crates/zui-render/src/paint/target.rs)，由 `render` 返回 `PixelBuffer`。纯离屏调用无需窗口。需要把像素展示到桌面时，启用 `software`，用 `zui::render::Software` 包装渲染器构造函数。
+
+## 桌面装配与功能开关
+
+| 配置位置 | 启用范围 |
+| --- | --- |
+| [zui](../crates/zui/Cargo.toml) | 默认开启 `gpu` 和 `system-fonts`。只使用某个其他引擎时，关闭默认特性并启用表中对应特性。需要系统字体时另加 `system-fonts`。 |
+| `zui/desktop` | 一起启用 `zui-desktop` 的 `runtime`、`layout` 和 `text`。只启用 `desktop` 时，启动窗口需要注入渲染器。 |
+| [zui-desktop](../crates/zui-desktop/Cargo.toml) | `runtime` 启用应用宿主、winit 窗口和 `zui-core/state`。直接依赖此包时，`layout` 和 `text` 可各自独立启用，无需引入 winit。 |
+| 桌面服务 | `software` 启用 softbuffer 软件表面。`clipboard` 让默认桌面宿主注入原生纯文本剪贴板，`clipboard-wayland` 额外启用 Wayland 支持。 |
+| 应用扩展 | `charts` 导出图表，`dashboard` 进一步启用组合控件。`image` 导出 PNG 解码接口。Vello 自身也依赖 `zui-image` 来解码部分位图字形。 |
+
+关闭 `zui-core/state` 时，`zui-render`、`zui-core`、`zui-widgets` 和 `zui-extras` 可进行 [no_std 裸机编译检查](../tools/check-mcu.py)。这项检查仅覆盖库编译，固件链接、设备绘制和内存预算需单独验证。
 
 具体配置见[功能开关与启动](guide.md#entry)，平台支持和实机验证范围见[路线图](roadmap.md#acceptance)。
 

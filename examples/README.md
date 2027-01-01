@@ -12,13 +12,21 @@
 
 ## 运行约定
 
-`minimal` 默认只构建 GPU，`custom-widget --example linked` 使用 CPU。`widgets`、`rich-editor` 和 `opengl` 默认构建 CPU/GPU，运行时省略后端参数使用 GPU。所有窗口示例都支持仅构建并运行 CPU 后端：
+`minimal` 默认只启用 Vello GPU。`widgets`、`rich-editor` 和 `opengl` 默认启用 Vello GPU 和 CPU，省略参数时选择 GPU。`custom-widget` 的 `linked` 示例固定使用 Vello CPU。
+
+除 `linked` 外，其余四个示例均支持 `gpu`、`cpu`、`skia`、`skia-metal`（仅 macOS）和 `skia-opengl`。用 `--no-default-features --features` 指定要编译的窗口后端。启用多个后端时，在 `--` 后先写后端名，再写示例选项。
 
 ```sh
-cargo run -p widgets --no-default-features --features cpu --locked -- cpu
+# 仅启用 Skia CPU
+cargo run -p minimal --no-default-features --features skia --locked
+
+# 同时编译 Skia CPU 和 OpenGL，本次选择 CPU
+cargo run -p widgets --no-default-features --features skia,skia-opengl --locked -- skia --page bindings
 ```
 
-同一命令也适用于 `minimal`、`rich-editor` 和 `opengl`。OpenGL 即使使用 CPU 合成也需要原生 GL 环境。桌面会话需要已安装字体；系统字体按需加载，不嵌入仓库字体。中文内容需要中文字体；Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
+选择未编译的后端会报错。默认顺序和注入方式见[选择绘制引擎](../docs/guide.md#renderers)。`opengl` 示例的三角形控件始终需要原生 GL 环境，快照导出还会引入 Vello CPU。
+
+`minimal`、`widgets`、`rich-editor` 和 `opengl` 启用系统字体。中文内容需要中文字体，Linux 构建需要 Fontconfig 开发包（如 `libfontconfig1-dev`）。
 
 `widgets`、`rich-editor` 和 `opengl` 支持 `--smoke-ms <毫秒>` 自动退出：
 
@@ -26,7 +34,7 @@ cargo run -p widgets --no-default-features --features cpu --locked -- cpu
 cargo run -p widgets --no-default-features --features cpu --locked -- cpu --page bindings --smoke-ms 2000
 ```
 
-`widgets --page bindings` 同时验证后台保存唤醒 UI，建议使用 2000 毫秒。`minimal` 只接受可选的 `cpu` / `gpu`，通过关闭窗口退出。冒烟检查不替代交互和输入法验收。
+`widgets --page bindings` 同时验证后台保存唤醒 UI，建议使用 2000 毫秒。`minimal` 只接受一个可选的后端名，通过关闭窗口退出。冒烟检查不替代交互和输入法验收。
 
 ## 阅读与依赖
 

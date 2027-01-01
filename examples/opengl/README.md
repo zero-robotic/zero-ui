@@ -13,7 +13,13 @@ cargo run -p opengl --no-default-features --features cpu --locked -- cpu --smoke
 
 暂停按钮通过 `ui.field` 读取当前刷新状态并请求切换，重绘按钮发送独立命令。`MessageApplication` 处理控件消息，窗口回调负责缩放和定时退出。
 
-窗口由 `zui::desktop::Desktop` 装配，GL 扩展来自独立的 `zui-opengl`。快照导出使用 `zui-render-vello` 的 `cpu` 特性和 `png`。默认构建 CPU/GPU，省略运行参数使用 GPU。
+三角形由 `zui-opengl` 在独立上下文中绘制，回读为图片后交给窗口引擎合成。窗口默认启用 Vello GPU 和 CPU，省略参数时使用 Vello GPU。下面的命令让 Skia OpenGL 负责整窗绘制，三角形仍由控件自己的上下文绘制。
+
+```sh
+cargo run -p opengl --no-default-features --features skia-opengl --locked -- skia-opengl --smoke-ms 1600
+```
+
+快照导出始终通过 `zui-render-vello` 的 `CpuRenderer` 和 `png` 完成，因此选择 Skia 作为窗口引擎时，此示例仍会编译 Vello CPU。
 
 导出快照仍需要可用的原生 GL 环境：
 
