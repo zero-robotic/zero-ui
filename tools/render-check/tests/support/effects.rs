@@ -175,7 +175,67 @@ fn check_composition(renderer: &mut dyn OffscreenRenderer) {
     assert!(red(62, 39) > 220 && red(102, 39) == 0);
 }
 
+fn check_filter_transforms(renderer: &mut dyn OffscreenRenderer) {
+    use zui_render::types::Affine;
+    let frame = Frame {
+        extent: Extent::new(128, 128),
+        ..frame(1)
+    };
+    for transform in [
+        Affine::scale(4., 1.),
+        Affine([0., 4., -1., 0., 12., 7.]),
+        Affine([2., 0., 3., 2., 0., 0.]),
+    ] {
+        // All three matrices have mean singular value 2.5. Keep the
+        // source square fixed to isolate the layer's filter transform.
+        let mut scene = Scene::new();
+        scene.painter().with_transform(transform, |p| {
+            p.with_layer(
+                Layer {
+                    filter: Filter::GaussianBlur { sigma: 3. },
+                    ..Default::default()
+                },
+                |p| {
+                    p.with_transform(transform.inverse().unwrap(), |p| {
+                        p.fill_rect(Rect::new(40., 40., 48., 48.), Color::WHITE);
+                    });
+                },
+            );
+        });
+        let pixels = renderer.render(&scene, frame).unwrap();
+        let alpha = |x: usize, y: usize| pixels.pixels()[y * pixels.stride() + x * 4 + 3];
+        let (left, top) = (alpha(31, 64), alpha(64, 31));
+        assert!(
+            (20..=46).contains(&left) && left.abs_diff(top) <= 5,
+            "{transform:?}: {left}, {top}"
+        );
+    }
+    let mut scene = Scene::new();
+    scene
+        .painter()
+        .with_transform(Affine([0., 2., -1., 0., 60., 20.]), |p| {
+            p.with_layer(
+                Layer {
+                    filter: Filter::DropShadow {
+                        dx: 20.,
+                        dy: 8.,
+                        sigma: 1.,
+                        color: Color::BLACK,
+                    },
+                    ..Default::default()
+                },
+                |p| {
+                    p.fill_rect(Rect::new(0., 0., 10., 20.), Color::WHITE);
+                },
+            );
+        });
+    let pixels = renderer.render(&scene, frame).unwrap();
+    // The source center (50,30) moves by (-8,40), without translating twice.
+    assert!(pixels.pixels()[70 * pixels.stride() + 42 * 4 + 3] > 240);
+}
+
 pub fn check(renderer: &mut dyn OffscreenRenderer) {
+    check_filter_transforms(renderer);
     let mut invalid = frame(1);
     invalid.scale = f64::NAN;
     assert!(matches!(

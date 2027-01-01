@@ -618,7 +618,7 @@ fn gauge(p: &mut Painter<'_>) -> Result<(), RenderError> {
 | 填充 | 默认使用非零绕数规则。复合路径可用 `fill_with_rule(path, brush, FillRule::EvenOdd)` 按奇偶规则挖孔。 |
 | 描边 | 可直接传线宽，或传 `StrokeStyle`。线帽支持 Butt、Round、Square，连接支持 Miter、Round、Bevel。虚线间隔为正数，按实线和空白成对给出，最多 256 项。 |
 | 图层 | `with_layer` 对组内重叠内容只应用一次整体透明度。混合模式有 Normal、Multiply、Screen、Overlay、Darken、Lighten、Difference。 |
-| 滤镜 | 选择 `Filter::DropShadow` 或 `Filter::GaussianBlur { sigma }`。模糊作用于图层内容，`sigma` 为逻辑单位下的标准差。需要组合滤镜时可嵌套图层。 |
+| 滤镜 | 选择 `Filter::DropShadow` 或 `Filter::GaussianBlur { sigma }`。模糊作用于图层内容，`sigma` 为逻辑单位下的标准差。非等比缩放时，模糊保持圆形，半径按两个主轴缩放系数的平均值调整。阴影偏移随图层缩放和旋转。需要组合滤镜时可嵌套图层。 |
 
 图层可能需要临时表面。Vello 的保留模式按图层计算局部重绘区域，Skia 始终整帧重绘。可运行[窗口检查工具](../tools/README.md#窗口检查与控件演示)查看渐变、虚线、阴影和模糊。
 

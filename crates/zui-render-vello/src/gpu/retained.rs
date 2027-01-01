@@ -2,7 +2,7 @@ use super::{GpuRenderer, readback};
 use crate::common::damage::{DamageTracker, PixelRegion};
 use crate::{DamageConfig, DamageStats};
 use zui_render::paint::Scene;
-use zui_render::renderer::{Frame, OffscreenRenderer, PixelBuffer, RenderError};
+use zui_render::renderer::{Frame, PixelBuffer, RenderError};
 use zui_render::types::Extent;
 
 pub(super) struct Retention {
@@ -30,15 +30,12 @@ impl GpuRenderer {
         scene: &Scene,
         frame: Frame,
     ) -> Result<PixelBuffer, RenderError> {
-        if let Err(error) = frame.validate(self.limits) {
-            self.invalidate_retained();
-            return Err(error);
-        }
+        let prepared = self.prepare_scene(scene, frame)?;
         if frame.extent.rgba_len().unwrap().saturating_mul(2) > self.damage_config.max_pixel_bytes {
             self.retained = None;
-            return self.render(scene, frame);
+            return self.render_prepared(&prepared, frame);
         }
-        self.with_retained(scene, frame, |renderer, retained| {
+        self.with_retained(&prepared, frame, |renderer, retained| {
             let encoder = renderer.device.create_command_encoder(&Default::default());
             let mut pixels = readback::copy(
                 &renderer.device,
@@ -58,7 +55,7 @@ impl GpuRenderer {
     }
     pub(super) fn with_retained<ResultValue>(
         &mut self,
-        scene: &Scene,
+        prepared: &crate::common::PreparedScene,
         frame: Frame,
         finish: impl FnOnce(&mut Self, &mut Retention) -> Result<ResultValue, RenderError>,
     ) -> Result<ResultValue, RenderError> {
@@ -69,7 +66,7 @@ impl GpuRenderer {
             pipeline: None,
         });
         let result = retained
-            .update(self, scene, frame)
+            .update(self, prepared, frame)
             .and_then(|()| finish(self, &mut retained));
         if result.is_err() {
             retained.damage.invalidate();
@@ -83,25 +80,23 @@ impl Retention {
     fn update(
         &mut self,
         renderer: &mut GpuRenderer,
-        scene: &Scene,
+        prepared: &crate::common::PreparedScene,
         frame: Frame,
     ) -> Result<(), RenderError> {
-        let prepared = renderer.prepare_scene(scene, frame)?;
         let scene = prepared.scene();
-        let maximum = renderer.device.limits().max_texture_dimension_2d;
-        if frame.extent.width > maximum || frame.extent.height > maximum {
-            return Err(RenderError::TargetTooLarge);
-        }
         let plan = self.damage.plan(scene, frame)?;
         if self.target.as_ref().is_none_or(|texture| {
             texture.width() != frame.extent.width || texture.height() != frame.extent.height
         }) {
             self.scratch = None;
         }
+        if !plan.regions.is_empty() {
+            renderer.prepare_resources(scene)?;
+        }
         ensure_texture(&mut self.target, renderer, frame.extent);
         for region in &plan.regions {
             let (width, height) = renderer.prepare_region(
-                &prepared,
+                prepared,
                 frame,
                 *region,
                 (*region != PixelRegion::full(frame)).then_some(&plan),
@@ -272,6 +267,7 @@ fn ensure_texture(texture: &mut Option<wgpu::Texture>, renderer: &GpuRenderer, e
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zui_render::renderer::OffscreenRenderer;
     use zui_render::types::{Color, Rect};
 
     #[test]

@@ -187,6 +187,9 @@ pub enum BlendMode {
     Difference,
 }
 
+/// Blur stays circular in device space. Scale sigma by the mean of the
+/// linear transform's singular values, including the frame scale. Transform
+/// shadow displacement as a vector, excluding translation.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Filter {
     #[default]

@@ -53,8 +53,18 @@ impl CpuRenderer {
         target: &mut PixelBuffer,
     ) -> Result<(), RenderError> {
         let prepared = self.prepare(scene, frame)?;
+        self.render_full_into(&prepared, frame, target)
+    }
+
+    fn render_full_into(
+        &mut self,
+        prepared: &crate::common::PreparedScene,
+        frame: Frame,
+        target: &mut PixelBuffer,
+    ) -> Result<(), RenderError> {
+        self.prepare_resources(prepared.scene());
         self.render_region_into(
-            &prepared,
+            prepared,
             frame,
             crate::common::damage::PixelRegion::full(frame),
             target,
@@ -71,6 +81,11 @@ impl CpuRenderer {
         self.preparer.prepare(scene, frame.scale, self.limits)
     }
 
+    fn prepare_resources(&mut self, scene: &Scene) {
+        self.fonts.prepare(scene);
+        self.images.prepare(scene);
+    }
+
     pub(crate) fn render_region_into(
         &mut self,
         prepared: &crate::common::PreparedScene,
@@ -85,14 +100,13 @@ impl CpuRenderer {
         }
         let (width, height) = (region.width as u16, region.height as u16);
         self.context.reset_and_resize(width, height);
-        self.images.prepare(scene);
         crate::common::replay_filtered(
             scene,
             frame,
             region,
             &mut self.fonts,
             &mut CpuCanvas(&mut self.context, &mut self.resources, &mut self.images),
-            |index| plan.is_none_or(|plan| plan.includes(index, region)),
+            plan,
         )?;
         self.context.flush();
         let pixmap =
@@ -104,10 +118,9 @@ impl CpuRenderer {
 
 impl OffscreenRenderer for CpuRenderer {
     fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
-        crate::common::dimensions(frame, self.limits)?;
-        scene.validate_at_scale(self.limits, frame.scale)?;
+        let prepared = self.prepare(scene, frame)?;
         let mut target = PixelBuffer::new(frame.extent, self.limits)?;
-        self.render_into(scene, frame, &mut target)?;
+        self.render_full_into(&prepared, frame, &mut target)?;
         Ok(target)
     }
 }

@@ -58,7 +58,6 @@ impl RetainedCpuRenderer {
         Ok(self.pixels.as_ref().expect("successful render has target"))
     }
     fn update(&mut self, scene: &Scene, frame: Frame) -> Result<(), RenderError> {
-        crate::common::dimensions(frame, self.limits)?;
         let prepared = self.renderer.prepare(scene, frame)?;
         let scene = prepared.scene();
         let bytes = frame.extent.rgba_len().ok_or(RenderError::TargetTooLarge)?;
@@ -79,6 +78,9 @@ impl RetainedCpuRenderer {
         {
             self.scratch = None;
             self.pixels = Some(PixelBuffer::new(frame.extent, self.limits)?);
+        }
+        if !plan.regions.is_empty() {
+            self.renderer.prepare_resources(scene);
         }
         for region in &plan.regions {
             if *region == PixelRegion::full(frame) {

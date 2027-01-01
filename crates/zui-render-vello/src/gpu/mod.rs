@@ -126,18 +126,24 @@ impl GpuRenderer {
         frame: Frame,
         view: &wgpu::TextureView,
     ) -> Result<(), RenderError> {
-        if let Err(error) = frame.validate(self.limits) {
-            self.invalidate_retained();
-            return Err(error);
-        }
+        let prepared = self.prepare_scene(scene, frame)?;
+        self.render_prepared_to_view(&prepared, frame, view)
+    }
+
+    fn render_prepared_to_view(
+        &mut self,
+        prepared: &crate::common::PreparedScene,
+        frame: Frame,
+        view: &wgpu::TextureView,
+    ) -> Result<(), RenderError> {
         if frame.extent.rgba_len().unwrap().saturating_mul(2) <= self.damage_config.max_pixel_bytes
         {
-            return self.with_retained(scene, frame, |renderer, retained| {
+            return self.with_retained(prepared, frame, |renderer, retained| {
                 retained.present(renderer, view)
             });
         }
         self.retained = None;
-        let (width, height) = self.prepare(scene, frame)?;
+        let (width, height) = self.prepare_full(prepared, frame)?;
         let mut encoder = self.begin_submission(Some(view));
         self.encode(&mut encoder, view, width, height)?;
         self.end_submission(encoder, Some(view));
@@ -177,10 +183,14 @@ impl GpuRenderer {
         self.target_format
     }
 
-    fn prepare(&mut self, scene: &Scene, frame: Frame) -> Result<(u16, u16), RenderError> {
-        let prepared = self.prepare_scene(scene, frame)?;
+    fn prepare_full(
+        &mut self,
+        prepared: &crate::common::PreparedScene,
+        frame: Frame,
+    ) -> Result<(u16, u16), RenderError> {
+        self.prepare_resources(prepared.scene())?;
         self.prepare_region(
-            &prepared,
+            prepared,
             frame,
             crate::common::damage::PixelRegion::full(frame),
             None,
@@ -195,8 +205,22 @@ impl GpuRenderer {
         if self.lost.load(Ordering::Relaxed) {
             return Err(RenderError::DeviceLost);
         }
-        crate::common::dimensions(frame, self.limits)?;
-        self.preparer.prepare(scene, frame.scale, self.limits)
+        let result = crate::common::dimensions(frame, self.limits).and_then(|_| {
+            let maximum = self.device.limits().max_texture_dimension_2d;
+            if frame.extent.width > maximum || frame.extent.height > maximum {
+                return Err(RenderError::TargetTooLarge);
+            }
+            self.preparer.prepare(scene, frame.scale, self.limits)
+        });
+        if result.is_err() {
+            self.invalidate_retained();
+        }
+        result
+    }
+
+    fn prepare_resources(&mut self, scene: &Scene) -> Result<(), RenderError> {
+        self.fonts.prepare(scene);
+        self.images.prepare(scene, &self.device, &self.queue)
     }
 
     fn prepare_region(
@@ -206,14 +230,8 @@ impl GpuRenderer {
         region: crate::common::damage::PixelRegion,
         plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(u16, u16), RenderError> {
-        crate::common::dimensions(frame, self.limits)?;
         let (width, height) = (region.width as u16, region.height as u16);
         let scene = prepared.scene();
-        let maximum = self.device.limits().max_texture_dimension_2d;
-        if frame.extent.width > maximum || frame.extent.height > maximum {
-            return Err(RenderError::TargetTooLarge);
-        }
-        self.images.prepare(scene, &self.device, &self.queue)?;
         self.scene.reset_and_resize(width, height);
         crate::common::replay_filtered(
             scene,
@@ -221,7 +239,7 @@ impl GpuRenderer {
             region,
             &mut self.fonts,
             &mut GpuCanvas(&mut self.scene, &mut self.resources, &self.images),
-            |index| plan.is_none_or(|plan| plan.includes(index, region)),
+            plan,
         )?;
         Ok((width, height))
     }
@@ -264,7 +282,18 @@ impl GpuRenderer {
 
 impl OffscreenRenderer for GpuRenderer {
     fn render(&mut self, scene: &Scene, frame: Frame) -> Result<PixelBuffer, RenderError> {
-        let (width, height) = self.prepare(scene, frame)?;
+        let prepared = self.prepare_scene(scene, frame)?;
+        self.render_prepared(&prepared, frame)
+    }
+}
+
+impl GpuRenderer {
+    fn render_prepared(
+        &mut self,
+        prepared: &crate::common::PreparedScene,
+        frame: Frame,
+    ) -> Result<PixelBuffer, RenderError> {
+        let (width, height) = self.prepare_full(prepared, frame)?;
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ZUI offscreen target"),
             size: wgpu::Extent3d {

@@ -34,7 +34,7 @@ pub use vello_common::{kurbo, peniko};
 #[derive(Default)]
 pub struct FontCache(BTreeMap<zui_render::paint::FontId, peniko::FontData>);
 impl FontCache {
-    fn prepare(&mut self, scene: &Scene) {
+    pub(crate) fn prepare(&mut self, scene: &Scene) {
         let used: BTreeSet<_> = scene
             .commands()
             .iter()
@@ -114,9 +114,8 @@ pub fn replay_filtered(
     region: damage::PixelRegion,
     fonts: &mut FontCache,
     canvas: &mut impl Canvas,
-    includes: impl Fn(usize) -> bool,
+    plan: Option<&damage::DamagePlan>,
 ) -> Result<(), RenderError> {
-    fonts.prepare(scene);
     canvas.transform(Affine::IDENTITY);
     canvas.fill(
         &kurbo::Rect::new(0.0, 0.0, region.width as f64, region.height as f64).to_path(0.1),
@@ -125,65 +124,68 @@ pub fn replay_filtered(
     );
     let scale =
         Affine::translate((-(region.x as f64), -(region.y as f64))) * Affine::scale(frame.scale);
-    for (index, command) in scene.commands().iter().enumerate() {
-        if !includes(index) {
-            continue;
+    let mut replay = |commands: &[Command]| {
+        for command in commands {
+            match command {
+                Command::Image {
+                    image,
+                    sampling,
+                    transform,
+                } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    canvas.image(image, *sampling)?;
+                }
+                Command::Glyphs {
+                    run,
+                    color: paint,
+                    transform,
+                } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    canvas.glyphs(run, &fonts.get(&run.font)?, color(*paint))?;
+                }
+                Command::Fill {
+                    path,
+                    brush,
+                    rule,
+                    transform,
+                } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    canvas.fill(
+                        &lower_path(path),
+                        lower_brush(brush),
+                        match rule {
+                            FillRule::NonZero => peniko::Fill::NonZero,
+                            FillRule::EvenOdd => peniko::Fill::EvenOdd,
+                        },
+                    );
+                }
+                Command::Stroke {
+                    path,
+                    brush,
+                    style,
+                    transform,
+                } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    canvas.stroke(&lower_path(path), lower_brush(brush), lower_stroke(style));
+                }
+                Command::PushLayer { layer, transform } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    push_layer(canvas, *layer);
+                }
+                Command::PopLayer => canvas.pop_layer(),
+                Command::PushClip { path, transform } => {
+                    canvas.transform(scale * Affine::new(transform.0));
+                    canvas.push_clip(&lower_path(path));
+                }
+                Command::PopClip => canvas.pop_clip(),
+            }
         }
-        match command {
-            Command::Image {
-                image,
-                sampling,
-                transform,
-            } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                canvas.image(image, *sampling)?;
-            }
-            Command::Glyphs {
-                run,
-                color: paint,
-                transform,
-            } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                canvas.glyphs(run, &fonts.get(&run.font)?, color(*paint))?;
-            }
-            Command::Fill {
-                path,
-                brush,
-                rule,
-                transform,
-            } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                canvas.fill(
-                    &lower_path(path),
-                    lower_brush(brush),
-                    match rule {
-                        FillRule::NonZero => peniko::Fill::NonZero,
-                        FillRule::EvenOdd => peniko::Fill::EvenOdd,
-                    },
-                );
-            }
-            Command::Stroke {
-                path,
-                brush,
-                style,
-                transform,
-            } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                canvas.stroke(&lower_path(path), lower_brush(brush), lower_stroke(style));
-            }
-            Command::PushLayer { layer, transform } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                push_layer(canvas, *layer);
-            }
-            Command::PopLayer => canvas.pop_layer(),
-            Command::PushClip { path, transform } => {
-                canvas.transform(scale * Affine::new(transform.0));
-                canvas.push_clip(&lower_path(path));
-            }
-            Command::PopClip => canvas.pop_clip(),
-        }
+        Ok(())
+    };
+    match plan {
+        Some(plan) => plan.visit(scene, region, replay),
+        None => replay(scene.commands()),
     }
-    Ok(())
 }
 
 fn color(value: zui_render::types::Color) -> Color {

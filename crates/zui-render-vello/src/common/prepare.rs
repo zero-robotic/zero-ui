@@ -56,15 +56,14 @@ impl ScenePreparer {
         scale: f64,
         limits: RenderLimits,
     ) -> Result<PreparedScene, RenderError> {
-        scene.validate_at_scale(limits, scale)?;
         if let Some((old, old_scale, old_limits, lowered)) = &self.previous
-            && old.same_commands(scene)
             && *old_scale == scale.to_bits()
             && *old_limits == limits
+            && old.same_commands(scene)
         {
-            lowered.scene().validate_at_scale(limits, scale)?;
             return Ok(lowered.clone());
         }
+        scene.validate_at_scale(limits, scale)?;
         // Ordinary text keeps the original Arc-backed scene without cloning
         // glyph vectors. Parse each face's bitmap metadata at most once.
         let mut formats = BTreeMap::new();
@@ -305,11 +304,12 @@ impl ScenePreparer {
             }
         }
         let lowered = if changed {
-            Scene::from_commands(commands)
+            let result = Scene::from_commands(commands);
+            result.validate_at_scale(limits, scale)?;
+            result
         } else {
             scene.clone()
         };
-        lowered.validate_at_scale(limits, scale)?;
         report.bitmap_bytes = bytes;
         report.bitmap_count = images.len();
         self.stats = report;
@@ -323,5 +323,45 @@ impl ScenePreparer {
         let prepared = PreparedScene(lowered);
         self.previous = Some((scene.clone(), scale.to_bits(), limits, prepared.clone()));
         Ok(prepared)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zui_render::paint::{Filter, Layer};
+
+    #[test]
+    fn cached_scene_respects_new_scale_and_limits() {
+        let mut preparer = ScenePreparer::default();
+        let mut scene = Scene::new();
+        scene.painter().with_layer(
+            Layer {
+                filter: Filter::GaussianBlur { sigma: 2. },
+                ..Default::default()
+            },
+            |_| {},
+        );
+        let limits = RenderLimits {
+            max_filter_extent: 6,
+            ..Default::default()
+        };
+        preparer.prepare(&scene, 1., limits).unwrap();
+        for (scale, budget) in [
+            (2., limits),
+            (
+                1.,
+                RenderLimits {
+                    max_commands: 1,
+                    ..limits
+                },
+            ),
+        ] {
+            assert!(matches!(
+                preparer.prepare(&scene, scale, budget),
+                Err(RenderError::SceneTooComplex)
+            ));
+        }
+        preparer.prepare(&scene, 1., limits).unwrap();
     }
 }

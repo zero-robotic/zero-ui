@@ -110,8 +110,17 @@ impl SkiaRenderer {
                     canvas.draw_path(&path_for(path), &style::stroke(brush, style)?);
                 }
                 Command::PushLayer { layer, transform } => {
-                    set_transform(canvas, *transform, frame.scale)?;
-                    style::push_layer(canvas, *layer)?;
+                    // Commands inside the layer carry absolute transforms. Apply
+                    // the filter in device space so Skia won't scale it twice.
+                    if !transform
+                        .0
+                        .iter()
+                        .all(|v| ((v * frame.scale) as f32).is_finite())
+                    {
+                        return Err(RenderError::InvalidGeometry);
+                    }
+                    canvas.reset_matrix();
+                    style::push_layer(canvas, *layer, *transform, frame.scale)?;
                 }
                 Command::PushClip { path, transform } => {
                     set_transform(canvas, *transform, frame.scale)?;

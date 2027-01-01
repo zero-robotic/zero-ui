@@ -46,10 +46,13 @@ struct Draw {
     raw_bounds: Rect,
 }
 
+const BLOCK_SIZE: usize = 32;
+
 struct Snapshot {
     scene: Scene,
     frame: Frame,
     draws: Vec<Draw>,
+    blocks: Vec<Rect>,
     bytes: usize,
 }
 
@@ -66,15 +69,36 @@ impl DamagePlan {
             snapshot: None,
         }
     }
-    pub fn includes(&self, index: usize, region: PixelRegion) -> bool {
-        self.snapshot.as_ref().is_none_or(|snapshot| {
-            // Draws are disjoint ordered command ranges. Top-level clips
-            // between ranges must always be replayed in balanced pairs.
-            let next = snapshot.draws.partition_point(|draw| draw.end <= index);
-            snapshot.draws.get(next).is_none_or(|draw| {
-                index < draw.index || intersect(draw.bounds, region.rect()).area() > 0.
-            })
-        })
+    /// Visit whole layer ranges in paint order. Gaps between draws contain
+    /// top-level clip commands, which must always remain balanced.
+    pub(super) fn visit(
+        &self,
+        scene: &Scene,
+        region: PixelRegion,
+        mut replay: impl FnMut(&[Command]) -> Result<(), RenderError>,
+    ) -> Result<(), RenderError> {
+        let commands = scene.commands();
+        let Some(snapshot) = &self.snapshot else {
+            return replay(commands);
+        };
+        let area = region.rect();
+        let mut cursor = 0;
+        for (draws, bounds) in snapshot.draws.chunks(BLOCK_SIZE).zip(&snapshot.blocks) {
+            if intersect(*bounds, area).area() == 0. {
+                cursor = draws.last().unwrap().end;
+                continue;
+            }
+            for draw in draws {
+                if cursor < draw.index {
+                    replay(&commands[cursor..draw.index])?;
+                }
+                if intersect(draw.bounds, area).area() > 0. {
+                    replay(&commands[draw.index..draw.end])?;
+                }
+                cursor = draw.end;
+            }
+        }
+        replay(&commands[cursor..])
     }
 }
 
@@ -282,10 +306,32 @@ impl Snapshot {
                 return Ok(None);
             }
         }
+        let count = draws.len().div_ceil(BLOCK_SIZE);
+        bytes = bytes.saturating_add(count * size_of::<Rect>());
+        if bytes > budget {
+            return Ok(None);
+        }
+        // A block spanning a clip transition must be visited even if all
+        // its draws miss. Other blocks can be skipped in one bounds test.
+        let mut blocks = Vec::with_capacity(count);
+        let mut cursor = 0;
+        for chunk in draws.chunks(BLOCK_SIZE) {
+            let mut bounds = chunk[0].bounds;
+            for draw in chunk {
+                bounds = if cursor == draw.index {
+                    bounds.union(draw.bounds)
+                } else {
+                    full
+                };
+                cursor = draw.end;
+            }
+            blocks.push(bounds);
+        }
         Ok(Some(Self {
             scene: scene.clone(),
             frame,
             draws,
+            blocks,
             bytes,
         }))
     }

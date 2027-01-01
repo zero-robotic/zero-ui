@@ -306,3 +306,36 @@ fn damage_matches_full_gpu_with_alpha_clips_motion_removal_text_and_scales() {
         }
     }
 }
+
+#[cfg(feature = "cpu")]
+#[test]
+fn sparse_damage_preserves_clips_across_skipped_blocks() {
+    use zui_render::paint::Layer;
+    let mut retained = zui_render_vello::RetainedCpuRenderer::default();
+    let mut full = zui_render_vello::CpuRenderer::default();
+    for color in [Color::BLACK, Color::WHITE] {
+        let mut scene = Scene::new();
+        let mut p = scene.painter();
+        p.with_clip(Path::rectangle(Rect::new(12., 12., 260., 190.)), |p| {
+            for _ in 0..96 {
+                p.fill_rect(Rect::new(160., 96., 4., 4.), Color::WHITE);
+            }
+            p.with_layer(
+                Layer {
+                    opacity: 0.5,
+                    ..Default::default()
+                },
+                |p| {
+                    p.fill_rect(Rect::new(6., 6., 16., 16.), color);
+                },
+            );
+        });
+        p.fill_rect(Rect::new(300., 210., 10., 10.), color);
+        let frame = frame(1.);
+        assert_eq!(
+            retained.render(&scene, frame).unwrap().pixels(),
+            full.render(&scene, frame).unwrap().pixels()
+        );
+    }
+    assert_eq!(retained.damage_stats().regions, 2);
+}

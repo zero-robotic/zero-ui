@@ -1,15 +1,11 @@
 //! Renderer-owned external textures, keyed only by portable image identity.
 use crate::common::{TextureId, geometry::RectU16, paint::ImageSource};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use zui_render::paint::{Command, ImageId, ImageResource, Scene};
 use zui_render::renderer::RenderError;
-struct Entry {
-    id: TextureId,
-    view: wgpu::TextureView,
-}
 #[derive(Default)]
 pub(super) struct Images {
-    entries: BTreeMap<ImageId, Entry>,
+    entries: BTreeMap<ImageId, TextureId>,
     next: u64,
     pub(super) bindings: vello_gpu::TextureBindings,
 }
@@ -20,7 +16,7 @@ impl Images {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> Result<(), RenderError> {
-        let mut used = BTreeSet::new();
+        let mut used = BTreeMap::new();
         // Validate all sizes before any uploads or changes to retained resources.
         let maximum = device
             .limits()
@@ -32,16 +28,19 @@ impl Images {
                 if e.width > maximum || e.height > maximum {
                     return Err(RenderError::TargetTooLarge);
                 }
-                used.insert(image.id());
+                used.insert(image.id(), image);
             }
         }
-        self.entries.retain(|id, _| used.contains(id));
-        self.bindings = vello_gpu::TextureBindings::new();
-        for command in scene.commands() {
-            let Command::Image { image, .. } = command else {
-                continue;
-            };
-            if !self.entries.contains_key(&image.id()) {
+        self.entries.retain(|id, texture| {
+            if used.contains_key(id) {
+                return true;
+            }
+            self.bindings.remove(*texture);
+            false
+        });
+        for (image_id, image) in used {
+            if let std::collections::btree_map::Entry::Vacant(entry) = self.entries.entry(image_id)
+            {
                 let id = TextureId(self.next);
                 self.next = self.next.checked_add(1).ok_or_else(|| {
                     RenderError::Backend("image texture identities exhausted".into())
@@ -77,17 +76,10 @@ impl Images {
                     },
                     size,
                 );
-                self.entries.insert(
-                    image.id(),
-                    Entry {
-                        id,
-                        view: texture.create_view(&Default::default()),
-                    },
-                );
+                self.bindings
+                    .insert(id, texture.create_view(&Default::default()));
+                entry.insert(id);
             }
-        }
-        for entry in self.entries.values() {
-            self.bindings.insert(entry.id, entry.view.clone());
         }
         Ok(())
     }
@@ -98,7 +90,7 @@ impl Images {
             .ok_or_else(|| RenderError::Backend("image was not prepared".into()))?;
         let e = image.extent();
         Ok(ImageSource::external_texture(
-            entry.id,
+            *entry,
             RectU16::new(0, 0, e.width as u16, e.height as u16),
             true,
         ))

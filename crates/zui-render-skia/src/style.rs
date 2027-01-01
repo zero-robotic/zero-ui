@@ -3,7 +3,7 @@ use skia_safe::{self as sk, gradient};
 use zui_render::{
     paint::{BlendMode, Brush, Filter, Layer, LineCap, LineJoin, StrokeStyle},
     renderer::RenderError,
-    types::Point,
+    types::{Affine, Point},
 };
 
 pub(super) fn brush(value: &Brush) -> Result<sk::Paint, RenderError> {
@@ -62,7 +62,12 @@ pub(super) fn stroke(value: &Brush, style: &StrokeStyle) -> Result<sk::Paint, Re
     Ok(p)
 }
 
-pub(super) fn push_layer(canvas: &sk::Canvas, layer: Layer) -> Result<(), RenderError> {
+pub(super) fn push_layer(
+    canvas: &sk::Canvas,
+    layer: Layer,
+    transform: Affine,
+    scale: f64,
+) -> Result<(), RenderError> {
     let mut p = sk::Paint::default();
     p.set_alpha_f(layer.opacity)
         .set_blend_mode(match layer.blend {
@@ -75,9 +80,17 @@ pub(super) fn push_layer(canvas: &sk::Canvas, layer: Layer) -> Result<(), Render
             BlendMode::Difference => sk::BlendMode::Difference,
         });
     if layer.filter != Filter::None {
+        let [a, b, c, d, _, _] = transform.0.map(|value| value * scale);
+        // The larger of these two norms is the sum of the singular
+        // values, including for reflections and shears.
+        let stretch = 0.5 * (a + d).hypot(b - c).max((a - d).hypot(b + c));
+        let radius = |sigma: f32| {
+            let sigma = (f64::from(sigma) * stretch) as f32;
+            (sigma, sigma)
+        };
         let filter = match layer.filter {
             Filter::GaussianBlur { sigma } => {
-                sk::image_filters::blur((sigma, sigma), sk::TileMode::Decal, None, None)
+                sk::image_filters::blur(radius(sigma), sk::TileMode::Decal, None, None)
             }
             Filter::DropShadow {
                 dx,
@@ -85,8 +98,11 @@ pub(super) fn push_layer(canvas: &sk::Canvas, layer: Layer) -> Result<(), Render
                 sigma,
                 color,
             } => sk::image_filters::drop_shadow(
-                (dx, dy),
-                (sigma, sigma),
+                (
+                    (a * f64::from(dx) + c * f64::from(dy)) as f32,
+                    (b * f64::from(dx) + d * f64::from(dy)) as f32,
+                ),
+                radius(sigma),
                 rgba(color),
                 None,
                 None,

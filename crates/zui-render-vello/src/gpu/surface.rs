@@ -78,12 +78,7 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
 
     pub fn present(&mut self, scene: &Scene, frame: Frame) -> Result<Presentation, RenderError> {
         // Validate before configuring/allocating GPU surfaces, including device limits.
-        crate::common::dimensions(frame, self.renderer.limits)?;
-        scene.validate_at_scale(self.renderer.limits, frame.scale)?;
-        let maximum = self.renderer.device.limits().max_texture_dimension_2d;
-        if frame.extent.width > maximum || frame.extent.height > maximum {
-            return Err(RenderError::TargetTooLarge);
-        }
+        let prepared = self.renderer.prepare_scene(scene, frame)?;
         if self.configured != Some(frame.extent) {
             self.configure(frame.extent);
         }
@@ -114,7 +109,8 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
             format: Some(self.renderer.target_format),
             ..Default::default()
         });
-        self.renderer.render_to_view(scene, frame, &view)?;
+        self.renderer
+            .render_prepared_to_view(&prepared, frame, &view)?;
         self.renderer.queue.present(texture);
         if reconfigure {
             self.configured = None;
