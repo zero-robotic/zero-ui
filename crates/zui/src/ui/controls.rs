@@ -53,7 +53,7 @@ impl<'a> Controls<'a> {
         ))
     }
     #[track_caller]
-    pub fn slider(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
+    pub(super) fn slider(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
         field.editor(|value, id| {
             let mut spec = SliderView::themed(self.theme, range, value, id);
             spec.disabled = self.disabled;
@@ -61,7 +61,11 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub fn number_input(&self, field: &impl EditField<Value = f64>, range: NumericRange) -> View {
+    pub(super) fn number_input(
+        &self,
+        field: &impl EditField<Value = f64>,
+        range: NumericRange,
+    ) -> View {
         field.editor(|value, id| {
             let mut spec =
                 NumberInputView::themed(self.theme, value, range, self.families.to_vec(), id);
@@ -77,7 +81,7 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub fn text_input(
+    pub(super) fn text_input(
         &self,
         field: &impl EditField<Value = String>,
         placeholder: impl Into<String>,
@@ -96,7 +100,7 @@ impl<'a> Controls<'a> {
         spec
     }
     #[track_caller]
-    pub fn switch(&self, field: &impl EditField<Value = bool>) -> View {
+    pub(super) fn switch(&self, field: &impl EditField<Value = bool>) -> View {
         field.editor(|value, id| {
             let mut spec = SwitchView::themed(self.theme, value, id);
             spec.disabled = self.disabled;
@@ -104,7 +108,11 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub fn checkbox(&self, label: impl Into<String>, field: &impl EditField<Value = bool>) -> View {
+    pub(super) fn checkbox(
+        &self,
+        label: impl Into<String>,
+        field: &impl EditField<Value = bool>,
+    ) -> View {
         field.editor(|value, id| {
             let mut spec = CheckBoxView::themed(
                 self.theme,
@@ -118,7 +126,11 @@ impl<'a> Controls<'a> {
         })
     }
     #[track_caller]
-    pub fn toggle(&self, label: impl Into<String>, field: &impl EditField<Value = bool>) -> View {
+    pub(super) fn toggle(
+        &self,
+        label: impl Into<String>,
+        field: &impl EditField<Value = bool>,
+    ) -> View {
         field.editor(|value, id| {
             let mut spec =
                 ToggleButtonView::themed(self.theme, label, self.families.to_vec(), value, id);
@@ -128,7 +140,7 @@ impl<'a> Controls<'a> {
     }
     /// Use the same stable business IDs for lists, segments and tabs.
     #[track_caller]
-    pub fn segmented(
+    pub(super) fn segmented(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
@@ -151,7 +163,7 @@ impl<'a> Controls<'a> {
     }
 
     #[track_caller]
-    pub fn list(
+    pub(super) fn list(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
@@ -174,24 +186,21 @@ impl<'a> Controls<'a> {
     }
 
     #[track_caller]
-    pub fn tabs(
+    pub(super) fn tabs(
         &self,
         field: &impl EditField<Value = u64>,
         choices: &[(u64, impl AsRef<str>)],
+        select: impl FnOnce(u64) -> Option<TabId>,
         content: impl FnOnce(u64) -> View,
     ) -> Result<View, TabsError> {
         field.try_editor(|value, id| {
+            let selected = select(value);
             let options = choices
                 .iter()
                 .map(|(k, label)| TabOption::new(TabId(*k), label.as_ref()))
                 .collect();
-            let mut spec = TabsView::themed(
-                self.theme,
-                options,
-                self.families.to_vec(),
-                Some(TabId(value)),
-                id,
-            );
+            let mut spec =
+                TabsView::themed(self.theme, options, self.families.to_vec(), selected, id);
             spec.disabled = self.disabled;
             // Validate before building content so failed tabs register no child routes.
             TabEditor(spec.build(|selected| content(selected.0)))

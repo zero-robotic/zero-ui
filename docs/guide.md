@@ -166,18 +166,17 @@ fn run<R: OffscreenRenderer + 'static>(
 use zui::{desktop::Desktop, widgets::NumericRange};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    Desktop::reactive(|scope, ui| {
-        let enabled = scope.property(true);
-        let volume = scope.property(50.0);
+    Desktop::reactive(|ui| {
+        let enabled = ui.field(true);
+        let volume = ui.enabled_by(&enabled).field(50.0);
         let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
-        let editors = ui.enabled_by(&enabled);
 
         ui.column([
-            ui.checkbox("允许编辑", &enabled),
-            editors.slider(&volume, range),
-            editors.number_input(&volume, range),
-            ui.display(&volume, |v| format!("音量 {v:.0}%")),
-            ui.button("重置", move |_| { volume.set(50.0).unwrap(); }),
+            enabled.checkbox("允许编辑"),
+            volume.slider(range),
+            volume.number_input(range),
+            volume.display(|v| format!("音量 {v:.0}%")),
+            volume.button("重置", |_| 50.0),
         ], 12.0)
     })
     .title("音量设置")
@@ -186,11 +185,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- `ui.enabled_by(&enabled)` 让同组编辑器共享可用状态。复杂条件可用 `ui.disabled_when(move || …)`。只读预览可使用 `ui.display(&field, format)`，读取多个属性时可使用 `ui.text(move || …)`。
-- `ui.on_change(&field, callback)` 返回可交给多个编辑器的字段。通过该字段写入新值成功后调用一次回调。直接写原属性也会更新界面，但不会触发这个回调。
-- `ui.text_input_on_submit(&query, "搜索", |model, text| …)` 在编辑时同步字段，按 Enter 时单独执行提交逻辑。数字输入框只在合法提交时回写，未完成的草稿留在控件内部。
-- `ui.view` 可描述自定义视图，`ui.editor` 可给现有编辑器绑定字段。它们的闭包在依赖变化时重新执行。闭包持有的数据需满足 `'static`，可以克隆属性句柄后移入。
-- 已有 `Component` 可以在创建时用 `ReactiveUi::new(events, families)`，将返回的区域保存在组件中，在 `view` 中挂载。可参考[设置表单](../examples/widgets/src/pages/bindings.rs)。
+- 用 `ui.field(initial)` 创建局部字段，用 `ui.bind(&source)` 连接已有属性或表单字段。每个字段只声明一次，可直接生成多个控件。克隆字段共享事件订阅和回调。
+- `ui.enabled_by(&enabled)` 让编辑器和重置按钮共用可用状态。复杂条件可用 `ui.disabled_when(move || …)`。只读预览用 `field.display(format)`，读取多个属性时用 `ui.text(move || …)`。
+- `field.button(label, change)` 在点击时读取最新值。编辑器和字段按钮写入成功且值改变时，触发一次 `on_change`。程序调用 `field.set(value)` 会刷新界面，跳过编辑回调。
+- 自定义视图用 `ui.view`，自定义编辑器用 `field.custom`。闭包会在依赖变化时重新执行，捕获的数据需满足 `'static`。
+- 已有 `Component` 可以在初始化时用 `ReactiveUi::new(scope, events, families)`，在 `view` 中挂载保存的区域。可参考[设置表单](../examples/widgets/src/pages/bindings.rs)。
 
 <a id="pages"></a>
 
@@ -207,7 +206,7 @@ Desktop::pages(Screen::Home, |scope| Audio {
 }).run()
 ```
 
-共享状态工厂每个窗口执行一次，框架把同一份状态注入各页的 `ui.state()` 和事件里的 `nav.state()`。页面私有值用 `ui.property(initial)` 创建，表单可以使用 `FormSession::new(ui.scope(), initial)`。重复打开同一路由也有独立的页面作用域。页面的 `build` 在创建实例时执行一次，动态显示请用 `ui.display`、`ui.text` 或 `ui.view` 读取属性。
+共享状态工厂每个窗口执行一次，框架把同一份状态注入各页的 `ui.state()` 和事件里的 `nav.state()`。页面私有值用 `ui.field(initial)` 创建，跨页面字段用 `ui.bind(&ui.state().volume)` 连接，表单可以使用 `FormSession::new(ui.scope(), initial)`。重复打开同一路由也有独立的页面作用域。页面的 `build` 在创建实例时执行一次，动态显示请用 `field.display`、`ui.text` 或 `ui.view` 读取属性。
 
 | 调用 | 行为 |
 | --- | --- |
@@ -262,17 +261,15 @@ ui.control(|action| SliderView::themed(&theme, range, settings.size, action))
 描述联动时，先确定字段由谁持有。普通 Rust 模型在视图中用 `ui.field(当前值, 修改消息)` 描述字段。多个编辑器复用这个描述，只读预览通过 `field.value()` 读取字段。一次输入只产生一次业务修改请求。下面的滑块和数值输入框共享同一范围和更新逻辑。
 
 ```rust,ignore
-use zui::prelude::EditField;
-
 let level = ui.field(settings.level, Message::SetLevel);
 column([
-    ui.slider(&level, range),
-    ui.number_input(&level, range),
-    ui.text(format!("当前值 {}", level.value())),
+    level.slider(range),
+    level.number_input(range),
+    level.display(|v| format!("当前值 {v}")),
 ]).build()
 ```
 
-可复用的编辑器组只需接收 `&impl EditField<Value = T>`，调用方选择字段来源。响应式组件在创建阶段调用一次 `events.field(&property)` 或 `events.field(&form_field)`，在视图里同样调用 `editor`。字段从所属组件或表单读取最新值，按编辑器类型复用订阅。普通消息模型则由消息处理器决定是否接受修改。两种方式都复用控件的 `ValueView` 值提取规则，文本的提交或拒绝事件不会被当作新的字段值。构造可能失败的编辑器使用 `try_editor`，例如 Stepper 会返回范围校验错误。表单需要保留本地编辑草稿及取消语义时，继续使用下文的 `local_view`。
+可复用的编辑器组只需接收 `&impl EditField<Value = T>`，调用方选择字段来源。响应式组件在创建阶段调用一次 `events.field(&property)` 或 `events.field(&form_field)`，在视图里同样调用 `editor`。字段从所属组件或表单读取最新值，按编辑器类型复用订阅。普通消息模型则由消息处理器决定是否接受修改。两种方式都复用控件的 `ValueView` 值提取规则，文本的提交或拒绝事件不会被当作新的字段值。构造可能失败的编辑器使用 `try_editor`，例如 Stepper 会返回范围校验错误。
 
 普通消息模型的 `field.button(label, change)` 将当前视图展示的值传给 `change`，激活按钮时发送请求值。计数器和仪表盘分别用它表达加一和切换采样。需要接管窗口事件或离屏绘制时，可以用 `MessageApplication::new(...).on_window_event(...)` 装配同一套类型化消息路由。窗口回调负责处理关闭事件。
 
@@ -282,13 +279,13 @@ column([
 let choice = ui.field(self.selection, Message::Select);
 let items = [(10, "草稿"), (40, "已发布")];
 column([
-    ui.segmented(&choice, &items),
-    ui.list(&choice, &items),
-    ui.tabs(&choice, &items, |id| ui.text(format!("当前分类 {id}"))).unwrap(),
+    choice.segmented(&items),
+    choice.list(&items),
+    choice.tabs(&items, |id| ui.text(format!("当前分类 {id}"))).unwrap(),
 ]).build()
 ```
 
-响应式页面通过 `ui.editor(&selection, move |ui, field| ui.list(field, &items))` 使用相同的组合控件。页签 ID 重复或选中值不存在时，`ui.tabs` 返回 `TabsError`，动态数据需要处理该错误。
+响应式页面用 `choice.segmented(&items)` 和 `choice.list(&items)`。页签可用 `choice.tabs([(10, "草稿", drafts), (40, "已发布", published)])` 传入各页的区域。ID 重复或初始选中值不存在时返回 `TabsError`。后续外部写入未知 ID 时，页签栏保留，内容区清空，用户可以重新选择。
 
 当组合控件需要自定义事件转换时，`field.route(build, requested)` 让每个控件声明如何展示字段、如何从自己的事件取值。字段统一决定发送哪条业务消息。
 
@@ -310,13 +307,18 @@ column([
 ### 控件共享值
 
 ```rust,ignore
-let size = scope.property(18.0);
-let editors = events.field(&size);
+let query = ui.field(String::new())
+    .on_change(|_, value| println!("编辑 {value}"))
+    .on_submit(|_, text| println!("搜索 {text}"));
 
-// 在 view 中：
-editors.editor(|value, action| SliderView::themed(&theme, range, value, action));
-editors.editor(|value, action| NumberInputView::themed(&theme, value, range, families, action));
+ui.column([
+    query.text_input("搜索"),
+    query.display(|text| format!("共 {} 个字符", text.chars().count())),
+    query.button("清空", |_| String::new()),
+], 8.0)
 ```
+
+按 Enter 单独触发提交。每个字段保留一个编辑回调和一个提交回调，重复配置会覆盖同类回调。
 
 绑定的属性是初始值和后续值的唯一来源。控件请求经既有动作队列写入属性，下一次准备视图时读回。没有“控件 A 监听 B，B 再写 A”的双向回调环。
 
@@ -329,24 +331,14 @@ editors.editor(|value, action| NumberInputView::themed(&theme, value, range, fam
 需要在同一页面维护多个字段、校验并统一保存时，在组件创建阶段建立 `FormSession<T>`。组件持有草稿和最近一次确认的值，业务提供校验与持久化。每个字段创建一次 `session.field(...)`，同一字段的多个编辑器或预览复用这个句柄。
 
 ```rust,ignore
-let form = FormSession::new(scope, settings);
+let form = FormSession::new(ui.scope(), settings);
 let name = form.field(|data| &data.name, |data| &mut data.name);
 let size = form.field(|data| &data.font_size, |data| &mut data.font_size);
-let name_input = name.bind::<TextInputView, _>(events);
-let size_slider = size.bind::<SliderView, _>(events);
-
-// 在视图中，名称只在保存时由业务读取，预览仍实时观察字号。
-let name_view = name_input.local_view(|text, action, revision| {
-    let mut input = TextInputView::themed(&theme, text, families.clone(), action);
-    input.revision = revision;
-    input
-});
-let size_view = size_slider.view(|value, action| {
-    SliderView::themed(&theme, range, value, action)
-});
+let name_view = ui.bind(&name.local()).text_input("名称");
+let size_view = ui.bind(&size).slider(range);
 ```
 
-- `view` 和 `configured` 订阅单个字段，适用于受控控件和实时联动。`local_view` 适用于普通文本框等已经在控件内部处理即时编辑的控件。它仍接收 `Changed` 来收集草稿，单次编辑不会让只观察其他字段的视图重建。第三个参数用于取消和换记录时明确重置文本缓冲。需要在外部整体替换记录时调用 `reset`。
+- 多个编辑器实时联动时用 `ui.bind(&name)`。单个文本框只需在保存时读取草稿，可用 `ui.bind(&name.local())`。每次输入都会写入表单，文本框无需逐字重建。取消编辑或调用 `reset` 切换记录时，框架会同步重置文本缓冲。
 - 在保存事件中调用 `form.save(&tasks, |model| &model.form, validate, persist)`。校验在 UI 线程运行，持久化闭包在后台只读取提交快照。自行选择执行器时可以用 `begin` 和 `finish` 管理同一提交。任务与表单应关联同一组件作用域。
 - `status().errors()` 可获取表单和字段错误。使用 `FormView::build_with_errors` 按字段 Key 显示错误。成功回执更新最近确认值，保留提交后继续修改的草稿；较旧草稿的失败回执不会覆盖当前错误。切换记录会使旧回执失效，已发出的持久化请求仍由业务按记录标识处理。
 - `cancel` 恢复最近确认值。视图可以显式调用 `is_dirty` 来实时控制保存按钮，这会订阅整份草稿。只需提交时读取值的页面，可以让保存按钮保持可用并在提交时校验。默认文本框和原有 `Property` 绑定的行为保持一致。

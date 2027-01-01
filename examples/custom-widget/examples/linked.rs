@@ -4,14 +4,14 @@ use zui::render::Renderer;
 use zui::{
     prelude::*,
     ui::Ui,
-    widgets::{NumericRange, SliderView, column},
+    widgets::{NumericRange, column},
 };
 
 fn view(value: &f64, ui: &Ui<'_, f64>) -> View {
     let level = ui.field(*value, std::convert::identity);
     let range = NumericRange::new(0.0, 1.0, 0.05).expect("valid meter range");
     column([
-        level.editor(|v, id| SliderView::themed(ui.theme(), range, v, id)),
+        level.slider(range),
         View::new(
             MeterView::new(level.value(), Color::WHITE, Color::BLACK)
                 .expect("slider produces normalized values"),

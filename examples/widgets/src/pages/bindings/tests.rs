@@ -3,7 +3,6 @@ use std::sync::Arc;
 use zui::app::reactive::ReactiveApplication;
 use zui::app::{Application, ViewApplication};
 use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
-use zui::widgets::SliderView;
 use zui_desktop::app::WidgetHost;
 
 type Host = WidgetHost<
@@ -124,32 +123,13 @@ fn save_uses_snapshot_and_completion_updates_ui_state() {
 
 #[test]
 fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel() {
-    use zui::api::action::ActionId;
-    use zui::widgets::TextInputView;
     struct Mixed {
         session: FormSession<(String, f64)>,
-        name: zui::app::reactive::FormBinding<(String, f64), TextInputView>,
-        size: zui::app::reactive::FormBinding<(String, f64), SliderView>,
-        families: Vec<String>,
+        form: Region,
     }
     impl Component for Mixed {
         fn view(&self) -> View {
-            let theme = Theme::desktop_dark();
-            column([
-                self.name.local_view(|value, action, revision| {
-                    let mut spec =
-                        TextInputView::themed(&theme, value, self.families.clone(), action);
-                    spec.revision = revision;
-                    spec
-                }),
-                self.size.configured(SliderView::themed(
-                    &theme,
-                    NumericRange::new(12.0, 48.0, 1.0).unwrap(),
-                    18.0,
-                    ActionId(0),
-                )),
-            ])
-            .build()
+            self.form.view()
         }
     }
     let mut desktop = zui::desktop::Desktop::default();
@@ -160,18 +140,18 @@ fn local_form_text_uses_ime_without_rebuilding_live_fields_and_resets_on_cancel(
         .unwrap();
     let app = ReactiveApplication::new(|scope, events| {
         let session = FormSession::new(scope, (String::from("Device"), 18.0));
-        let name = session
-            .field(|data| &data.0, |data| &mut data.0)
-            .bind(events);
-        let size = session
-            .field(|data| &data.1, |data| &mut data.1)
-            .bind(events);
-        Mixed {
-            session,
-            name,
-            size,
-            families,
-        }
+        let ui = ReactiveUi::new(scope, events, families);
+        let name = session.field(|data| &data.0, |data| &mut data.0);
+        let size = session.field(|data| &data.1, |data| &mut data.1);
+        let form = ui.column(
+            [
+                ui.bind(&name.local()).text_input(""),
+                ui.bind(&size)
+                    .slider(NumericRange::new(12., 48., 1.).unwrap()),
+            ],
+            0.,
+        );
+        Mixed { session, form }
     });
     use zui::desktop::DesktopHost;
     let mut host = desktop.host(app).unwrap();

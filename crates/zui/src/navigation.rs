@@ -48,7 +48,6 @@ type Lifecycle = Box<dyn FnMut(PageEvent)>;
 pub struct PageUi<'a, R: Route> {
     ui: ReactiveUi<'a, Router<R>>,
     state: &'a R::State,
-    scope: &'a Scope,
     tasks: &'a Tasks<Router<R>>,
     lifecycle: Option<Lifecycle>,
 }
@@ -63,12 +62,6 @@ impl<'a, R: Route> Deref for PageUi<'a, R> {
 impl<R: Route> PageUi<'_, R> {
     pub fn state(&self) -> &R::State {
         self.state
-    }
-    pub fn scope(&self) -> &Scope {
-        self.scope
-    }
-    pub fn property<T>(&self, value: T) -> Property<T> {
-        self.scope.property(value)
     }
     pub fn tasks(&self) -> &Tasks<Router<R>> {
         self.tasks
@@ -239,10 +232,9 @@ impl<R: Route> Router<R> {
             let tasks = self.tasks.scoped(&scope);
             let theme = self.theme.clone();
             let mut ui = PageUi {
-                ui: ReactiveUi::new(&events, self.families.to_vec())
+                ui: ReactiveUi::new(&scope, &events, self.families.clone())
                     .with_theme(move || theme.clone()),
                 state: &self.state,
-                scope: &scope,
                 tasks: &tasks,
                 lifecycle: None,
             };

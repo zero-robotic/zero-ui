@@ -41,21 +41,21 @@ impl Settings {
         let light = scope.property(false);
         let session = FormSession::new(scope, 18.0);
         let size = session.field(|size| size, |size| size);
-        let enabled = scope.property(true);
         let range = NumericRange::new(12.0, 48.0, 1.0).unwrap();
         let appearance = light.clone();
-        let ui = ReactiveUi::new(events, families).with_theme(move || {
+        let ui = ReactiveUi::new(scope, events, families).with_theme(move || {
             if appearance.get() {
                 Theme::desktop_light()
             } else {
                 Theme::desktop_dark()
             }
         });
-        let check = ui.checkbox("允许编辑", &enabled);
+        let enabled = ui.field(true);
         let saving = session.clone();
         let editors = ui
             .enabled_by(&enabled)
-            .disabled_when(move || saving.is_saving());
+            .disabled_when(move || saving.is_saving())
+            .bind(&size);
         let preview_size = size.clone();
         let preview = ui.view(move |ui| {
             let mut label = TextView::themed(
@@ -88,9 +88,9 @@ impl Settings {
         let form = ui.column(
             [
                 ui.heading("字体设置"),
-                check,
-                editors.keyed("binding-size").slider(&size, range),
-                editors.number_input(&size, range),
+                enabled.checkbox("允许编辑"),
+                editors.keyed("binding-size").slider(range),
+                editors.number_input(range),
                 preview,
                 save,
                 ui.text(move || status_text(&status)),

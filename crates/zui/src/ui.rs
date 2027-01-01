@@ -2,7 +2,7 @@
 mod controls;
 mod reactive;
 pub use controls::Controls;
-pub use reactive::ReactiveUi;
+pub use reactive::{Field, ReactiveUi};
 use std::panic::Location;
 use zui_core::api::{
     action::{ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction},
@@ -10,7 +10,7 @@ use zui_core::api::{
 };
 use zui_desktop::app::{ViewContext, messages::MessageBuilder};
 use zui_widgets::theme::Theme;
-use zui_widgets::{ButtonActivated, ButtonView};
+use zui_widgets::{ButtonActivated, ButtonView, NumericRange, TabsError};
 
 /// Typed routes for a view owned by an existing ViewApplication. Use one
 /// instance per independently rebuilt view. Each description replaces that
@@ -238,6 +238,10 @@ pub struct MessageField<'a, T, M, F> {
 }
 
 impl<T: Clone + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static> MessageField<'_, T, M, F> {
+    pub fn display(&self, format: impl FnOnce(T) -> String) -> View {
+        self.ui.text(format(self.value.clone()))
+    }
+
     /// Bind a composite view whose event uses a control-specific representation.
     #[track_caller]
     pub fn route<E: 'static>(
@@ -289,5 +293,56 @@ impl<T: Clone + PartialEq + 'static, M: 'static, F: Fn(T) -> M + Clone + 'static
                     .map(&on_edit)
             },
         )
+    }
+}
+
+impl<M: 'static, F: Fn(bool) -> M + Clone + 'static> MessageField<'_, bool, M, F> {
+    #[track_caller]
+    pub fn checkbox(&self, label: impl Into<String>) -> View {
+        self.ui.controls.checkbox(label, self)
+    }
+    #[track_caller]
+    pub fn toggle(&self, label: impl Into<String>) -> View {
+        self.ui.controls.toggle(label, self)
+    }
+    #[track_caller]
+    pub fn switch(&self) -> View {
+        self.ui.controls.switch(self)
+    }
+}
+impl<M: 'static, F: Fn(f64) -> M + Clone + 'static> MessageField<'_, f64, M, F> {
+    #[track_caller]
+    pub fn slider(&self, range: NumericRange) -> View {
+        self.ui.controls.slider(self, range)
+    }
+    #[track_caller]
+    pub fn number_input(&self, range: NumericRange) -> View {
+        self.ui.controls.number_input(self, range)
+    }
+}
+impl<M: 'static, F: Fn(String) -> M + Clone + 'static> MessageField<'_, String, M, F> {
+    #[track_caller]
+    pub fn text_input(&self, placeholder: impl Into<String>) -> View {
+        self.ui.controls.text_input(self, placeholder)
+    }
+}
+impl<M: 'static, F: Fn(u64) -> M + Clone + 'static> MessageField<'_, u64, M, F> {
+    #[track_caller]
+    pub fn segmented(&self, choices: &[(u64, impl AsRef<str>)]) -> View {
+        self.ui.controls.segmented(self, choices)
+    }
+    #[track_caller]
+    pub fn list(&self, choices: &[(u64, impl AsRef<str>)]) -> View {
+        self.ui.controls.list(self, choices)
+    }
+    #[track_caller]
+    pub fn tabs(
+        &self,
+        choices: &[(u64, impl AsRef<str>)],
+        content: impl FnOnce(u64) -> View,
+    ) -> Result<View, TabsError> {
+        self.ui
+            .controls
+            .tabs(self, choices, |id| Some(zui_widgets::TabId(id)), content)
     }
 }

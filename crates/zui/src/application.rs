@@ -200,18 +200,17 @@ impl Desktop {
     /// use zui::{desktop::Desktop, widgets::NumericRange};
     ///
     /// fn main() -> Result<(), Box<dyn std::error::Error>> {
-    ///     Desktop::reactive(|scope, ui| {
-    ///         let enabled = scope.property(true);
-    ///         let volume = scope.property(50.0);
+    ///     Desktop::reactive(|ui| {
+    ///         let enabled = ui.field(true);
+    ///         let volume = ui.enabled_by(&enabled).field(50.0);
     ///         let range = NumericRange::new(0.0, 100.0, 1.0).unwrap();
-    ///         let editors = ui.enabled_by(&enabled);
     ///
     ///         ui.column([
-    ///             ui.checkbox("允许编辑", &enabled),
-    ///             editors.slider(&volume, range),
-    ///             editors.number_input(&volume, range),
-    ///             ui.display(&volume, |v| format!("音量 {v:.0}%")),
-    ///             ui.button("重置", move |_| { volume.set(50.0).unwrap(); }),
+    ///             enabled.checkbox("允许编辑"),
+    ///             volume.slider(range),
+    ///             volume.number_input(range),
+    ///             volume.display(|v| format!("音量 {v:.0}%")),
+    ///             volume.button("重置", |_| 50.0),
     ///         ], 12.0)
     ///     })
     ///     .title("音量设置")
@@ -219,23 +218,23 @@ impl Desktop {
     ///     .run()
     /// }
     /// ```
-    pub fn reactive<F: FnOnce(&Scope, &ReactiveUi<'_, Panel>) -> Region>(
+    pub fn reactive<F: FnOnce(&ReactiveUi<'_, Panel>) -> Region>(
         build: F,
     ) -> WindowBuilder<Reactive<F>> {
         WindowBuilder::configure(Reactive(build))
     }
 }
 
-impl<F: FnOnce(&Scope, &ReactiveUi<'_, Panel>) -> Region> WindowBuilder<Reactive<F>> {
+impl<F: FnOnce(&ReactiveUi<'_, Panel>) -> Region> WindowBuilder<Reactive<F>> {
     fn assemble(mut self) -> Result<(Settings, ReactiveApplication<Panel>), TextError> {
         let families = self.settings.fonts()?;
         let theme = self.settings.theme.clone();
         let limits = self.settings.limits;
         let build = self.app.0;
         let app = ReactiveApplication::new(|scope, events| {
-            let ui = ReactiveUi::new(events, families).with_theme(move || theme.clone());
+            let ui = ReactiveUi::new(scope, events, families).with_theme(move || theme.clone());
             Panel {
-                root: build(scope, &ui),
+                root: build(&ui),
                 limits,
             }
         });

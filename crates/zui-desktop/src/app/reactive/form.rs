@@ -1,12 +1,8 @@
 //! Scoped form drafts and versioned submissions for reactive components.
 
-use super::{Event, Events, Tasks};
+use super::{FieldSource, Tasks};
 use crate::app::ViewAction;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
-use zui_core::api::{
-    action::{ActionId, ValueView},
-    view::View,
-};
 use zui_core::state::{Property, Scope, ScopeToken, WriteError};
 
 /// Errors keyed by the same stable field names used by the form layout.
@@ -317,14 +313,8 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FormField<T, V> {
         Ok(changed)
     }
 
-    pub fn bind<C: ValueView<Value = V>, M: 'static>(
-        &self,
-        events: &Events<M>,
-    ) -> FormBinding<T, C> {
-        FormBinding {
-            field: self.clone(),
-            event: events.field_event::<C, _>(self),
-        }
+    pub(super) fn reset_revision(&self) -> u64 {
+        self.draft.reset.get()
     }
 
     fn snapshot(&self) -> V {
@@ -332,31 +322,28 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FormField<T, V> {
     }
 }
 
-pub struct FormBinding<T, C: ValueView> {
-    field: FormField<T, C::Value>,
-    event: Event<C::Action>,
+impl<T: 'static> FormField<T, String> {
+    /// Let the text editor own immediate edits. Re-read only on cancel/reset.
+    pub fn local(&self) -> impl FieldSource<Value = String> + use<T> {
+        LocalText(self.clone())
+    }
 }
-
-impl<T: 'static, C: ValueView> FormBinding<T, C> {
-    /// Build a live control, observing the shared form draft.
-    pub fn view(&self, build: impl FnOnce(C::Value, ActionId) -> C) -> View {
-        self.event.view(|action| build(self.field.get(), action))
+struct LocalText<T>(FormField<T, String>);
+impl<T> Clone for LocalText<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
     }
-
-    /// Build a live control from a preconfigured spec, replacing its value once.
-    pub fn configured(&self, mut spec: C) -> View {
-        spec.set_value(self.field.get());
-        spec.set_action(self.event.id());
-        spec.into_view()
+}
+impl<T: 'static> FieldSource for LocalText<T> {
+    type Value = String;
+    fn read(&self) -> String {
+        self.0.snapshot()
     }
-
-    /// For locally editable controls such as TextInputView. Editor changes are
-    /// collected for submission without subscribing this view to each edit.
-    /// Set the control's reset revision to the third argument, so Cancel and
-    /// record switches replace the local editor even for equal text snapshots.
-    pub fn local_view(&self, build: impl FnOnce(C::Value, ActionId, u64) -> C) -> View {
-        self.event
-            .view(|action| build(self.field.snapshot(), action, self.field.draft.reset.get()))
+    fn write(&self, value: String) -> Result<bool, WriteError> {
+        self.0.set(value)
+    }
+    fn reset_revision(&self) -> u64 {
+        self.0.reset_revision()
     }
 }
 

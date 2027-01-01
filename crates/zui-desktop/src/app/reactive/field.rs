@@ -1,7 +1,12 @@
 //! Live fields own their subscriptions independently of view/region rebuilds.
 use super::{Event, Events, FormField, events::Connection};
 use crate::app::ViewAction;
-use std::{any::TypeId, cell::RefCell, collections::BTreeMap};
+use std::{
+    any::{Any, TypeId},
+    cell::RefCell,
+    collections::BTreeMap,
+    rc::Rc,
+};
 use zui_core::api::{
     action::{ActionId, EditField, FieldEditor},
     view::View,
@@ -12,6 +17,10 @@ use zui_core::state::{Property, WriteError};
 pub trait FieldSource: Clone + 'static {
     type Value: Clone + PartialEq + 'static;
     fn read(&self) -> Self::Value;
+    /// Changes when an editor must discard its local draft, even for equal values.
+    fn reset_revision(&self) -> u64 {
+        0
+    }
     fn write(&self, value: Self::Value) -> Result<bool, WriteError>;
 }
 
@@ -27,6 +36,9 @@ impl<V: Clone + PartialEq + 'static> FieldSource for Property<V> {
 
 impl<T: 'static, V: Clone + PartialEq + 'static> FieldSource for FormField<T, V> {
     type Value = V;
+    fn reset_revision(&self) -> u64 {
+        FormField::reset_revision(self)
+    }
     fn read(&self) -> V {
         self.get()
     }
@@ -35,60 +47,117 @@ impl<T: 'static, V: Clone + PartialEq + 'static> FieldSource for FormField<T, V>
     }
 }
 
-/// Create once per field. Editors of the same type share an action route;
-/// distinct types may interpret the same action payload differently.
-pub struct ReactiveField<M, S> {
+type Change<M, V> = Rc<dyn Fn(&mut M, V)>;
+type Secondary<M> = Rc<dyn Fn(&mut M, &dyn Any)>;
+
+struct Inner<M, S: FieldSource> {
     source: S,
     events: Events<M>,
     routes: RefCell<BTreeMap<TypeId, Connection>>,
+    changed: RefCell<Option<Change<M, S::Value>>>,
+    secondary: RefCell<Option<Secondary<M>>>,
 }
 
+/// One field owns one stable route per editor type, shared by all its views.
+pub struct ReactiveField<M, S: FieldSource>(Rc<Inner<M, S>>);
+
+impl<M, S: FieldSource> Clone for ReactiveField<M, S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
 impl<M: 'static> Events<M> {
-    pub(super) fn field_event<C, S>(&self, source: &S) -> Event<C::Change>
-    where
-        C: FieldEditor,
-        S: FieldSource<Value = C::Value>,
-    {
-        let target = source.clone();
-        self.on(move |_, change| {
-            if let Some(value) = C::value_from(change) {
-                let _ = target.write(value);
+    pub fn field<S: FieldSource>(&self, source: &S) -> ReactiveField<M, S> {
+        ReactiveField(Rc::new(Inner {
+            source: source.clone(),
+            events: self.clone(),
+            routes: Default::default(),
+            changed: Default::default(),
+            secondary: Default::default(),
+        }))
+    }
+}
+
+impl<M: 'static, S: FieldSource> ReactiveField<M, S> {
+    pub fn source(&self) -> &S {
+        &self.0.source
+    }
+
+    pub fn on_change(&self, handler: impl Fn(&mut M, S::Value) + 'static) {
+        self.0.changed.replace(Some(Rc::new(handler)));
+    }
+
+    /// Handle non-value actions, such as submission, on the same route.
+    pub fn on_secondary<T: 'static>(&self, handler: impl Fn(&mut M, &T) + 'static) {
+        self.0.secondary.replace(Some(Rc::new(move |model, action| {
+            if let Some(event) = action.downcast_ref::<T>() {
+                handler(model, event);
             }
+        })));
+    }
+
+    /// A control requesting a value derived from the latest shared state.
+    pub fn action<T: 'static>(
+        &self,
+        update: impl Fn(S::Value, &T) -> S::Value + 'static,
+    ) -> Event<T> {
+        let field = self.clone();
+        self.0.events.on(move |model, action| {
+            field.0.apply(model, update(field.value(), action));
             ViewAction::default()
         })
     }
+    fn route<C: FieldEditor<Value = S::Value>>(&self) -> ActionId {
+        let inner = &self.0;
+        let register = || {
+            let weak = Rc::downgrade(inner);
+            inner
+                .events
+                .on(move |model, change: &C::Change| {
+                    let Some(field) = weak.upgrade() else {
+                        return ViewAction::default();
+                    };
+                    if let Some(value) = C::value_from(change) {
+                        field.apply(model, value);
+                    } else {
+                        let handler = field.secondary.borrow().clone();
+                        if let Some(handler) = handler {
+                            handler(model, change);
+                        }
+                    }
+                    ViewAction::default()
+                })
+                .connection
+        };
+        inner
+            .routes
+            .borrow_mut()
+            .entry(TypeId::of::<C>())
+            .or_insert_with(register)
+            .id
+    }
+}
 
-    pub fn field<S: FieldSource>(&self, source: &S) -> ReactiveField<M, S> {
-        ReactiveField {
-            source: source.clone(),
-            events: self.clone(),
-            routes: RefCell::new(BTreeMap::new()),
+impl<M, S: FieldSource> Inner<M, S> {
+    fn apply(&self, model: &mut M, value: S::Value) {
+        if let Ok(true) = self.source.write(value) {
+            let handler = self.changed.borrow().clone();
+            if let Some(handler) = handler {
+                handler(model, self.source.read());
+            }
         }
     }
 }
 
 impl<M: 'static, S: FieldSource> EditField for ReactiveField<M, S> {
     type Value = S::Value;
-
     fn value(&self) -> S::Value {
-        self.source.read()
+        self.source().read()
     }
-
     fn try_editor<C: FieldEditor<Value = S::Value>>(
         &self,
         build: impl FnOnce(S::Value, ActionId) -> C,
     ) -> Result<View, C::Error> {
-        let id = self.route::<C>();
-        C::describe(self.source.read(), id, build)
-    }
-}
-
-impl<M: 'static, S: FieldSource> ReactiveField<M, S> {
-    fn route<C: FieldEditor<Value = S::Value>>(&self) -> ActionId {
-        let mut routes = self.routes.borrow_mut();
-        routes
-            .entry(TypeId::of::<C>())
-            .or_insert_with(|| self.events.field_event::<C, _>(&self.source).connection)
-            .id
+        C::describe(self.value(), self.route::<C>(), build)
     }
 }

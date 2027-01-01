@@ -32,12 +32,14 @@ impl Route for Screen {
 
     fn build(&self, ui: &mut PageUi<'_, Self>) -> Region {
         let audio = ui.state();
+        let enabled = ui.bind(&audio.enabled);
         match self {
             Self::Home => ui.column(
                 [
                     ui.heading("声音设置"),
-                    ui.display(&audio.volume, |v| format!("已保存音量 {v:.0}%")),
-                    ui.checkbox("启用声音", &audio.enabled),
+                    ui.bind(&audio.volume)
+                        .display(|v| format!("已保存音量 {v:.0}%")),
+                    enabled.checkbox("启用声音"),
                     ui.button("编辑音量", |nav| {
                         let current = nav.state().volume.get();
                         nav.open(Self::EditVolume(current), |audio, result| {
@@ -50,14 +52,13 @@ impl Route for Screen {
                 12.,
             ),
             Self::EditVolume(initial) => {
-                let draft = ui.property(*initial);
+                let draft = ui.enabled_by(&enabled).field(*initial);
                 let range = NumericRange::new(0., 100., 1.).unwrap();
-                let editors = ui.enabled_by(&audio.enabled);
                 ui.column(
                     [
                         ui.heading("编辑音量"),
-                        editors.slider(&draft, range),
-                        editors.number_input(&draft, range),
+                        draft.slider(range),
+                        draft.number_input(range),
                         ui.link("声音开关", Self::Sound),
                         ui.button("保存", move |nav| nav.finish(draft.get())),
                         ui.button("取消", Router::back),
@@ -68,7 +69,7 @@ impl Route for Screen {
             Self::Sound => ui.column(
                 [
                     ui.heading("开关直接同步，音量草稿保留"),
-                    ui.switch(&audio.enabled),
+                    enabled.switch(),
                     ui.button("返回编辑", Router::back),
                 ],
                 12.,

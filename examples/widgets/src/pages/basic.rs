@@ -110,7 +110,8 @@ impl State {
             row([
                 column([
                     ui.label(format!("设定值：{:.0}%", self.level), TypeRole::Caption),
-                    ui.slider(&level, range)
+                    level
+                        .slider(range)
                         .keyed("level")
                         .styled(zui::api::layout::LayoutStyle {
                             height: Dimension::Length(36.0),
@@ -127,7 +128,8 @@ impl State {
                 .gap(8.0)
                 .width(Dimension::Length(320.0))
                 .build(),
-                ui.text_input(&ui.field(self.input.clone(), Message::SetInput), "输入文字")
+                ui.field(self.input.clone(), Message::SetInput)
+                    .text_input("输入文字")
                     .keyed("input")
                     .styled(zui::api::layout::LayoutStyle {
                         width: Dimension::Length(320.0),

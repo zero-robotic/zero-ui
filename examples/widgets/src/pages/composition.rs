@@ -86,8 +86,8 @@ impl Extras {
         .build();
         let scheme = ui.field(self.selection, Message::Select);
         let choices = [(1, "方案 1"), (2, "方案 2"), (3, "方案 3")];
-        let tabs = ui
-            .tabs(&scheme, &choices, |id| {
+        let tabs = scheme
+            .tabs(&choices, |id| {
                 ui.text(format!(
                     "页签 {id} · 组合说明：{note} · 当前设定 {level:.0}%"
                 ))
@@ -132,11 +132,11 @@ impl Extras {
             move |event: &ListMultiSelectionChanged| Some(Message::Multi(event.selected.clone())),
         );
         let expanded = ui.field(self.expanded, Message::Expand);
-        let toggle = ui.toggle("显示详情", &expanded).styled(LayoutStyle {
+        let toggle = expanded.toggle("显示详情").styled(LayoutStyle {
             padding: Edges::all(10.0),
             ..Default::default()
         });
-        let switch = ui.switch(&expanded);
+        let switch = expanded.switch();
         let disclosure = expanded.route(
             |value, action| {
                 DisclosureView::themed(
@@ -150,8 +150,8 @@ impl Extras {
             },
             |event: &DisclosureChanged| event.expanded,
         );
-        let segmented = ui.segmented(&scheme, &choices);
-        let list = ui.list(&scheme, &choices).styled(LayoutStyle {
+        let segmented = scheme.segmented(&choices);
+        let list = scheme.list(&choices).styled(LayoutStyle {
             height: Dimension::Length(120.0),
             ..Default::default()
         });

@@ -6,10 +6,10 @@ use std::{
     rc::Rc,
 };
 use zui_core::api::{
-    action::{ActionEvent, ActionId, ActionView, FieldEditor, ValueView},
+    action::{ActionEvent, ActionId, ActionView},
     view::View,
 };
-use zui_core::state::{Disposal, Property, Scope, ScopeToken};
+use zui_core::state::{Disposal, Scope, ScopeToken};
 
 /// Stable typed route. The final clone dropping disconnects its handler;
 /// disposing its scope disconnects it even if stale handles remain elsewhere.
@@ -49,26 +49,6 @@ impl<T> Event<T> {
         let mut spec = build(self.id());
         spec.set_action(self.id());
         spec.into_view()
-    }
-}
-
-/// One control kind connected to a shared property, which is authoritative both
-/// initially and on subsequent refreshes. Create bindings outside view builds.
-pub struct Binding<V: ValueView> {
-    property: Property<V::Value>,
-    event: Event<V::Action>,
-}
-impl<V: ValueView> Clone for Binding<V> {
-    fn clone(&self) -> Self {
-        Self {
-            property: self.property.clone(),
-            event: self.event.clone(),
-        }
-    }
-}
-impl<V: ValueView> Binding<V> {
-    pub fn view(&self, build: impl FnOnce(V::Value, ActionId) -> V) -> View {
-        V::describe(self.property.get(), self.event.id(), build).expect("infallible value view")
     }
 }
 
@@ -125,12 +105,6 @@ impl<M: 'static> Events<M> {
     pub fn subscription_count(&self) -> usize {
         self.registry.handlers.borrow().len()
     }
-    pub fn binding<V: ValueView>(&self, property: &Property<V::Value>) -> Binding<V> {
-        Binding {
-            property: property.clone(),
-            event: self.field_event::<V, _>(property),
-        }
-    }
     pub fn on<T: 'static>(&self, handler: impl Fn(&mut M, &T) -> ViewAction + 'static) -> Event<T> {
         let number = self.registry.next.get();
         self.registry
@@ -172,19 +146,6 @@ impl<M: 'static> Events<M> {
             },
             marker: PhantomData,
         }
-    }
-    pub fn bind<T: 'static, V: Clone + PartialEq + 'static>(
-        &self,
-        property: &Property<V>,
-        value: impl Fn(&T) -> V + 'static,
-    ) -> Event<T> {
-        let property = property.clone();
-        self.on(move |_, payload| {
-            // A property may belong to a shorter-lived scope than its route.
-            // A late request to that property is intentionally ignored.
-            let _ = property.set(value(payload));
-            ViewAction::default()
-        })
     }
     pub(super) fn dispatch(&self, model: &mut M, event: &ActionEvent) -> ViewAction {
         let handler = self

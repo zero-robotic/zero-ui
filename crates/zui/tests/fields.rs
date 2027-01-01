@@ -130,20 +130,23 @@ fn reactive_window_tracks_controls_independently_and_reuses_subscriptions() {
     use std::{cell::Cell, rc::Rc};
     let state = std::cell::OnceCell::new();
     let builds = Rc::new(Cell::new(0));
-    let mut host = Desktop::reactive(|scope, ui| {
-        let flag = scope.property(false);
-        let edits = scope.property(true);
-        assert!(state.set((flag.clone(), edits.clone())).is_ok());
+    let mut host = Desktop::reactive(|ui| {
+        let edits = ui.field(true);
+        let flag = ui.enabled_by(&edits).field(false);
+        assert!(
+            state
+                .set((flag.source().clone(), edits.source().clone()))
+                .is_ok()
+        );
         let count = builds.clone();
-        let display = ui.display(&flag, move |value| {
+        let display = flag.display(move |value| {
             count.set(count.get() + 1);
             value.to_string()
         });
-        let editors = ui.disabled_when(move || !edits.get());
         ui.column(
             [
-                editors.checkbox("Enabled", &flag),
-                editors.switch(&flag),
+                flag.checkbox("Enabled"),
+                flag.switch(),
                 ui.button("Reset", move |_| {
                     flag.set(false).unwrap();
                 }),
@@ -183,10 +186,10 @@ fn reactive_window_tracks_controls_independently_and_reuses_subscriptions() {
 #[test]
 fn reactive_single_control_can_refresh_at_the_root() {
     let state = std::cell::OnceCell::new();
-    let mut host = Desktop::reactive(|scope, ui| {
-        let flag = scope.property(false);
-        assert!(state.set(flag.clone()).is_ok());
-        ui.switch(&flag)
+    let mut host = Desktop::reactive(|ui| {
+        let flag = ui.field(false);
+        assert!(state.set(flag.source().clone()).is_ok());
+        flag.switch()
     })
     .host()
     .unwrap();
@@ -208,9 +211,10 @@ fn tabs_list_and_segments_share_business_ids_and_emit_one_message_per_edit() {
             let selection = ui.field(state.0, std::convert::identity);
             let choices = [(10, "Ten"), (40, "Forty"), (90, "Ninety")];
             column([
-                ui.segmented(&selection, &choices),
-                ui.list(&selection, &choices),
-                ui.tabs(&selection, &choices, |id| ui.text(id.to_string()))
+                selection.segmented(&choices),
+                selection.list(&choices),
+                selection
+                    .tabs(&choices, |id| ui.text(id.to_string()))
                     .unwrap(),
             ])
             .build()
@@ -234,15 +238,17 @@ fn tabs_list_and_segments_share_business_ids_and_emit_one_message_per_edit() {
 fn typing_and_submitting_do_not_duplicate_edits_or_subscriptions() {
     use std::{cell::RefCell, rc::Rc};
     let log = Rc::new(RefCell::new(Vec::new()));
-    let mut host = Desktop::reactive(|scope, ui| {
+    let mut host = Desktop::reactive(|ui| {
         let changes = log.clone();
         let submits = log.clone();
-        let input = ui.on_change(&scope.property(String::new()), move |value| {
-            changes.borrow_mut().push(format!("changed {value}"));
-        });
-        ui.text_input_on_submit(&input, "Search", move |_, value| {
-            submits.borrow_mut().push(format!("submit {value}"));
-        })
+        ui.field(String::new())
+            .on_change(move |_, value| {
+                changes.borrow_mut().push(format!("changed {value}"));
+            })
+            .on_submit(move |_, value| {
+                submits.borrow_mut().push(format!("submit {value}"));
+            })
+            .text_input("Search")
     })
     .font(font())
     .unwrap()
@@ -259,4 +265,103 @@ fn typing_and_submitting_do_not_duplicate_edits_or_subscriptions() {
     }
     assert_eq!(*log.borrow(), ["changed a", "changed ab", "submit ab"]);
     assert_eq!(host.model().pending_refresh().subscriptions, 1);
+}
+
+#[test]
+fn cloned_fields_share_routes_and_buttons_apply_to_latest_value() {
+    use std::{
+        cell::{OnceCell, RefCell},
+        rc::Rc,
+    };
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let source = OnceCell::new();
+    let mut host = Desktop::reactive(|ui| {
+        let log = changes.clone();
+        let flag = ui
+            .field(false)
+            .on_change(move |_, value| log.borrow_mut().push(value));
+        assert!(source.set(flag.source().clone()).is_ok());
+        ui.column(
+            [
+                flag.switch(),
+                flag.clone().switch(),
+                flag.button("Reset", |_| false),
+                flag.button("Toggle", |v| !v),
+            ],
+            4.,
+        )
+    })
+    .font(font())
+    .unwrap()
+    .size(320., 200.)
+    .host()
+    .unwrap();
+    toggle_next(&mut host);
+    toggle_next(&mut host);
+    toggle_next(&mut host);
+    source.get().unwrap().set(true).unwrap();
+    toggle_next(&mut host);
+    assert!(!source.get().unwrap().get());
+    assert_eq!(*changes.borrow(), [true, false, false]);
+    assert_eq!(host.model().pending_refresh().subscriptions, 3);
+}
+
+#[test]
+fn reactive_selection_is_shared_across_three_editors() {
+    use std::{cell::RefCell, rc::Rc};
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let mut host = Desktop::reactive(|ui| {
+        let log = changes.clone();
+        let field = ui
+            .field(10_u64)
+            .on_change(move |_, id| log.borrow_mut().push(id));
+        let choices = [(10, "Ten"), (40, "Forty"), (90, "Ninety")];
+        assert!(
+            field
+                .tabs([(10, "A", ui.heading("A")), (10, "B", ui.heading("B"))])
+                .is_err()
+        );
+        assert!(field.tabs([(90, "A", ui.heading("A"))]).is_err());
+        let tabs = field
+            .tabs(choices.map(|(id, title)| (id, title, ui.heading(title))))
+            .unwrap();
+        ui.column([field.segmented(&choices), field.list(&choices), tabs], 0.)
+    })
+    .font(font())
+    .unwrap()
+    .size(320., 200.)
+    .host()
+    .unwrap();
+    for arrow in [Key::ArrowRight, Key::ArrowDown, Key::ArrowLeft] {
+        key(&mut host, Key::Tab, true);
+        key(&mut host, Key::Tab, false);
+        key(&mut host, arrow.clone(), true);
+        key(&mut host, arrow, false);
+    }
+    assert_eq!(*changes.borrow(), [40, 90, 40]);
+    assert_eq!(host.model().pending_refresh().subscriptions, 3);
+}
+
+#[test]
+fn tab_header_recovers_from_external_unknown_selection() {
+    let source = std::cell::OnceCell::new();
+    let mut host = Desktop::reactive(|ui| {
+        let field = ui.field(10_u64);
+        assert!(source.set(field.source().clone()).is_ok());
+        field
+            .tabs([(10, "A", ui.heading("A")), (20, "B", ui.heading("B"))])
+            .unwrap()
+    })
+    .font(font())
+    .unwrap()
+    .size(320., 200.)
+    .host()
+    .unwrap();
+    let selection = source.get().unwrap();
+    selection.set(99).unwrap();
+    for code in [Key::Tab, Key::ArrowRight] {
+        key(&mut host, code.clone(), true);
+        key(&mut host, code, false);
+    }
+    assert!(matches!(selection.get(), 10 | 20));
 }

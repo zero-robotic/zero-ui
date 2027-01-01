@@ -53,8 +53,8 @@ impl Route for Screen {
         let route = *self;
         let log = ui.state().log.clone();
         ui.on_lifecycle(move |event| log.borrow_mut().push((route, event)));
-        let local = ui.property(false);
-        ui.state().locals.borrow_mut().push(local.clone());
+        let local = ui.field(false);
+        ui.state().locals.borrow_mut().push(local.source().clone());
         ui.state().senders.borrow_mut().push(ui.tasks().sender());
         match route {
             Self::Home | Self::Temporary => {
@@ -66,8 +66,8 @@ impl Route for Screen {
                                 state.replies.borrow_mut().push(reply);
                             })
                         }),
-                        ui.switch(&local),
-                        ui.display(&ui.state().flag, move |flag| {
+                        local.switch(),
+                        ui.bind(&ui.state().flag).display(move |flag| {
                             labels.set(labels.get() + 1);
                             flag.to_string()
                         }),
@@ -79,7 +79,7 @@ impl Route for Screen {
                 [
                     ui.button("Confirm", move |nav| nav.finish(id)),
                     ui.button("Cancel", Router::back),
-                    ui.checkbox("Shared", &ui.state().flag),
+                    ui.bind(&ui.state().flag).checkbox("Shared"),
                     ui.link("Another", Self::Edit(id)),
                 ],
                 4.,

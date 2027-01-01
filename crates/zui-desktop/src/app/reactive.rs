@@ -8,8 +8,8 @@ mod tasks;
 pub use tasks::{PostError, TaskSender, Tasks};
 mod region;
 use crate::app::{ViewAction, ViewApplication, ViewContext, ViewUpdate};
-pub use events::{Binding, Event, Events};
-pub use form::{FormBinding, FormErrors, FormField, FormSession, FormStatus, FormSubmission};
+pub use events::{Event, Events};
+pub use form::{FormErrors, FormField, FormSession, FormStatus, FormSubmission};
 pub use region::{Region, RegionChanges};
 use std::{
     cell::{Cell, RefCell},
@@ -53,7 +53,7 @@ pub struct RefreshDiagnostics {
     pub subscriptions: usize,
 }
 
-/// Compatibility adapter using the existing WidgetHost and renderer pipeline.
+/// Observes root and region dependencies for the widget host.
 /// State changes are detected automatically; explicit rebuild remains available
 /// for ordinary business fields that are not observable properties.
 pub struct ReactiveApplication<M> {
