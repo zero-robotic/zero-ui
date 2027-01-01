@@ -1,15 +1,15 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId, WidgetAction},
     event::*,
     layout::{Dimension, LayoutStyle},
     view::{View, ViewSpec},
     widget::{Invalidation, PaintContext, Widget},
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::{Painter, Scene};
-use zui_platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui_types::{Color, Extent, NodeId, Point, Rect};
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::{Painter, Scene};
+use zui_render::platform::{WindowAction, WindowEvent, WindowMetrics};
+use zui_render::types::{Color, Extent, NodeId, Point, Rect};
 
 type Log = Rc<RefCell<Vec<&'static str>>>;
 struct Activated;
@@ -163,7 +163,7 @@ impl ViewApplication for Model {
         }
     }
 }
-fn host() -> WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText> {
+fn host() -> WidgetHost<Model, zui_desktop::layout::TaffyLayout, zui_desktop::text::ParleyText> {
     WidgetHost::new(
         Model {
             log: Log::default(),

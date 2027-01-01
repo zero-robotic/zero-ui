@@ -1,15 +1,15 @@
 //! Two controlled panes. The application confirms each ratio request by rebuilding.
 use crate::Container;
-use zui_api::{
+use crate::theme::{ColorRole, Theme};
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Dimension, LayoutError, LayoutKind, LayoutStyle, Track},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, Rect};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Rect};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SplitAxis {
     Horizontal,
@@ -185,7 +185,7 @@ impl Widget for Splitter {
             return r;
         };
         let b = g.content_bounds;
-        let axis = |p: zui_types::Point| {
+        let axis = |p: zui_render::types::Point| {
             if self.properties.axis == SplitAxis::Horizontal {
                 p.x
             } else {

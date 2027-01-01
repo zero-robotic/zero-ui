@@ -1,6 +1,6 @@
 use crate::interaction::Interaction;
-use zui_paint::{Painter, Path};
-use zui_types::{Color, Rect};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Rect};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct VisualState {
@@ -148,7 +148,7 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zui_paint::{Command, Scene};
+    use zui_render::paint::{Command, Scene};
 
     #[test]
     fn interaction_precedence_and_focus_cover_every_combination() {

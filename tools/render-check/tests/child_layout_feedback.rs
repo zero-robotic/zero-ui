@@ -1,12 +1,12 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_core::Tree;
-use zui_paint::Painter;
-use zui_types::Size;
+use zui_core::tree::Tree;
+use zui_render::paint::Painter;
+use zui_render::types::Size;
 use zui_widgets::TextView;
 
 #[derive(Clone)]
@@ -41,7 +41,7 @@ impl ViewSpec for MeasuredContent {
 }
 #[test]
 fn feedback_observes_actual_text_wrapping_after_viewport_width_changes() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -50,10 +50,10 @@ fn feedback_observes_actual_text_wrapping_after_viewport_width_changes() {
     let sizes = Rc::new(RefCell::new(Vec::new()));
     let props = MeasuredContent {
         row: TextView::themed(
-            &zui_theme::Theme::dark(),
+            &zui_widgets::theme::Theme::dark(),
             "布局反馈读取实际文字尺寸，宽度变化后重新换行，不使用估计高度。",
             families,
-            zui_theme::TypeRole::Body,
+            zui_widgets::theme::TypeRole::Body,
         ),
         sizes: sizes.clone(),
     };
@@ -65,7 +65,7 @@ fn feedback_observes_actual_text_wrapping_after_viewport_width_changes() {
         })
         .managed_children();
     let mut tree = Tree::from_view(view, Default::default()).unwrap();
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     tree.layout_with_text(&mut layout, &mut text, Size::new(300.0, 400.0))
         .unwrap();
     let child = tree.children(tree.root()).unwrap()[0];

@@ -1,14 +1,14 @@
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{ButtonView, Container, TextView, action_button::ActionButtonView, column, row};
 use alloc::{string::String, vec::Vec};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Edges, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Point, Size};
+use zui_render::types::{Point, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
     Info,
@@ -146,7 +146,7 @@ impl ViewSpec for ToastView {
     }
 }
 impl Widget for Toast {
-    fn paint(&self, _: PaintContext, _: &mut zui_paint::Painter<'_>) {}
+    fn paint(&self, _: PaintContext, _: &mut zui_render::paint::Painter<'_>) {}
     fn hit_test(&self, _: Point, _: Size) -> bool {
         false
     }

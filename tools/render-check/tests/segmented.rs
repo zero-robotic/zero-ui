@@ -1,19 +1,19 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     text::{TextRequest, TextService, TextWidth},
     view::View,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{SegmentChanged, SegmentId, SegmentOption, SegmentedControlView};
 struct Fixture {
     tree: Tree,
-    text: zui_text::ParleyText,
+    text: zui_desktop::text::ParleyText,
     view: SegmentedControlView,
     width: f32,
 }
@@ -94,7 +94,7 @@ fn verify_joined(renderer: &mut dyn OffscreenRenderer) {
 impl Fixture {
     fn new() -> Self {
         static FONT: OnceLock<Arc<[u8]>> = OnceLock::new();
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(
                 FONT.get_or_init(|| {
@@ -128,7 +128,7 @@ impl Fixture {
     fn prepare(&mut self) -> bool {
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(640.0, 400.0),
             )
@@ -158,11 +158,11 @@ impl Fixture {
                 / 2.0,
         )
     }
-    fn input(&mut self, input: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, input: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(input).unwrap()
     }
-    fn click(&mut self, p: Point) -> zui_core::DispatchResult {
+    fn click(&mut self, p: Point) -> zui_core::tree::DispatchResult {
         self.input(mouse(true, p));
         self.input(mouse(false, p))
     }
@@ -192,7 +192,7 @@ fn key(key: Key, pressed: bool) -> InputEvent {
         modifiers: Default::default(),
     })
 }
-fn requested(result: zui_core::DispatchResult) -> SegmentId {
+fn requested(result: zui_core::tree::DispatchResult) -> SegmentId {
     assert_eq!(result.actions.len(), 1);
     assert_eq!(result.actions[0].action.id, ActionId(8));
     result.actions[0]
@@ -322,7 +322,7 @@ fn label_wrapping_common_height_empty_and_invalid_configuration_are_explicit() {
         assert!(
             bad.tree
                 .layout_with_text(
-                    &mut zui_layout::TaffyLayout::default(),
+                    &mut zui_desktop::layout::TaffyLayout::default(),
                     &mut bad.text,
                     Size::new(640.0, 400.0)
                 )

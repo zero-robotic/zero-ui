@@ -1,20 +1,20 @@
 //! Menu descriptions and keyboard policy. Applications own the open submenu path.
+use crate::theme::Theme;
 use crate::{
     ButtonView, ListBox, ListBoxView, ListItem, ListItemId, ListSelectionChanged, PopupPlacement,
     PopupView, action_button::ActionButtonView, row,
 };
 use alloc::{collections::BTreeSet, format, string::String, vec::Vec};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Edges, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
-use zui_theme::Theme;
-use zui_types::{Affine, Point, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Affine, Point, Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MenuId(pub u64);
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,8 +156,8 @@ impl MenuView {
         })
         .styled(LayoutStyle {
             kind: LayoutKind::Stack,
-            width: zui_api::layout::Dimension::Percent(1.0),
-            height: zui_api::layout::Dimension::Percent(1.0),
+            width: zui_core::api::layout::Dimension::Percent(1.0),
+            height: zui_core::api::layout::Dimension::Percent(1.0),
             ..Default::default()
         })
         .clipped(true))
@@ -367,11 +367,11 @@ impl Widget for MenuPopup {
         for level in &mut self.levels {
             let measured = level.list.measure(MeasureContext {
                 id: context.id,
-                input: zui_api::layout::MeasureInput {
+                input: zui_core::api::layout::MeasureInput {
                     known_width: Some(width as f32),
                     known_height: None,
-                    available_width: zui_api::layout::AvailableSpace::Definite(width as f32),
-                    available_height: zui_api::layout::AvailableSpace::MaxContent,
+                    available_width: zui_core::api::layout::AvailableSpace::Definite(width as f32),
+                    available_height: zui_core::api::layout::AvailableSpace::MaxContent,
                 },
                 text: context.text,
             })?;
@@ -394,7 +394,7 @@ impl Widget for MenuPopup {
             let local = Rect::new(0.0, 0.0, rect.size.width, rect.size.height);
             level.prepare(PrepareContext {
                 id: context.id,
-                layout: zui_api::layout::LayoutBox::new(local),
+                layout: zui_core::api::layout::LayoutBox::new(local),
                 content_size: rect.size,
                 text: context.text,
             })?;
@@ -725,11 +725,11 @@ impl Widget for MenuList {
     }
     fn paint(&self, c: PaintContext, p: &mut Painter<'_>) {
         self.list.paint(c, p);
-        p.with_clip(zui_paint::Path::rectangle(c.content_bounds), |p| {
+        p.with_clip(zui_render::paint::Path::rectangle(c.content_bounds), |p| {
             for item in self.properties.items.iter().filter(|i| i.separator) {
                 if let Some(rect) = self.list.item_rect(ListItemId(item.id.0), c.content_bounds) {
                     p.fill_rect(
-                        zui_types::Rect::new(
+                        zui_render::types::Rect::new(
                             rect.origin.x + 8.0,
                             rect.origin.y + rect.size.height / 2.0,
                             (rect.size.width - 16.0).max(0.0),

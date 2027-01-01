@@ -1,7 +1,7 @@
 use std::sync::Arc;
-use zui_api::text::*;
-use zui_text::ParleyText;
-use zui_types::{Point, Size};
+use zui_core::api::text::*;
+use zui_desktop::text::ParleyText;
+use zui_render::types::{Point, Size};
 use zui_widgets::rich_viewport::RichViewport;
 
 fn service() -> (ParleyText, TextStyle) {

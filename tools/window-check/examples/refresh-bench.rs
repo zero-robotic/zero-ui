@@ -5,14 +5,14 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use zui_api::text::{TextError, TextLayout, TextRequest, TextService};
-use zui_app::{Application, RefreshPhase, WidgetHost};
-use zui_platform::WindowMetrics;
-use zui_types::{Color, Extent};
+use zui_core::api::text::{TextError, TextLayout, TextRequest, TextService};
+use zui_desktop::app::{Application, RefreshPhase, WidgetHost};
+use zui_render::platform::WindowMetrics;
+use zui_render::types::{Color, Extent};
 mod support;
 use support::{Model, events, percentile};
 struct TextCounter {
-    inner: zui_text::ParleyText,
+    inner: zui_desktop::text::ParleyText,
     calls: Rc<Cell<u64>>,
 }
 impl TextService for TextCounter {
@@ -45,7 +45,7 @@ fn main() {
         "two_labels_root",
         "two_labels_scoped",
     ] {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -58,7 +58,7 @@ fn main() {
                 value: 0,
                 families,
             },
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             TextCounter {
                 inner: text,
                 calls: calls.clone(),
@@ -72,13 +72,13 @@ fn main() {
             scale: 1.0,
             occluded: false,
         };
-        let frame = zui_paint::Frame {
+        let frame = zui_render::paint::Frame {
             extent: metrics.extent,
             scale: 1.0,
             background: Color::BLACK,
         };
         let mut renderer = zui_render_vello::RetainedCpuRenderer::default();
-        let mut scene = zui_paint::Scene::new();
+        let mut scene = zui_render::paint::Scene::new();
         host.draw_frame(&mut scene, metrics, Duration::ZERO)
             .unwrap();
         let mut totals = Vec::new();

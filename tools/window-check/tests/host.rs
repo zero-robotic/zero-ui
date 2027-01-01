@@ -1,15 +1,15 @@
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutStyle},
     text::{TextError, TextLayout, TextRequest, TextService},
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_theme::{Theme, TypeRole};
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
 use zui_widgets::TextView;
+use zui_widgets::theme::{Theme, TypeRole};
 
 struct Model {
     families: Vec<String>,
@@ -58,7 +58,7 @@ impl ViewApplication for Model {
     }
 }
 struct Text {
-    inner: zui_text::ParleyText,
+    inner: zui_desktop::text::ParleyText,
     calls: Rc<Cell<usize>>,
 }
 impl TextService for Text {
@@ -71,14 +71,14 @@ impl TextService for Text {
     }
 }
 struct Fixture {
-    host: WidgetHost<Model, zui_layout::TaffyLayout, Text>,
+    host: WidgetHost<Model, zui_desktop::layout::TaffyLayout, Text>,
     views: Rc<Cell<usize>>,
     calls: Rc<Cell<usize>>,
 }
 fn setup() -> Fixture {
     let views = Rc::new(Cell::new(0));
     let calls = Rc::new(Cell::new(0));
-    let mut inner = zui_text::ParleyText::default();
+    let mut inner = zui_desktop::text::ParleyText::default();
     let families = inner
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -166,8 +166,8 @@ fn failed_draw_preserves_caller_scene_and_recovers_from_new_state() {
         .unwrap();
     let input_error = host
         .update(
-            WindowEvent::Input(zui_platform::InputEvent::PointerMoved(
-                zui_types::Point::new(10.0, 10.0),
+            WindowEvent::Input(zui_render::platform::InputEvent::PointerMoved(
+                zui_render::types::Point::new(10.0, 10.0),
             )),
             size,
             Duration::ZERO,

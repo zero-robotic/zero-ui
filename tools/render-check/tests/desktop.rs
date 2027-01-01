@@ -1,6 +1,6 @@
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, Extent};
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent};
+use zui_widgets::theme::{ColorRole, Theme};
 
 fn contrast(a: Color, b: Color) -> f64 {
     let luminance = |c: Color| {

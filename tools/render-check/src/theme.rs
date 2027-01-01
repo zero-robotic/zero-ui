@@ -1,10 +1,10 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_paint::Scene;
-use zui_theme::{ColorRole, Space, Theme, TypeRole};
-use zui_types::Size;
+use zui_render::paint::Scene;
+use zui_render::types::Size;
+use zui_widgets::theme::{ColorRole, Space, Theme, TypeRole};
 use zui_widgets::{Container, TextView, column};
 
 pub fn theme_view(theme: &Theme, families: Vec<String>) -> View {
@@ -48,9 +48,10 @@ pub fn theme_view(theme: &Theme, families: Vec<String>) -> View {
 
 pub fn theme_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error>> {
     let (mut text, families) = crate::preview_support::text()?;
-    let mut tree = zui_core::Tree::from_view(theme_view(theme, families), Default::default())?;
+    let mut tree =
+        zui_core::tree::Tree::from_view(theme_view(theme, families), Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;
@@ -59,7 +60,7 @@ pub fn theme_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error>>
 
 /// Desktop control specimen used for visual and scale-factor checks.
 pub fn desktop_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error>> {
-    use zui_api::action::ActionId;
+    use zui_core::api::action::ActionId;
     use zui_widgets::*;
     let (mut text, families) = crate::preview_support::text()?;
     let button = |label: &str, style: ButtonStyle| {
@@ -115,8 +116,8 @@ pub fn desktop_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error
             .style(|s| s.gap = Size::new(0.0, 12.0))
             .build(),
         )
-        .styled(zui_api::layout::LayoutStyle {
-            kind: zui_api::layout::LayoutKind::Column,
+        .styled(zui_core::api::layout::LayoutStyle {
+            kind: zui_core::api::layout::LayoutKind::Column,
             width: Dimension::Length(304.0),
             ..Default::default()
         });
@@ -156,8 +157,8 @@ pub fn desktop_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error
             .style(|s| s.gap = Size::new(0.0, 12.0))
             .build(),
         )
-        .styled(zui_api::layout::LayoutStyle {
-            kind: zui_api::layout::LayoutKind::Column,
+        .styled(zui_core::api::layout::LayoutStyle {
+            kind: zui_core::api::layout::LayoutKind::Column,
             grow: 1.0,
             min_width: Dimension::Length(0.0),
             ..Default::default()
@@ -187,9 +188,9 @@ pub fn desktop_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error
         s.gap = Size::new(0.0, 12.0);
     })
     .build();
-    let mut tree = zui_core::Tree::from_view(root, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(root, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;
@@ -197,7 +198,7 @@ pub fn desktop_preview(theme: &Theme) -> Result<Scene, Box<dyn std::error::Error
 }
 
 pub fn dialog_preview(header: bool) -> Result<Scene, Box<dyn std::error::Error>> {
-    use zui_api::action::ActionId;
+    use zui_core::api::action::ActionId;
     let theme = Theme::desktop_dark();
     let (mut text, families) = crate::preview_support::text()?;
     let mut dialog = zui_widgets::MessageBoxView::themed(
@@ -211,9 +212,9 @@ pub fn dialog_preview(header: bool) -> Result<Scene, Box<dyn std::error::Error>>
     dialog.dialog.show_title = header;
     dialog.dialog.show_close_button = header;
     dialog.dialog.size = Size::new(420.0, 220.0);
-    let mut tree = zui_core::Tree::from_view(dialog.build(), Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(dialog.build(), Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;

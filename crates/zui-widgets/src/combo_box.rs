@@ -1,4 +1,5 @@
 //! Searchable dropdown; the application owns query, selection and popup lifetime.
+use crate::theme::Theme;
 use crate::{
     ButtonView, ListBox, ListBoxView, ListItem, ListItemId, ListMultiSelectionChanged,
     ListSelectionChanged, PopupPlacement, PopupView, TextInput, TextInputEvent, TextInputView,
@@ -6,15 +7,14 @@ use crate::{
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_theme::Theme;
-use zui_types::{Rect, Size};
+use zui_render::types::{Rect, Size};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ComboBoxEvent {
     Open,
@@ -228,7 +228,7 @@ impl Widget for Query {
             c,
             e,
             &mut EventServices {
-                clipboard: &mut zui_api::clipboard::UnavailableClipboard,
+                clipboard: &mut zui_core::api::clipboard::UnavailableClipboard,
             },
         )
     }

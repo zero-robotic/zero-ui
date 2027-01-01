@@ -1,6 +1,6 @@
 use std::sync::Arc;
-use zui_paint::{Frame, OffscreenRenderer, Path, Scene};
-use zui_types::{Affine, Color, Extent, Rect};
+use zui_render::paint::{Frame, OffscreenRenderer, Path, Scene};
+use zui_render::types::{Affine, Color, Extent, Rect};
 
 fn frame(scale: f64) -> Frame {
     Frame {
@@ -11,13 +11,13 @@ fn frame(scale: f64) -> Frame {
 }
 
 fn scenes() -> Vec<Scene> {
-    let image = zui_paint::ImageResource::from_rgba8(
+    let image = zui_render::paint::ImageResource::from_rgba8(
         Extent::new(2, 2),
         vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0],
         Default::default(),
     )
     .unwrap();
-    let font = zui_paint::FontResource::new(
+    let font = zui_render::paint::FontResource::new(
         Arc::from(include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice()),
         0,
     )
@@ -61,7 +61,8 @@ fn scenes() -> Vec<Scene> {
                         Affine::translate(if step == 8 { 100.0 } else { 60.0 }, 40.0)
                             .compose(Affine::scale(20.0, 15.0)),
                         |painter| {
-                            painter.image(image.clone(), zui_paint::ImageSampling::Bilinear);
+                            painter
+                                .image(image.clone(), zui_render::paint::ImageSampling::Bilinear);
                         },
                     );
                 });
@@ -74,20 +75,20 @@ fn scenes() -> Vec<Scene> {
             );
         }
         painter.glyphs(
-            zui_paint::GlyphRun {
-                synthesis: zui_paint::FontSynthesis {
+            zui_render::paint::GlyphRun {
+                synthesis: zui_render::paint::FontSynthesis {
                     skew: if step >= 8 { -0.25 } else { 0.0 },
                     embolden: if step >= 9 { 0.75 } else { 0.0 },
                 },
                 font: font.clone(),
                 font_size: 18.0,
                 glyphs: vec![
-                    zui_paint::Glyph {
+                    zui_render::paint::Glyph {
                         id: if step == 9 { 20 } else { 21 },
                         x: 220.25,
                         y: 80.75,
                     },
-                    zui_paint::Glyph {
+                    zui_render::paint::Glyph {
                         id: 1,
                         x: 235.0,
                         y: 80.75,
@@ -172,11 +173,11 @@ fn cache_budgets_fall_back_and_invisible_changes_do_not_rasterize() {
     retained.render(&scene, frame(1.0)).unwrap();
     assert_eq!(retained.damage_stats().rasterized_pixels, 0);
     for config in [
-        zui_paint::DamageConfig {
+        zui_render::paint::DamageConfig {
             max_scene_bytes: 0,
             ..Default::default()
         },
-        zui_paint::DamageConfig {
+        zui_render::paint::DamageConfig {
             max_pixel_bytes: 0,
             ..Default::default()
         },
@@ -193,11 +194,11 @@ fn cache_budgets_fall_back_and_invisible_changes_do_not_rasterize() {
 #[cfg(feature = "cpu")]
 #[test]
 fn shaped_text_color_and_content_changes_remain_local() {
-    use zui_api::{
+    use zui_core::api::{
         layout::{Dimension, LayoutStyle},
         view::View,
     };
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -205,10 +206,10 @@ fn shaped_text_color_and_content_changes_remain_local() {
         .unwrap();
     let make = |content: &str| {
         View::new(zui_widgets::TextView::themed(
-            &zui_theme::Theme::desktop_dark(),
+            &zui_widgets::theme::Theme::desktop_dark(),
             content,
             families.clone(),
-            zui_theme::TypeRole::Body,
+            zui_widgets::theme::TypeRole::Body,
         ))
         .styled(LayoutStyle {
             width: Dimension::Length(100.0),
@@ -216,15 +217,16 @@ fn shaped_text_color_and_content_changes_remain_local() {
             ..Default::default()
         })
     };
-    let mut tree = zui_core::Tree::from_view(make("T000: 00001"), Default::default()).unwrap();
+    let mut tree =
+        zui_core::tree::Tree::from_view(make("T000: 00001"), Default::default()).unwrap();
     let mut retained = zui_render_vello::RetainedCpuRenderer::default();
     let mut full = zui_render_vello::CpuRenderer::default();
     for content in ["T000: 00001", "T000: 00002"] {
         tree.reconcile(make(content)).unwrap();
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             &mut text,
-            zui_types::Size::new(320.0, 240.0),
+            zui_render::types::Size::new(320.0, 240.0),
         )
         .unwrap();
         let scene = tree.scene().unwrap();
@@ -256,7 +258,7 @@ fn disjoint_damage_preserves_untouched_pixels_and_region_limit_falls_back() {
         scene
     };
     for maximum in [1, 24] {
-        let config = zui_paint::DamageConfig {
+        let config = zui_render::paint::DamageConfig {
             max_regions: maximum,
             ..Default::default()
         };

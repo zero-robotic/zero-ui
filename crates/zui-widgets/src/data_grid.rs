@@ -1,4 +1,5 @@
 //! Editable text cells with controlled data, validation and column resize requests.
+use crate::theme::{ColorRole, TypeRole};
 use crate::{
     ButtonView, Container, ScrollView, TableColumnId, TableError, TableRowId, TableSort, TableView,
     TextInputView, TextView, action_button::ActionButtonView, column,
@@ -10,7 +11,7 @@ use alloc::{
     string::String,
     vec::Vec,
 };
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Dimension, Edges, LayoutError, LayoutKind, LayoutStyle},
@@ -18,9 +19,8 @@ use zui_api::{
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, TypeRole};
-use zui_types::{Color, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CellAddress {
     pub row: TableRowId,
@@ -348,7 +348,7 @@ impl ViewSpec for CellRegion {
 }
 impl Widget for Region {
     fn paint(&self, _: PaintContext, _: &mut Painter<'_>) {}
-    fn hit_test(&self, _: zui_types::Point, _: Size) -> bool {
+    fn hit_test(&self, _: zui_render::types::Point, _: Size) -> bool {
         false
     }
     fn event(&mut self, c: EventContext, e: &WidgetEvent) -> EventResponse {

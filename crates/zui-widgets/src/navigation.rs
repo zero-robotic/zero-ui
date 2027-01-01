@@ -1,12 +1,12 @@
+use crate::theme::Theme;
 use crate::{ButtonView, Icon, IconKind, IconView, action_button::ActionButtonView, row};
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Edges, LayoutStyle},
     view::View,
 };
-use zui_theme::Theme;
-use zui_types::Size;
+use zui_render::types::Size;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NavigationError {
     DuplicateId,

@@ -6,7 +6,7 @@ use vello_common::{
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
-use zui_paint::{Command, Frame, Path, PathElement, RenderError, RenderLimits, Scene};
+use zui_render::paint::{Command, Frame, Path, PathElement, RenderError, RenderLimits, Scene};
 mod color_bounds;
 pub mod damage;
 mod glyph_bitmap;
@@ -24,7 +24,7 @@ pub use vello_common::{kurbo, peniko};
 
 /// Retains identities across frames, while dropping fonts absent from the current scene.
 #[derive(Default)]
-pub struct FontCache(BTreeMap<zui_paint::FontId, peniko::FontData>);
+pub struct FontCache(BTreeMap<zui_render::paint::FontId, peniko::FontData>);
 impl FontCache {
     fn prepare(&mut self, scene: &Scene) {
         let used: BTreeSet<_> = scene
@@ -37,7 +37,10 @@ impl FontCache {
             .collect();
         self.0.retain(|id, _| used.contains(id));
     }
-    fn get(&mut self, font: &zui_paint::FontResource) -> Result<peniko::FontData, RenderError> {
+    fn get(
+        &mut self,
+        font: &zui_render::paint::FontResource,
+    ) -> Result<peniko::FontData, RenderError> {
         if let Some(data) = self.0.get(&font.id()) {
             return Ok(data.clone());
         }
@@ -51,33 +54,33 @@ impl FontCache {
     }
 }
 
-pub fn glyphs(run: &zui_paint::GlyphRun) -> impl Iterator<Item = Glyph> + Clone + '_ {
+pub fn glyphs(run: &zui_render::paint::GlyphRun) -> impl Iterator<Item = Glyph> + Clone + '_ {
     run.glyphs.iter().map(|glyph| Glyph {
         id: glyph.id,
         x: glyph.x,
         y: glyph.y,
     })
 }
-pub fn glyph_transform(run: &zui_paint::GlyphRun) -> Affine {
+pub fn glyph_transform(run: &zui_render::paint::GlyphRun) -> Affine {
     Affine::new([1.0, 0.0, f64::from(run.synthesis.skew), 1.0, 0.0, 0.0])
 }
-pub fn font_embolden(run: &zui_paint::GlyphRun) -> glifo::FontEmbolden {
+pub fn font_embolden(run: &zui_render::paint::GlyphRun) -> glifo::FontEmbolden {
     let amount = f64::from(run.synthesis.embolden);
     glifo::FontEmbolden::new(kurbo::Diagonal2::new(amount, amount))
 }
-pub fn coords(run: &zui_paint::GlyphRun) -> &[NormalizedCoord] {
+pub fn coords(run: &zui_render::paint::GlyphRun) -> &[NormalizedCoord] {
     &run.normalized_coords
 }
 
 pub trait Canvas {
     fn image(
         &mut self,
-        image: &zui_paint::ImageResource,
-        sampling: zui_paint::ImageSampling,
+        image: &zui_render::paint::ImageResource,
+        sampling: zui_render::paint::ImageSampling,
     ) -> Result<(), RenderError>;
     fn glyphs(
         &mut self,
-        run: &zui_paint::GlyphRun,
+        run: &zui_render::paint::GlyphRun,
         font: &peniko::FontData,
         color: Color,
     ) -> Result<(), RenderError>;
@@ -159,7 +162,7 @@ pub fn replay_filtered(
     Ok(())
 }
 
-fn color(value: zui_types::Color) -> Color {
+fn color(value: zui_render::types::Color) -> Color {
     Color::from_rgba8(value.r, value.g, value.b, value.a)
 }
 
@@ -180,11 +183,11 @@ fn lower_path(path: &Path) -> BezPath {
 use kurbo::Shape;
 
 /// Sampling policy shared by CPU pixmaps and GPU external textures.
-pub fn image_sampler(sampling: zui_paint::ImageSampling) -> peniko::ImageSampler {
+pub fn image_sampler(sampling: zui_render::paint::ImageSampling) -> peniko::ImageSampler {
     peniko::ImageSampler {
         quality: match sampling {
-            zui_paint::ImageSampling::Nearest => peniko::ImageQuality::Low,
-            zui_paint::ImageSampling::Bilinear => peniko::ImageQuality::Medium,
+            zui_render::paint::ImageSampling::Nearest => peniko::ImageQuality::Low,
+            zui_render::paint::ImageSampling::Bilinear => peniko::ImageQuality::Medium,
         },
         ..Default::default()
     }

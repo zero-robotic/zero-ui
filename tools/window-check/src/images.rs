@@ -1,19 +1,19 @@
 //! Application-owned background decoding and wake scheduling.
 use std::{error::Error, num::NonZeroUsize, sync::Arc, time::Duration};
 use zui::render::RendererFactory;
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_app::{ViewAction, ViewApplication, WidgetHost};
+use zui_desktop::app::{ViewAction, ViewApplication, WidgetHost};
 use zui_image::{DecodeLimits, DecodeRequestId, PngDecodeWorker};
-use zui_paint::ImageResource;
-use zui_platform::{
+use zui_render::paint::ImageResource;
+use zui_render::platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Size};
+use zui_render::types::{Color, Size};
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{
     ButtonActivated, ButtonView, ImageFit, ImageView, ScrollView, TextView, column, row,
 };
@@ -23,18 +23,18 @@ pub fn run(
     renderer: &dyn RendererFactory,
     smoke: Option<Duration>,
 ) -> Result<RunReport, Box<dyn Error>> {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text.register_font(Arc::from(
         include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
     ))?;
     let model = Demo::new(families, smoke)?;
     let host = WidgetHost::new(
         model,
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )?;
-    Ok(zui_app::run(config, renderer, host)?)
+    Ok(zui_desktop::app::run(config, renderer, host)?)
 }
 fn sample_png() -> Result<Arc<[u8]>, png::EncodingError> {
     let mut pixels = Vec::new();
@@ -300,7 +300,7 @@ mod tests {
         drain(&mut model);
         assert_eq!(model.image.as_ref().unwrap().id(), image); // Keep the last good image.
         let metrics = WindowMetrics {
-            extent: zui_types::Extent::new(800, 480),
+            extent: zui_render::types::Extent::new(800, 480),
             scale: 1.0,
             occluded: false,
         };
@@ -323,8 +323,8 @@ mod tests {
     }
     #[test]
     fn host_publishes_decoded_images_and_keeps_button_focus_and_smoke_deadline() {
-        use zui_app::Application;
-        let mut text = zui_text::ParleyText::default();
+        use zui_desktop::app::Application;
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -333,20 +333,20 @@ mod tests {
         let model = Demo::new(families, Some(Duration::from_secs(1))).unwrap();
         let mut host = WidgetHost::new(
             model,
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )
         .unwrap();
         let metrics = WindowMetrics {
-            extent: zui_types::Extent::new(360, 280),
+            extent: zui_render::types::Extent::new(360, 280),
             scale: 1.0,
             occluded: false,
         };
         host.update(WindowEvent::Resumed, metrics, Duration::ZERO)
             .unwrap();
         let key = |key| {
-            WindowEvent::Input(InputEvent::Key(zui_platform::KeyInput {
+            WindowEvent::Input(InputEvent::Key(zui_render::platform::KeyInput {
                 key,
                 pressed: true,
                 repeat: false,
@@ -367,14 +367,14 @@ mod tests {
             thread::sleep(Duration::from_millis(1));
         }
         assert!(host.model().image.is_some());
-        let mut scene = zui_paint::Scene::new();
+        let mut scene = zui_render::paint::Scene::new();
         host.draw(&mut scene, metrics, Duration::from_millis(20))
             .unwrap();
         assert_eq!(
             scene
                 .commands()
                 .iter()
-                .filter(|c| matches!(c, zui_paint::Command::Image { .. }))
+                .filter(|c| matches!(c, zui_render::paint::Command::Image { .. }))
                 .count(),
             4
         );

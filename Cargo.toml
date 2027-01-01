@@ -11,31 +11,21 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 zui = { path = "crates/zui", default-features = false }
-zui-state = { path = "crates/zui-state" }
 zui-opengl = { path = "crates/zui-opengl" }
 zui-image = { path = "crates/zui-image" }
 zui-extras = { path = "crates/zui-extras", default-features = false }
 arboard = { version = "=3.6.1", default-features = false }
 unicode-segmentation = { version = "=1.13.3", default-features = false }
-zui-types = { path = "crates/zui-types" }
-zui-paint = { path = "crates/zui-paint" }
 skia-safe = "=0.159.0"
 zui-render = { path = "crates/zui-render", default-features = false }
 zui-render-vello = { path = "crates/zui-render-vello", default-features = false }
 zui-render-skia = { path = "crates/zui-render-skia" }
-zui-platform = { path = "crates/zui-platform" }
-zui-backend-winit = { path = "crates/zui-backend-winit", default-features = false }
-zui-app = { path = "crates/zui-app", default-features = false }
-zui-api = { path = "crates/zui-api" }
+zui-desktop = { path = "crates/zui-desktop" }
 zui-core = { path = "crates/zui-core" }
-zui-text = { path = "crates/zui-text" }
 zui-widgets = { path = "crates/zui-widgets" }
-zui-theme = { path = "crates/zui-theme" }
-zui-input = { path = "crates/zui-input" }
 parley = { version = "=0.12.0", default-features = false, features = ["std", "complex-scripts"] }
 glifo = { version = "=0.4.0", default-features = false, features = ["std"] }
 skrifa = "=0.44.0"
-zui-layout = { path = "crates/zui-layout" }
 taffy = { version = "=0.15.0", default-features = false, features = ["std", "flexbox", "grid", "content_size"] }
 # Includes the upstream Windows mixed-DPI drag fix (PR #4341).
 winit = "=0.31.0-beta.4"

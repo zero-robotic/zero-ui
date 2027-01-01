@@ -1,16 +1,16 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key as InputKey, KeyInput, Modifiers},
     layout::{Dimension, LayoutStyle},
     view::{Key, View, ViewSpec},
     widget::{Invalidation, PaintContext, Widget},
 };
-use zui_app::{Application, ViewAction, ViewApplication, ViewFocusRequest, WidgetHost};
-use zui_core::Tree;
-use zui_paint::{Painter, Scene};
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_types::{Extent, NodeId};
+use zui_core::tree::Tree;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, ViewFocusRequest, WidgetHost};
+use zui_render::paint::{Painter, Scene};
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::{Extent, NodeId};
 use zui_widgets::{ScrollAlignment, VirtualListNavigate, VirtualListView, column, row};
 
 #[derive(Clone, Copy)]
@@ -105,7 +105,10 @@ impl ViewApplication for Model {
         self.messages += 1;
         ViewAction::rebuild()
     }
-    fn take_focus_request(&mut self, tree: &zui_app::ViewContext<'_>) -> Option<ViewFocusRequest> {
+    fn take_focus_request(
+        &mut self,
+        tree: &zui_desktop::app::ViewContext<'_>,
+    ) -> Option<ViewFocusRequest> {
         let reverse = self.pending?;
         let list = child(tree, tree.root(), Key::from("list"))?;
         let slot = child(tree, list, Key::Number(self.index as u64))?;
@@ -118,14 +121,14 @@ impl ViewApplication for Model {
         ViewAction::default()
     }
 }
-fn child(tree: &zui_app::ViewContext<'_>, parent: NodeId, key: Key) -> Option<NodeId> {
+fn child(tree: &zui_desktop::app::ViewContext<'_>, parent: NodeId, key: Key) -> Option<NodeId> {
     tree.children(parent)
         .ok()?
         .iter()
         .copied()
         .find(|id| tree.key(*id).ok().flatten() == Some(&key))
 }
-type Host = WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText>;
+type Host = WidgetHost<Model, zui_desktop::layout::TaffyLayout, zui_desktop::text::ParleyText>;
 fn host(count: usize, enabled: bool) -> Host {
     host_mode(count, enabled, 0)
 }
@@ -145,8 +148,8 @@ fn host_rows(count: usize, enabled: bool, mode: u8, eligible: Option<Rc<[usize]>
             eligible,
             built: Default::default(),
         },
-        zui_layout::TaffyLayout::default(),
-        zui_text::ParleyText::default(),
+        zui_desktop::layout::TaffyLayout::default(),
+        zui_desktop::text::ParleyText::default(),
         Default::default(),
     )
     .unwrap()
@@ -306,7 +309,7 @@ fn declared_navigable_rows_skip_unfocusable_ranges_without_realizing_them() {
 
 #[test]
 fn navigation_metadata_validation_retries_and_rechecks_shared_rows_after_count_change() {
-    use zui_types::Size;
+    use zui_render::types::Size;
     let view = |count, rows: Rc<[usize]>| {
         VirtualListView::new(count, 20.0, |index| column([]).keyed(index as u64).build())
             .navigable_rows(rows)
@@ -318,7 +321,7 @@ fn navigation_metadata_validation_retries_and_rechecks_shared_rows_after_count_c
     };
     for rows in [vec![1, 1], vec![2, 1], vec![4]] {
         let mut tree = Tree::from_view(view(4, rows.into()), Default::default()).unwrap();
-        let mut layout = zui_layout::TaffyLayout::default();
+        let mut layout = zui_desktop::layout::TaffyLayout::default();
         assert!(tree.layout(&mut layout, Size::new(100.0, 20.0)).is_err());
         let good: Rc<[usize]> = vec![1, 3].into();
         tree.reconcile(view(4, good.clone())).unwrap();

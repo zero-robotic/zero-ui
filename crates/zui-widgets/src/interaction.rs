@@ -1,5 +1,5 @@
 //! Shared press/cancel behavior; controls own values, actions and visuals.
-use zui_api::{event::*, widget::Invalidation};
+use zui_core::api::{event::*, widget::Invalidation};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Interaction {
     pub(crate) hovered: bool,

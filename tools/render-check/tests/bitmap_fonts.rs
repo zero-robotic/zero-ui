@@ -1,9 +1,9 @@
 //! Generated sbix fixture: no system font or licensed emoji asset is needed.
 use std::sync::Arc;
-use zui_paint::{
+use zui_render::paint::{
     FontResource, FontSource, Frame, Glyph, GlyphRun, OffscreenRenderer, RenderLimits, Scene,
 };
-use zui_types::{Color, Extent};
+use zui_render::types::{Color, Extent};
 
 fn bitmap_collection() -> Arc<[u8]> {
     let original = include_bytes!("../../../assets/fonts/NotoSansSC.ttf");
@@ -165,7 +165,7 @@ fn decoded_bitmap_budget_counts_unique_glyphs_and_failure_is_retryable() {
         max_image_bytes: 8 * 8 * 4 - 1,
         ..Default::default()
     });
-    constrained.set_glyph_error_policy(zui_paint::GlyphErrorPolicy::Strict);
+    constrained.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Strict);
     for _ in 0..2 {
         assert!(constrained.render(&scene, frame).is_err());
         constrained.render(&Scene::new(), frame).unwrap();
@@ -175,12 +175,12 @@ fn decoded_bitmap_budget_counts_unique_glyphs_and_failure_is_retryable() {
 fn moving_scene(font: &FontResource, x: Option<f32>) -> Scene {
     let mut scene = Scene::new();
     scene.painter().fill(
-        zui_paint::Path::rectangle(zui_types::Rect::new(180.0, 10.0, 20.0, 20.0)),
+        zui_render::paint::Path::rectangle(zui_render::types::Rect::new(180.0, 10.0, 20.0, 20.0)),
         Color::rgb(0, 100, 180),
     );
     if let Some(x) = x {
         scene.painter().with_clip(
-            zui_paint::Path::rectangle(zui_types::Rect::new(0., 0., 150., 90.)),
+            zui_render::paint::Path::rectangle(zui_render::types::Rect::new(0., 0., 150., 90.)),
             |p| {
                 p.glyphs(
                     GlyphRun {
@@ -248,11 +248,14 @@ fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source()
     let stats = renderer.glyph_preparation_stats().clone();
     assert_eq!(stats.placeholder_glyphs, 1);
     assert_eq!(stats.issues.len(), 1);
-    assert_eq!(stats.issues[0].kind, zui_paint::GlyphIssueKind::ImageBudget);
+    assert_eq!(
+        stats.issues[0].kind,
+        zui_render::paint::GlyphIssueKind::ImageBudget
+    );
     assert!(
         a.commands()
             .iter()
-            .any(|c| matches!(c, zui_paint::Command::Glyphs { .. }))
+            .any(|c| matches!(c, zui_render::paint::Command::Glyphs { .. }))
     );
     for _ in 0..3 {
         renderer.render(&a, frame).unwrap();
@@ -261,12 +264,12 @@ fn glyph_budget_failure_paints_new_frames_and_reports_without_rewriting_source()
     let b = moving_scene(&font, Some(50.));
     assert_ne!(renderer.render(&b, frame).unwrap().pixels(), pixels);
     assert!(renderer.damage_stats().rasterized_pixels < renderer.damage_stats().total_pixels);
-    renderer.set_glyph_error_policy(zui_paint::GlyphErrorPolicy::Strict);
+    renderer.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Strict);
     assert!(matches!(
         renderer.render(&b, frame),
-        Err(zui_paint::RenderError::GlyphResource(_))
+        Err(zui_render::paint::RenderError::GlyphResource(_))
     ));
-    renderer.set_glyph_error_policy(zui_paint::GlyphErrorPolicy::Placeholder);
+    renderer.set_glyph_error_policy(zui_render::paint::GlyphErrorPolicy::Placeholder);
     renderer.render(&b, frame).unwrap();
 }
 #[cfg(feature = "gpu")]
@@ -350,7 +353,7 @@ fn corrupt_bitmap_is_reported_and_does_not_block_following_frames() {
         .to_vec();
     assert_eq!(
         renderer.glyph_preparation_stats().issues[0].kind,
-        zui_paint::GlyphIssueKind::InvalidBitmap
+        zui_render::paint::GlyphIssueKind::InvalidBitmap
     );
     assert_ne!(
         renderer

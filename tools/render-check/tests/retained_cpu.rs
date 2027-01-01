@@ -1,7 +1,7 @@
 #![cfg(feature = "cpu")]
-use zui_paint::{Frame, OffscreenRenderer, RenderLimits, Scene};
+use zui_render::paint::{Frame, OffscreenRenderer, RenderLimits, Scene};
+use zui_render::types::{Affine, Color, Extent, Rect};
 use zui_render_vello::{CpuRenderer, RetainedCpuRenderer};
-use zui_types::{Affine, Color, Extent, Rect};
 
 fn frame() -> Frame {
     Frame {
@@ -16,7 +16,7 @@ fn scene(color: Color, offset: f64) -> Scene {
         .painter()
         .with_transform(Affine::translate(offset, 0.0), |p| {
             p.with_clip(
-                zui_paint::Path::rectangle(Rect::new(2.0, 2.0, 40.0, 40.0)),
+                zui_render::paint::Path::rectangle(Rect::new(2.0, 2.0, 40.0, 40.0)),
                 |p| {
                     p.fill_rect(Rect::new(0.0, 0.0, 50.0, 50.0), color);
                 },
@@ -91,7 +91,7 @@ fn extent_scale_background_and_failed_frames_invalidate_the_key() {
 }
 #[test]
 fn resource_replacement_and_limits_are_not_hidden_by_cache_hits() {
-    use zui_paint::{ImageResource, ImageSampling};
+    use zui_render::paint::{ImageResource, ImageSampling};
     let make = |color| {
         let image = ImageResource::from_rgba8(
             Extent::new(1, 1),

@@ -1,14 +1,14 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, LayoutStyle},
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
 use zui_widgets::TextInputView;
 struct Model {
     input: TextInputView,
@@ -32,19 +32,24 @@ impl ViewApplication for Model {
 }
 #[test]
 fn host_publishes_caret_deadlines_without_delivering_business_events() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
     let model = Model {
-        input: TextInputView::themed(&zui_theme::Theme::dark(), "中文", families, ActionId(1)),
+        input: TextInputView::themed(
+            &zui_widgets::theme::Theme::dark(),
+            "中文",
+            families,
+            ActionId(1),
+        ),
         wakes: 0,
     };
     let mut host = WidgetHost::new(
         model,
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

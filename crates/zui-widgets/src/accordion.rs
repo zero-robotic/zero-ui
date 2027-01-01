@@ -1,4 +1,5 @@
 //! Group expansion policy composes disclosures without involving the runtime.
+use crate::theme::Theme;
 use crate::{ButtonStyle, DisclosureView, column, disclosure::HeaderRequest};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -7,7 +8,7 @@ use alloc::{
     vec::Vec,
 };
 use core::cell::RefCell;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::Key as InputKey,
     layout::LayoutStyle,
@@ -15,8 +16,7 @@ use zui_api::{
     view::{Key, View},
     widget::Lifecycle,
 };
-use zui_theme::Theme;
-use zui_types::NodeId;
+use zui_render::types::NodeId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AccordionId(pub u64);

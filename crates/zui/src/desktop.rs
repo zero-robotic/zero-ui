@@ -1,11 +1,11 @@
 //! Explicit default desktop assembly, without global services.
 pub use crate::application::{DesktopApplication, MessageApplication};
 use std::sync::Arc;
-use zui_api::text::TextError;
-use zui_app::{Application, ViewApplication, ViewContext, WidgetHost};
-pub use zui_app::{TreeError, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_text::ParleyText;
+use zui_core::api::text::TextError;
+use zui_desktop::app::{Application, ViewApplication, ViewContext, WidgetHost};
+pub use zui_desktop::app::{TreeError, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
 
 /// A desktop application ready for a custom driver or offscreen rendering.
 pub trait DesktopHost<M>: Application {
@@ -65,15 +65,15 @@ impl Desktop {
     pub fn host<M: ViewApplication>(self, model: M) -> Result<impl DesktopHost<M>, TreeError> {
         let host = WidgetHost::new(model, TaffyLayout::default(), self.text, self.limits)?;
         #[cfg(feature = "clipboard")]
-        let host = host.with_clipboard(zui_app::clipboard::NativeClipboard::default());
+        let host = host.with_clipboard(zui_desktop::app::clipboard::NativeClipboard::default());
         Ok(host)
     }
     pub fn run<M: ViewApplication>(
         self,
         config: crate::platform::WindowConfig,
-        renderer: &dyn zui_render::RendererFactory,
+        renderer: &dyn zui_render::renderer::RendererFactory,
         model: M,
     ) -> Result<crate::platform::RunReport, Box<dyn std::error::Error>> {
-        Ok(zui_app::run(config, renderer, self.host(model)?)?)
+        Ok(zui_desktop::app::run(config, renderer, self.host(model)?)?)
     }
 }

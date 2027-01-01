@@ -1,11 +1,11 @@
 //! Passive image display. Loading, decoding and backend resources stay elsewhere.
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, Widget},
 };
-use zui_paint::{ImageResource, ImageSampling, Painter, Path};
-use zui_types::{Affine, Point, Size};
+use zui_render::paint::{ImageResource, ImageSampling, Painter, Path};
+use zui_render::types::{Affine, Point, Size};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ImageFit {

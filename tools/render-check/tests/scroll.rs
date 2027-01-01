@@ -1,14 +1,14 @@
 use custom_widget::MeterView;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{Scroll, ScrollChanged, ScrollView, column};
 
 fn rows(count: u64) -> View {
@@ -20,7 +20,7 @@ fn rows(count: u64) -> View {
         };
         View::new(MeterView::new(1.0, color, color).unwrap())
             .keyed(i)
-            .styled(zui_api::layout::LayoutStyle {
+            .styled(zui_core::api::layout::LayoutStyle {
                 height: Dimension::Length(20.0),
                 ..Default::default()
             })
@@ -46,12 +46,12 @@ fn view(count: u64, height: f32, request: Option<(f64, u64)>, disabled: bool) ->
 }
 fn layout(tree: &mut Tree) -> bool {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(200.0, 300.0),
     )
     .unwrap()
 }
-fn state(tree: &mut Tree, id: zui_types::NodeId) -> (f64, f64) {
+fn state(tree: &mut Tree, id: zui_render::types::NodeId) -> (f64, f64) {
     let mut result = (0.0, 0.0);
     tree.update_widget::<Scroll>(id, Invalidation::None, |s| {
         result = (s.offset().y, s.max_offset().y)
@@ -186,9 +186,9 @@ fn keyboard_disabled_and_nested_edge_bubbling() {
 #[test]
 fn wrapping_text_changes_range_without_an_explicit_content_height_and_invalid_config_recovers() {
     use std::sync::Arc;
-    use zui_theme::{Theme, TypeRole};
     use zui_widgets::TextView;
-    let mut text = zui_text::ParleyText::default();
+    use zui_widgets::theme::{Theme, TypeRole};
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -210,7 +210,7 @@ fn wrapping_text_changes_range_without_an_explicit_content_height_and_invalid_co
         .build()
     };
     let mut tree = Tree::from_view(make(160.0, 40.0), Default::default()).unwrap();
-    let mut engine = zui_layout::TaffyLayout::default();
+    let mut engine = zui_desktop::layout::TaffyLayout::default();
     let viewport = Size::new(400.0, 100.0);
     tree.layout_with_text(&mut engine, &mut text, viewport)
         .unwrap();
@@ -249,7 +249,7 @@ fn requests_validate_clamp_and_zero_viewport_does_not_consume_wheel() {
             .unwrap();
         assert!(
             tree.layout(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 Size::new(200.0, 300.0)
             )
             .is_err()

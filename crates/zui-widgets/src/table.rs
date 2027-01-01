@@ -1,10 +1,11 @@
 //! Read-only cell table with controlled row selection and sort requests.
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{
     Button, ButtonActivated, ButtonView, Icon, IconKind, ScrollView, Text, TextView,
     action_button::ActionButtonView, column, row,
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Dimension, LayoutBox, LayoutError, LayoutStyle},
@@ -12,9 +13,8 @@ use zui_api::{
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TableRowId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -1,14 +1,14 @@
 use custom_widget::MeterView;
 use std::{cell::Cell, rc::Rc, sync::Arc};
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::{Key as ViewKey, View},
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{Container, ScrollAlignment, TextView, VirtualList, VirtualListView};
 
 fn height(i: usize) -> f32 {
@@ -43,7 +43,7 @@ fn view(target: usize, revision: u64, calls: Rc<Cell<usize>>) -> View {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(100.0, 80.0),
     )
     .unwrap();
@@ -100,16 +100,16 @@ fn estimated_rows_are_measured_without_realizing_the_full_dataset() {
 }
 #[test]
 fn actual_text_reflows_after_width_and_font_epoch_changes() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let font: Arc<[u8]> =
         Arc::from(include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice());
     let families = text.register_font(font.clone()).unwrap();
     let view = VirtualListView::measured(1000, 40.0, 1, move |i| {
         View::new(TextView::themed(
-            &zui_theme::Theme::dark(),
+            &zui_widgets::theme::Theme::dark(),
             format!("记录 {i}：自动行高使用实际文字换行结果，视口宽度改变时会重新测量。"),
             families.clone(),
-            zui_theme::TypeRole::Body,
+            zui_widgets::theme::TypeRole::Body,
         ))
         .keyed(i as u64)
     })
@@ -121,7 +121,7 @@ fn actual_text_reflows_after_width_and_font_epoch_changes() {
     })
     .build();
     let mut tree = Tree::from_view(view, Default::default()).unwrap();
-    let mut engine = zui_layout::TaffyLayout::default();
+    let mut engine = zui_desktop::layout::TaffyLayout::default();
     tree.layout_with_text(&mut engine, &mut text, Size::new(300.0, 120.0))
         .unwrap();
     let slot = tree
@@ -142,9 +142,9 @@ fn actual_text_reflows_after_width_and_font_epoch_changes() {
         target
     );
     let narrow = state(&mut tree);
-    let epoch = zui_api::text::TextService::font_epoch(&text);
+    let epoch = zui_core::api::text::TextService::font_epoch(&text);
     text.register_font(font).unwrap();
-    assert!(zui_api::text::TextService::font_epoch(&text) > epoch);
+    assert!(zui_core::api::text::TextService::font_epoch(&text) > epoch);
     tree.layout_with_text(&mut engine, &mut text, Size::new(120.0, 120.0))
         .unwrap();
     assert_eq!(
@@ -285,16 +285,16 @@ fn rejected_measurement_blocks_drawing_and_recovers_with_new_data_revision() {
     let mut tree = Tree::from_view(make(1e13, 1), Default::default()).unwrap();
     assert!(matches!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 80.0)
         ),
-        Err(zui_core::TreeError::Layout(
-            zui_api::layout::LayoutError::InvalidMeasurement(_)
+        Err(zui_core::tree::TreeError::Layout(
+            zui_core::api::layout::LayoutError::InvalidMeasurement(_)
         ))
     ));
     assert!(matches!(
         tree.scene(),
-        Err(zui_core::TreeError::LayoutRequired)
+        Err(zui_core::tree::TreeError::LayoutRequired)
     ));
     tree.reconcile(make(20.0, 2)).unwrap();
     layout(&mut tree);
@@ -340,11 +340,11 @@ fn million_measured_rows_use_sparse_budget_and_recover_after_budget_rejection() 
     tree.reconcile(make(30.0, 2, 0)).unwrap();
     assert!(matches!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 80.0)
         ),
-        Err(zui_core::TreeError::Layout(
-            zui_api::layout::LayoutError::InvalidMeasurement(_)
+        Err(zui_core::tree::TreeError::Layout(
+            zui_core::api::layout::LayoutError::InvalidMeasurement(_)
         ))
     ));
     assert_eq!(bytes(&mut tree), 0);

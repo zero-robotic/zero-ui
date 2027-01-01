@@ -1,11 +1,12 @@
 //! Controlled numeric stepping composed from ordinary buttons and text.
+use crate::theme::{ColorRole, Theme};
 use crate::{Button, ButtonActivated, ButtonStyle, ButtonView, NumericRange, TextView, row};
 use alloc::{
     string::{String, ToString},
     vec,
     vec::Vec,
 };
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::{EventContext, EventResponse, WidgetEvent},
     layout::{Align, Edges, LayoutError, LayoutStyle},
@@ -13,9 +14,8 @@ use zui_api::{
     view::{Key, View, ViewSpec},
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StepperChanged {

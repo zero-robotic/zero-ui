@@ -1,12 +1,12 @@
 //! An independently compiled custom widget: no core, layout engine or backend dependency.
 #![no_std]
-use zui_api::{
+use zui_core::api::{
     layout::LayoutError,
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, Widget},
 };
-use zui_paint::Painter;
-use zui_types::{Color, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Rect, Size};
 
 /// Minimal custom meter; text, focus and accessibility are separate later stages.
 pub struct Meter {
@@ -95,9 +95,9 @@ impl Widget for Meter {
         // This widget scales its drawing into the assigned box. Its measured
         // content must not report phantom overflow beyond a definite constraint.
         let preferred = |natural: f32, space| match space {
-            zui_api::layout::AvailableSpace::Definite(limit) => natural.min(limit),
-            zui_api::layout::AvailableSpace::MinContent => 0.0,
-            zui_api::layout::AvailableSpace::MaxContent => natural,
+            zui_core::api::layout::AvailableSpace::Definite(limit) => natural.min(limit),
+            zui_core::api::layout::AvailableSpace::MinContent => 0.0,
+            zui_core::api::layout::AvailableSpace::MaxContent => natural,
         };
         Ok(Size::new(
             context

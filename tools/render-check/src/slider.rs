@@ -1,11 +1,11 @@
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_paint::Scene;
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
+use zui_render::paint::Scene;
+use zui_render::types::Size;
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{NumericRange, SliderView, TextView, column};
 pub fn slider_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     let (mut text, families) = crate::preview_support::text()?;
@@ -46,9 +46,9 @@ pub fn slider_preview() -> Result<Scene, Box<dyn std::error::Error>> {
             s.gap = Size::new(0.0, 12.0);
         })
         .build();
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;

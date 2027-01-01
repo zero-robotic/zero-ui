@@ -7,9 +7,9 @@ use crate::{
     ui::{MessageRoutes, Ui},
 };
 use std::{error::Error, sync::Arc, time::Duration};
-use zui_api::{action::ActionEvent, text::TextError, view::View};
-use zui_app::{ViewAction, ViewApplication, ViewContext};
-use zui_render::RendererFactory;
+use zui_core::api::{action::ActionEvent, text::TextError, view::View};
+use zui_desktop::app::{ViewAction, ViewApplication, ViewContext};
+use zui_render::renderer::RendererFactory;
 
 pub struct DesktopApplication<S, M, U = (), V = ()> {
     settings: Settings,

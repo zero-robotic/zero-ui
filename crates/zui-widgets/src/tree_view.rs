@@ -1,21 +1,21 @@
 mod virtualized;
 // Controlled hierarchical selection, composed over the ordinary list behavior.
+use crate::theme::Theme;
 use crate::{
     Icon, IconKind, ListBox, ListBoxView, ListItem, ListItemId, ListMultiSelectionChanged,
     ListSelectionChanged,
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::LayoutError,
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_theme::Theme;
-use zui_types::{Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TreeItemId(pub u64);
 #[derive(Clone, Debug, PartialEq)]
@@ -228,10 +228,10 @@ struct TreeWidget {
     properties: TreeSpec,
     list: ListBox,
     armed: Option<TreeItemId>,
-    drag: Option<(TreeItemId, zui_types::Point, bool)>,
+    drag: Option<(TreeItemId, zui_render::types::Point, bool)>,
     drop_target: Option<TreeItemId>,
-    label_press: Option<(TreeItemId, zui_types::Point)>,
-    last_click: Option<(TreeItemId, zui_types::Point, Option<Duration>)>,
+    label_press: Option<(TreeItemId, zui_render::types::Point)>,
+    last_click: Option<(TreeItemId, zui_render::types::Point, Option<Duration>)>,
 }
 impl ViewSpec for TreeSpec {
     type Widget = TreeWidget;

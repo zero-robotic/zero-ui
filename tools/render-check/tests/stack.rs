@@ -1,12 +1,12 @@
 use custom_widget::MeterView;
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Align, Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::stack;
 const BACKGROUND: Color = Color::rgb(20, 40, 60);
 const BLUE: Color = Color::rgb(0, 60, 150);
@@ -50,7 +50,7 @@ fn view(reverse: bool, clip: bool, overflow: bool) -> View {
 #[test]
 fn keyed_layer_reordering_preserves_identity_and_changes_hit_and_event_target() {
     let mut tree = Tree::from_view(view(false, false, false), Default::default()).unwrap();
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     tree.layout(&mut layout, Size::new(140.0, 100.0)).unwrap();
     let ids = tree.children(tree.root()).unwrap().to_vec();
     assert_eq!(
@@ -84,7 +84,7 @@ fn keyed_layer_reordering_preserves_identity_and_changes_hit_and_event_target() 
     assert!(tree.hit_test(Point::new(5.0, 5.0)).unwrap().is_none());
 }
 fn verify(renderer: &mut impl OffscreenRenderer) {
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     for reverse in [false, true] {
         let mut tree = Tree::from_view(view(reverse, false, false), Default::default()).unwrap();
         tree.layout(&mut layout, Size::new(140.0, 100.0)).unwrap();

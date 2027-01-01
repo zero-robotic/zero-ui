@@ -1,13 +1,13 @@
+use crate::theme::{ColorRole, Theme, TypeRole};
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     text::{TextLayout, TextRequest, TextStyle, TextWidth},
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Affine, Color, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Affine, Color, Size};
 
 /// Plain, wrapping, read-only text. Editing/selection belong to separate controls.
 pub struct Text {
@@ -79,8 +79,8 @@ impl ViewSpec for TextView {
     }
 }
 impl Widget for Text {
-    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
-        zui_api::widget::WidgetCapabilities::STATIC
+    fn capabilities(&self) -> zui_core::api::widget::WidgetCapabilities {
+        zui_core::api::widget::WidgetCapabilities::STATIC
     }
 
     fn measure(&mut self, context: MeasureContext) -> Result<Size, LayoutError> {

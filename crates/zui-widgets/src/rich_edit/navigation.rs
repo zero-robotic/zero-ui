@@ -1,6 +1,6 @@
 use super::*;
 use crate::edit::{Movement, Selection, TextBuffer};
-use zui_types::Point;
+use zui_render::types::Point;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RichMovement {

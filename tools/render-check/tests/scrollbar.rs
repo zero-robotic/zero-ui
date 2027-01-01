@@ -1,13 +1,13 @@
 use custom_widget::MeterView;
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{Scroll, ScrollView, ScrollbarStyle, column};
 
 fn style() -> ScrollbarStyle {
@@ -41,7 +41,7 @@ fn view(offset: f64, height: f32, disabled: bool, bar: Option<ScrollbarStyle>) -
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(200.0, 200.0),
     )
     .unwrap();
@@ -143,7 +143,7 @@ fn resize_cancel_disable_hide_and_short_track_keep_gestures_bounded() {
         .unwrap();
         assert!(
             tree.layout(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 Size::new(200.0, 200.0)
             )
             .is_err()

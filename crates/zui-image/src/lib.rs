@@ -1,8 +1,8 @@
 //! Image decoding from bytes, with an optional bounded background worker.
 //! No file, UI or renderer dependencies.
 use std::{fmt, io::Cursor};
-use zui_paint::{ImageError, ImageLimits, ImageResource};
-use zui_types::Extent;
+use zui_render::paint::{ImageError, ImageLimits, ImageResource};
+use zui_render::types::Extent;
 
 #[derive(Clone, Copy, Debug)]
 pub struct DecodeLimits {

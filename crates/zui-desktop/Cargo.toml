@@ -1,0 +1,29 @@
+[package]
+name = "zui-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+runtime = ["zui-core/state", "dep:winit", "dep:raw-window-handle"]
+layout = ["dep:taffy"]
+text = ["dep:parley", "dep:unicode-segmentation"]
+system-fonts = ["text", "parley/system"]
+software = ["runtime", "dep:softbuffer"]
+clipboard = ["runtime", "dep:arboard"]
+clipboard-wayland = ["clipboard", "arboard/wayland-data-control"]
+
+[dependencies]
+zui-render.workspace = true
+zui-core.workspace = true
+winit = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+taffy = { workspace = true, optional = true }
+parley = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true, optional = true }
+softbuffer = { workspace = true, optional = true }
+arboard = { workspace = true, optional = true }
+
+[lints]
+workspace = true

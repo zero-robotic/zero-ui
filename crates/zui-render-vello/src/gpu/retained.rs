@@ -1,9 +1,9 @@
 use super::{GpuRenderer, readback};
 use crate::common::damage::{DamageTracker, PixelRegion};
-use zui_paint::{
+use zui_render::paint::{
     DamageConfig, DamageStats, Frame, OffscreenRenderer, PixelBuffer, RenderError, Scene,
 };
-use zui_types::Extent;
+use zui_render::types::Extent;
 
 pub(super) struct Retention {
     damage: DamageTracker,
@@ -273,7 +273,7 @@ fn ensure_texture(texture: &mut Option<wgpu::Texture>, renderer: &GpuRenderer, e
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zui_types::{Color, Rect};
+    use zui_render::types::{Color, Rect};
 
     #[test]
     #[ignore = "requires a GPU adapter"]

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, LayoutStyle},
@@ -7,10 +7,10 @@ use zui_api::{
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_text::ParleyText;
-use zui_theme::Theme;
-use zui_types::Size;
+use zui_core::tree::Tree;
+use zui_desktop::text::ParleyText;
+use zui_render::types::Size;
+use zui_widgets::theme::Theme;
 use zui_widgets::{RichTextInput, RichTextInputEvent, RichTextInputView};
 struct Fixture {
     tree: Tree,
@@ -55,13 +55,13 @@ impl Fixture {
     fn prepare(&mut self) {
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(300.0, 120.0),
             )
             .unwrap();
     }
-    fn input(&mut self, event: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, event: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         let r = self.tree.dispatch_input(event).unwrap();
         self.prepare();
@@ -161,7 +161,7 @@ fn cross_paragraph_replace_and_undo_restore_styles_and_selection() {
     assert_eq!(f.state().1.selection, selected);
 }
 
-fn render_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn render_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let mut f = Fixture::new();
     f.input(key(Key::Home, true, false));
     f.input(key(Key::Character("a".into()), true, false));
@@ -170,10 +170,13 @@ fn render_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &scene,
-                zui_paint::Frame {
-                    extent: zui_types::Extent::new((300.0 * scale) as u32, (120.0 * scale) as u32),
+                zui_render::paint::Frame {
+                    extent: zui_render::types::Extent::new(
+                        (300.0 * scale) as u32,
+                        (120.0 * scale) as u32,
+                    ),
                     scale,
-                    background: zui_types::Color::BLACK,
+                    background: zui_render::types::Color::BLACK,
                 },
             )
             .unwrap();
@@ -212,13 +215,15 @@ fn pointer_drag_selects_across_styles_and_keyboard_extends_across_lines() {
     f.input(InputEvent::PointerButton {
         button: PointerButton::Primary,
         pressed: true,
-        position: Some(zui_types::Point::new(1.0, 10.0)),
+        position: Some(zui_render::types::Point::new(1.0, 10.0)),
     });
-    f.input(InputEvent::PointerMoved(zui_types::Point::new(90.0, 50.0)));
+    f.input(InputEvent::PointerMoved(zui_render::types::Point::new(
+        90.0, 50.0,
+    )));
     f.input(InputEvent::PointerButton {
         button: PointerButton::Primary,
         pressed: false,
-        position: Some(zui_types::Point::new(90.0, 50.0)),
+        position: Some(zui_render::types::Point::new(90.0, 50.0)),
     });
     let selected = f.state().1.selection;
     assert_eq!(selected.anchor.byte_index, 0);
@@ -229,7 +234,7 @@ fn pointer_drag_selects_across_styles_and_keyboard_extends_across_lines() {
     assert_eq!(end.1.selection.focus.byte_index, end.0.text().len());
 }
 
-fn synthesis_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn synthesis_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let mut f = Fixture::new();
     let document = RichText::new(
         "Italic 中文",
@@ -258,14 +263,14 @@ fn synthesis_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
             .iter()
             .any(|r| r.synthesis.skew < 0.0)
     );
-    let frame = zui_paint::Frame {
-        extent: zui_types::Extent::new(260, 100),
+    let frame = zui_render::paint::Frame {
+        extent: zui_render::types::Extent::new(260, 100),
         scale: 1.0,
-        background: zui_types::Color::BLACK,
+        background: zui_render::types::Color::BLACK,
     };
     let mut outputs = Vec::new();
     for mode in 0..3 {
-        let mut scene = zui_paint::Scene::new();
+        let mut scene = zui_render::paint::Scene::new();
         for run in &rich.interactive.layout.runs {
             let mut run = run.clone();
             if mode == 0 {
@@ -274,7 +279,7 @@ fn synthesis_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
             if mode == 2 {
                 run.synthesis.embolden = 0.8;
             }
-            scene.painter().glyphs(run, zui_types::Color::WHITE);
+            scene.painter().glyphs(run, zui_render::types::Color::WHITE);
         }
         let pixels = renderer.render(&scene, frame).unwrap();
         assert!(pixels.pixels().as_chunks::<4>().0.iter().any(|p| p[0] > 0));
@@ -300,10 +305,10 @@ fn synthesis_gpu() {
     );
 }
 
-fn inline_image_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn inline_image_verify(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let mut f = Fixture::new();
-    let image = zui_paint::ImageResource::from_rgba8(
-        zui_types::Extent::new(1, 1),
+    let image = zui_render::paint::ImageResource::from_rgba8(
+        zui_render::types::Extent::new(1, 1),
         vec![0, 200, 100, 255],
         Default::default(),
     )
@@ -323,10 +328,10 @@ fn inline_image_verify(renderer: &mut impl zui_paint::OffscreenRenderer) {
     let pixels = renderer
         .render(
             &scene,
-            zui_paint::Frame {
-                extent: zui_types::Extent::new(300, 120),
+            zui_render::paint::Frame {
+                extent: zui_render::types::Extent::new(300, 120),
                 scale: 1.0,
-                background: zui_types::Color::BLACK,
+                background: zui_render::types::Color::BLACK,
             },
         )
         .unwrap();

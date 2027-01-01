@@ -1,14 +1,14 @@
 //! Root-level overlays: positioning and dismissal without runtime dependencies.
 use alloc::vec;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Align, Dimension, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PopupPlacement {
@@ -70,7 +70,7 @@ impl PopupView {
             .with_children([content])
     }
     /// Validated root-local bounds; rejects invalid sizes, anchors and margins.
-    pub fn bounds(self, viewport: Size) -> Result<Rect, zui_paint::RenderError> {
+    pub fn bounds(self, viewport: Size) -> Result<Rect, zui_render::paint::RenderError> {
         let p = self;
         let valid_anchor = match p.placement {
             PopupPlacement::Center => true,
@@ -85,7 +85,7 @@ impl PopupView {
             || p.margin < 0.0
             || !valid_anchor
         {
-            return Err(zui_paint::RenderError::InvalidGeometry);
+            return Err(zui_render::paint::RenderError::InvalidGeometry);
         }
 
         let width = self.size.width.min(viewport.width).max(0.0);

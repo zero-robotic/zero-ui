@@ -1,7 +1,7 @@
 //! Bounded decoding of all bitmap representations exposed by Skrifa.
 use skrifa::bitmap::{BitmapData, BitmapGlyph};
-use zui_paint::{GlyphIssueKind as Issue, ImageLimits, ImageResource};
-use zui_types::{Color, Extent};
+use zui_render::paint::{GlyphIssueKind as Issue, ImageLimits, ImageResource};
+use zui_render::types::{Color, Extent};
 
 pub(super) fn decode(
     bitmap: &BitmapGlyph<'_>,
@@ -29,7 +29,7 @@ pub(super) fn decode(
             zui_image::decode_png(bytes, options).map_err(|error| match error {
                 zui_image::DecodeError::EncodedTooLarge
                 | zui_image::DecodeError::DecoderLimit
-                | zui_image::DecodeError::Image(zui_paint::ImageError::TooLarge) => {
+                | zui_image::DecodeError::Image(zui_render::paint::ImageError::TooLarge) => {
                     Issue::ImageBudget
                 }
                 _ => Issue::InvalidBitmap,

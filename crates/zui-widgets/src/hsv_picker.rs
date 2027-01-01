@@ -1,13 +1,13 @@
 //! Portable HSV plane and hue strip. All values and actions are independent of backends.
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::LayoutError,
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Point, Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HsvColor {
     pub hue: f32,

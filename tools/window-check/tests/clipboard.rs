@@ -1,14 +1,14 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     clipboard::{Clipboard, ClipboardError},
     event::*,
     layout::{Dimension, LayoutStyle},
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
 use zui_widgets::{TextInputEvent, TextInputView};
 struct Memory(Rc<RefCell<String>>);
 impl Clipboard for Memory {
@@ -51,7 +51,7 @@ impl ViewApplication for Model {
 }
 #[test]
 fn host_injects_clipboard_and_maps_cut_paste_back_to_model() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -60,12 +60,12 @@ fn host_injects_clipboard_and_maps_cut_paste_back_to_model() {
     let clipboard = Rc::new(RefCell::new(String::new()));
     let mut host = WidgetHost::new(
         Model(TextInputView::themed(
-            &zui_theme::Theme::dark(),
+            &zui_widgets::theme::Theme::dark(),
             "中文",
             families,
             ActionId(1),
         )),
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )
@@ -76,7 +76,11 @@ fn host_injects_clipboard_and_maps_cut_paste_back_to_model() {
         scale: 1.0,
         occluded: false,
     };
-    let send = |host: &mut WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText>,
+    let send = |host: &mut WidgetHost<
+        Model,
+        zui_desktop::layout::TaffyLayout,
+        zui_desktop::text::ParleyText,
+    >,
                 key,
                 command| {
         host.update(

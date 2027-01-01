@@ -1,8 +1,9 @@
 use crate::appearance::{Surface, VisualState};
 use crate::interaction::Interaction;
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{Text, TextView};
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::LayoutError,
@@ -10,9 +11,8 @@ use zui_api::{
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Color, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Rect, Size};
 
 /// Public action payload for a successful mouse or keyboard activation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct ButtonStyle {
     pub disabled: ButtonColors,
     pub focus_ring: Color,
     pub border: Color,
-    pub metrics: zui_theme::ControlMetrics,
+    pub metrics: crate::theme::ControlMetrics,
 }
 impl ButtonStyle {
     pub fn from_theme(theme: &Theme) -> Self {
@@ -201,8 +201,8 @@ impl Button {
     }
 }
 impl Widget for Button {
-    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
-        zui_api::widget::WidgetCapabilities::STATIC
+    fn capabilities(&self) -> zui_core::api::widget::WidgetCapabilities {
+        zui_core::api::widget::WidgetCapabilities::STATIC
     }
 
     fn enabled(&self) -> bool {
@@ -220,9 +220,9 @@ impl Widget for Button {
             .input
             .known_width
             .map(|v| (v - extra as f32).max(0.0));
-        if let zui_api::layout::AvailableSpace::Definite(v) = context.input.available_width {
+        if let zui_core::api::layout::AvailableSpace::Definite(v) = context.input.available_width {
             context.input.available_width =
-                zui_api::layout::AvailableSpace::Definite((v - extra as f32).max(0.0));
+                zui_core::api::layout::AvailableSpace::Definite((v - extra as f32).max(0.0));
         }
         let mut size = self.text.measure(context)?;
         size.width += extra;

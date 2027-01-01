@@ -1,8 +1,8 @@
 use super::*;
 use std::sync::Arc;
 use zui::types::NodeId;
-use zui_app::WidgetHost;
-fn find(tree: &zui_core::Tree, key: &str) -> NodeId {
+use zui_desktop::app::WidgetHost;
+fn find(tree: &zui_core::tree::Tree, key: &str) -> NodeId {
     let mut pending = vec![tree.root()];
     while let Some(id) = pending.pop() {
         if tree.key(id).unwrap() == Some(&zui::api::view::Key::from(key)) {
@@ -19,14 +19,14 @@ mod gallery {
     use zui::widgets::*;
     #[test]
     fn all_gallery_states_layout_and_actions_round_trip() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
             ))
             .unwrap();
         let mut model = Demo::new(families, None);
-        let mut tree = zui_core::Tree::from_view(model.view(), Default::default()).unwrap();
+        let mut tree = zui_core::tree::Tree::from_view(model.view(), Default::default()).unwrap();
         let actions = [
             WidgetAction::new(ActionId(100), SelectEvent::Open),
             WidgetAction::new(ActionId(100), SelectEvent::Selected(ListItemId(75))),
@@ -80,8 +80,12 @@ mod gallery {
                 model.page = page;
                 tree.reconcile(model.view()).unwrap();
                 for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
-                    tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
-                        .unwrap();
+                    tree.layout_with_text(
+                        &mut zui_desktop::layout::TaffyLayout::default(),
+                        &mut text,
+                        size,
+                    )
+                    .unwrap();
                     tree.scene().unwrap().validate(Default::default()).unwrap();
                 }
             }
@@ -98,7 +102,7 @@ mod overlay_host_tests {
     use zui::platform::{KeyInput, Modifiers, PointerButton};
     #[test]
     fn pointer_and_keyboard_drive_select_dialog_number_and_submenu_round_trips() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -110,7 +114,7 @@ mod overlay_host_tests {
                 demo.page = Page::Overlays;
                 demo
             },
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )
@@ -122,14 +126,22 @@ mod overlay_host_tests {
         };
         let mut scene = zui::paint::Scene::new();
         host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
-        let send = |host: &mut WidgetHost<Demo, zui_layout::TaffyLayout, zui_text::ParleyText>,
+        let send = |host: &mut WidgetHost<
+            Demo,
+            zui_desktop::layout::TaffyLayout,
+            zui_desktop::text::ParleyText,
+        >,
                     input| {
             host.update(WindowEvent::Input(input), metrics, Duration::ZERO)
                 .unwrap();
             host.draw(&mut zui::paint::Scene::new(), metrics, Duration::ZERO)
                 .unwrap();
         };
-        let click = |host: &mut WidgetHost<Demo, zui_layout::TaffyLayout, zui_text::ParleyText>,
+        let click = |host: &mut WidgetHost<
+            Demo,
+            zui_desktop::layout::TaffyLayout,
+            zui_desktop::text::ParleyText,
+        >,
                      target: &str| {
             let bounds = host
                 .tree()
@@ -228,7 +240,7 @@ mod anchor_tests {
     fn date_popup_uses_the_activated_start_or_end_button_bounds() {
         use zui::api::action::WidgetAction;
         use zui::widgets::{Date, DateEvent, DatePickerView};
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -252,9 +264,9 @@ mod anchor_tests {
                     s.width = Dimension::Length(240.0);
                 })
                 .build();
-            let mut tree = zui_core::Tree::from_view(view, Default::default()).unwrap();
+            let mut tree = zui_core::tree::Tree::from_view(view, Default::default()).unwrap();
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(800.0, 800.0),
             )
@@ -267,15 +279,15 @@ mod anchor_tests {
                         source,
                         action: WidgetAction::new(ActionId(action), DateEvent::Open),
                     },
-                    &zui_app::view_context(&tree),
+                    &zui_desktop::app::view_context(&tree),
                 )
                 .unwrap();
             demo.message(message);
             let overlay = demo.forms.overlay(&theme, &families).unwrap();
-            let mut popup = zui_core::Tree::from_view(overlay, Default::default()).unwrap();
+            let mut popup = zui_core::tree::Tree::from_view(overlay, Default::default()).unwrap();
             popup
                 .layout_with_text(
-                    &mut zui_layout::TaffyLayout::default(),
+                    &mut zui_desktop::layout::TaffyLayout::default(),
                     &mut text,
                     Size::new(800.0, 800.0),
                 )
@@ -292,7 +304,7 @@ mod anchor_tests {
     #[test]
     fn dropdowns_anchor_to_actual_buttons_after_layout_and_scroll() {
         for (width, scale) in [(1100, 1.0), (1280, 2.0)] {
-            let mut text = zui_text::ParleyText::default();
+            let mut text = zui_desktop::text::ParleyText::default();
             let families = text
                 .register_font(Arc::from(
                     include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -300,7 +312,7 @@ mod anchor_tests {
                 .unwrap();
             let mut host = WidgetHost::new(
                 Demo::new(families, None),
-                zui_layout::TaffyLayout::default(),
+                zui_desktop::layout::TaffyLayout::default(),
                 text,
                 Default::default(),
             )
@@ -413,7 +425,7 @@ fn navigation_preserves_page_values_and_closes_popups() {
         demo.message(Message::Navigate(page));
         assert_eq!(demo.page, page);
         assert!(demo.overlays.overlay(&demo.theme(), &[]).is_none());
-        let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
+        let tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
         find(&tree, &format!("page-{}", page.key()));
     }
     demo.message(Message::Navigate(Page::Basic));
@@ -427,17 +439,17 @@ fn navigation_preserves_page_values_and_closes_popups() {
 #[test]
 fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
     use zui::platform::KeyInput;
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     let size = Size::new(1100.0, 800.0);
     let mut demo = Demo::new(families, None);
     demo.message(Message::Navigate(Page::Bindings));
-    let mut tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
+    let mut tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
     demo.view_committed();
     tree.layout_with_text(&mut layout, &mut text, size).unwrap();
     let key = |key, pressed| {
@@ -457,7 +469,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         .actions
         .pop()
         .unwrap();
-    let response = demo.action(&action, &zui_app::view_context(&tree));
+    let response = demo.action(&action, &zui_desktop::app::view_context(&tree));
     assert!(!response.rebuild);
     assert!(demo.view_is_dirty());
     assert_eq!(demo.bindings.component().values().0, 19.0);
@@ -465,7 +477,9 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         demo.basic.level, 50.0,
         "binding action must not update another page"
     );
-    let ViewUpdate::Subtree { root, view } = demo.view_update(&zui_app::view_context(&tree)) else {
+    let ViewUpdate::Subtree { root, view } =
+        demo.view_update(&zui_desktop::app::view_context(&tree))
+    else {
         panic!("a field edit should only rebuild the settings region");
     };
     tree.reconcile_subtree(root, view).unwrap();
@@ -480,7 +494,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         .actions
         .pop()
         .unwrap();
-    demo.action(&action, &zui_app::view_context(&tree));
+    demo.action(&action, &zui_desktop::app::view_context(&tree));
     assert!(demo.bindings.component().values().2);
     demo.message(Message::Navigate(Page::Basic));
     let metrics = WindowMetrics {
@@ -497,13 +511,13 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
     assert_eq!(demo.bindings.component().values(), (19.0, 19.0, false));
     assert!(!demo.view_is_dirty());
     demo.message(Message::Navigate(Page::Bindings));
-    let tree = zui_core::Tree::from_view(demo.view(), Default::default()).unwrap();
+    let tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
     demo.message(Message::ToggleTheme);
     assert!(demo.light);
     assert!(demo.bindings.component().light.get());
     assert!(
         matches!(
-            demo.view_update(&zui_app::view_context(&tree)),
+            demo.view_update(&zui_desktop::app::view_context(&tree)),
             ViewUpdate::Root(_)
         ),
         "theme update must retain the gallery shell"
@@ -516,7 +530,7 @@ mod basic_controls {
     use zui::platform::KeyInput;
     #[test]
     fn controlled_actions_round_trip_through_demo_model_and_tab_order() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -525,7 +539,7 @@ mod basic_controls {
         let model = Demo::new(families, None);
         let mut host = WidgetHost::new(
             model,
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )
@@ -535,7 +549,11 @@ mod basic_controls {
             scale: 1.0,
             occluded: false,
         };
-        let send = |host: &mut WidgetHost<Demo, zui_layout::TaffyLayout, zui_text::ParleyText>,
+        let send = |host: &mut WidgetHost<
+            Demo,
+            zui_desktop::layout::TaffyLayout,
+            zui_desktop::text::ParleyText,
+        >,
                     key| {
             host.update(
                 WindowEvent::Input(InputEvent::Key(KeyInput {

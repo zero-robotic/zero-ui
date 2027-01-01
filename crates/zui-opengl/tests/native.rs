@@ -1,12 +1,12 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
-use zui_api::{event::*, view::View, widget::Invalidation};
-use zui_core::Tree;
+use zui_core::api::{event::*, view::View, widget::Invalidation};
+use zui_core::tree::Tree;
 use zui_opengl::*;
-use zui_types::{Color, Extent, Size};
+use zui_render::types::{Color, Extent, Size};
 fn layout(tree: &mut Tree, size: Size) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
-        &mut zui_text::ParleyText::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
+        &mut zui_desktop::text::ParleyText::default(),
         size,
     )
     .unwrap();
@@ -55,7 +55,10 @@ impl OpenGlRenderer for Pattern {
             e,
             WidgetEvent::Input(InputEvent::PointerButton { pressed: true, .. })
         ) {
-            assert_eq!(c.local_position, Some(zui_types::Point::new(5.0, 5.0)));
+            assert_eq!(
+                c.local_position,
+                Some(zui_render::types::Point::new(5.0, 5.0))
+            );
             self.0.input.set(self.0.input.get() + 1);
             return EventResponse {
                 handled: true,
@@ -74,7 +77,7 @@ fn main() {
         println!("native OpenGL test skipped; pass --native to run on the main thread");
         return;
     }
-    use zui_paint::{Frame, OffscreenRenderer};
+    use zui_render::paint::{Frame, OffscreenRenderer};
     let counts = Rc::new(Counts::default());
     let captured = counts.clone();
     let mut view = OpenGlView::new(Size::new(40.0, 20.0), move || Pattern(captured.clone()))
@@ -106,7 +109,7 @@ fn main() {
     tree.dispatch_input(InputEvent::PointerButton {
         button: PointerButton::Primary,
         pressed: true,
-        position: Some(zui_types::Point::new(5.0, 5.0)),
+        position: Some(zui_render::types::Point::new(5.0, 5.0)),
     })
     .unwrap();
     tree.advance_animations(Duration::from_secs(2)).unwrap();

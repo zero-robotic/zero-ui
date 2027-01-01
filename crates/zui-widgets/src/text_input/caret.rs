@@ -1,6 +1,6 @@
 //! Caret phase uses injected elapsed time, never a platform clock or timer.
 use core::time::Duration;
-use zui_api::widget::{AnimationUpdate, Invalidation};
+use zui_core::api::widget::{AnimationUpdate, Invalidation};
 
 pub(super) struct CaretBlink {
     start: Option<Duration>,

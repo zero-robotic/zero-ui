@@ -1,19 +1,19 @@
 #![cfg(feature = "cpu")]
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Dimension, Edges},
 };
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Size};
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{
     AccordionExpansion as Expansion, AccordionId as Id, AccordionItem, AccordionView, Container,
 };
 
 #[test]
 fn collapse_removes_content_pixels_and_reflows_following_headers_at_both_scales() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -50,7 +50,7 @@ fn collapse_removes_content_pixels_and_reflows_following_headers_at_both_scales(
             .unwrap()
     };
     let mut tree =
-        zui_core::Tree::from_view(description(Expansion::Single(None)), Default::default())
+        zui_core::tree::Tree::from_view(description(Expansion::Single(None)), Default::default())
             .unwrap();
     let mut renderer = zui_render_vello::CpuRenderer::default();
     for (expansion, visible, sample_y) in [
@@ -68,7 +68,7 @@ fn collapse_removes_content_pixels_and_reflows_following_headers_at_both_scales(
     ] {
         tree.reconcile(description(expansion)).unwrap();
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             &mut text,
             Size::new(160.0, 200.0),
         )

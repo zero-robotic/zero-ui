@@ -9,11 +9,11 @@ use alloc::{collections::VecDeque, vec::Vec};
 pub use composition::Preedit;
 use core::{fmt, ops::Range};
 pub use navigation::RichMovement;
-use zui_api::text::*;
+use zui_core::api::text::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum RichEditError {
-    Clipboard(zui_api::clipboard::ClipboardError),
+    Clipboard(zui_core::api::clipboard::ClipboardError),
     Text(TextError),
     Geometry(TextGeometryError),
     InvalidSelection,

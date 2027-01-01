@@ -1,15 +1,15 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key, KeyInput},
     layout::{Dimension, LayoutStyle},
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_theme::Theme;
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
+use zui_widgets::theme::Theme;
 use zui_widgets::{SegmentChanged, SegmentId, SegmentOption, SegmentedControlView};
 struct Model {
     families: Vec<String>,
@@ -64,7 +64,7 @@ impl ViewApplication for Model {
 }
 #[test]
 fn segmented_selection_round_trips_through_model_and_reconciles_without_changing_focus_identity() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -77,7 +77,7 @@ fn segmented_selection_round_trips_through_model_and_reconciles_without_changing
             changes: 0,
             disabled: false,
         },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

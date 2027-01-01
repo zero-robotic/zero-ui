@@ -1,10 +1,10 @@
-use zui_api::layout::Dimension;
-use zui_api::{layout::Edges, view::View};
+use zui_core::api::layout::Dimension;
+use zui_core::api::{layout::Edges, view::View};
 use zui_extras::charts::{SparklineSeries, SparklineView};
 use zui_extras::dashboard::{MetricCardView, MetricChange, MetricTone};
-use zui_paint::Scene;
-use zui_theme::{Theme, TypeRole};
-use zui_types::Size;
+use zui_render::paint::Scene;
+use zui_render::types::Size;
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{TextView, column, row};
 pub fn metric_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     let (mut text, families) = crate::preview_support::text()?;
@@ -69,9 +69,9 @@ pub fn metric_preview() -> Result<Scene, Box<dyn std::error::Error>> {
         s.gap = Size::new(0.0, 16.0);
     })
     .build();
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;

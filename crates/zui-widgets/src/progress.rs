@@ -1,13 +1,13 @@
 //! Passive progress display, sharing only paint/layout/animation contracts.
+use crate::theme::{ColorRole, Theme};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::{AnimationUpdate, Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, NodeId, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Color, NodeId, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProgressValue {

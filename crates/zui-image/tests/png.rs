@@ -1,6 +1,6 @@
 use zui_image::{DecodeError, DecodeLimits, decode_png};
-use zui_paint::ImageError;
-use zui_types::Extent;
+use zui_render::paint::ImageError;
+use zui_render::types::Extent;
 fn encode(
     color: png::ColorType,
     depth: png::BitDepth,
@@ -114,11 +114,11 @@ fn encoded_decoder_and_output_limits_fail_explicitly() {
         Err(DecodeError::DecoderLimit)
     ));
     for image in [
-        zui_paint::ImageLimits {
+        zui_render::paint::ImageLimits {
             max_dimension: 1,
             max_bytes: 8,
         },
-        zui_paint::ImageLimits {
+        zui_render::paint::ImageLimits {
             max_dimension: 2,
             max_bytes: 7,
         },
@@ -137,7 +137,7 @@ fn encoded_decoder_and_output_limits_fail_explicitly() {
     let image = decode_png(
         &bytes,
         DecodeLimits {
-            image: zui_paint::ImageLimits {
+            image: zui_render::paint::ImageLimits {
                 max_dimension: 2,
                 max_bytes: 8,
             },

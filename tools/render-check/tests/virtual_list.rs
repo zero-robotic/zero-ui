@@ -1,14 +1,14 @@
 use custom_widget::MeterView;
 use std::{cell::Cell, rc::Rc};
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutError},
     view::{Key as ViewKey, View},
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeError};
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeError};
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{ScrollAlignment, VirtualList, VirtualListView};
 
 fn builder(count: usize, calls: Rc<Cell<usize>>) -> VirtualListView {
@@ -33,7 +33,7 @@ fn builder(count: usize, calls: Rc<Cell<usize>>) -> VirtualListView {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(100.0, 80.0),
     )
     .unwrap();
@@ -138,7 +138,7 @@ fn empty_resize_shrink_and_realization_budget_have_explicit_behavior() {
         .unwrap();
     assert!(matches!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 80.0)
         ),
         Err(TreeError::Layout(LayoutError::BudgetExceeded))
@@ -268,11 +268,16 @@ fn list_scrollbar_capture_and_keyboard_share_logical_range() {
 
 #[derive(Clone)]
 struct FocusRow;
-impl zui_api::widget::Widget for FocusRow {
+impl zui_core::api::widget::Widget for FocusRow {
     fn focusable(&self) -> bool {
         true
     }
-    fn paint(&self, _: zui_api::widget::PaintContext, _: &mut zui_paint::Painter<'_>) {}
+    fn paint(
+        &self,
+        _: zui_core::api::widget::PaintContext,
+        _: &mut zui_render::paint::Painter<'_>,
+    ) {
+    }
     fn event(&mut self, context: EventContext, event: &WidgetEvent) -> EventResponse {
         if context.phase == EventPhase::Target
             && matches!(
@@ -290,7 +295,7 @@ impl zui_api::widget::Widget for FocusRow {
         }
     }
 }
-impl zui_api::view::ViewSpec for FocusRow {
+impl zui_core::api::view::ViewSpec for FocusRow {
     type Widget = Self;
     fn build(&self) -> Self {
         self.clone()
@@ -305,7 +310,7 @@ fn recycled_rows_cancel_input_and_invalid_row_keys_are_rejected() {
         VirtualListView::new(100, 20.0, |i| {
             View::new(FocusRow)
                 .keyed(i as u64)
-                .styled(zui_api::layout::LayoutStyle {
+                .styled(zui_core::api::layout::LayoutStyle {
                     height: Dimension::Length(20.0),
                     ..Default::default()
                 })
@@ -336,7 +341,7 @@ fn recycled_rows_cancel_input_and_invalid_row_keys_are_rejected() {
     let mut tree = Tree::from_view(view, Default::default()).unwrap();
     assert!(matches!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 80.0)
         ),
         Err(TreeError::Layout(LayoutError::InvalidStyle(_)))
@@ -347,7 +352,7 @@ fn recycled_rows_cancel_input_and_invalid_row_keys_are_rejected() {
     tree.reconcile(view).unwrap();
     assert!(matches!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 80.0)
         ),
         Err(TreeError::DuplicateKey(_))
@@ -360,7 +365,7 @@ fn application_can_focus_a_row_after_index_realization_without_reusing_old_ids()
         VirtualListView::new(1000, 20.0, |i| {
             View::new(FocusRow)
                 .keyed(i as u64)
-                .styled(zui_api::layout::LayoutStyle {
+                .styled(zui_core::api::layout::LayoutStyle {
                     height: Dimension::Length(20.0),
                     ..Default::default()
                 })

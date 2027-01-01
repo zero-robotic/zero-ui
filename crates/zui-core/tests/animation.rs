@@ -1,10 +1,10 @@
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     layout::{LayoutKind, LayoutStyle},
     widget::{AnimationUpdate, Invalidation, PaintContext, Widget},
 };
-use zui_core::{Tree, TreeError};
-use zui_paint::Painter;
+use zui_core::tree::{Tree, TreeError};
+use zui_render::paint::Painter;
 struct Timed {
     deadline: Option<Duration>,
     invalid: bool,
@@ -77,7 +77,7 @@ impl Widget for DeferredAction {
     fn animate_with_actions(
         &mut self,
         elapsed: Duration,
-        actions: &mut Vec<zui_api::action::WidgetAction>,
+        actions: &mut Vec<zui_core::api::action::WidgetAction>,
     ) -> AnimationUpdate {
         if !self.0 {
             return AnimationUpdate::default();
@@ -89,8 +89,8 @@ impl Widget for DeferredAction {
             };
         }
         self.0 = false;
-        actions.push(zui_api::action::WidgetAction::new(
-            zui_api::action::ActionId(9),
+        actions.push(zui_core::api::action::WidgetAction::new(
+            zui_core::api::action::ActionId(9),
             42_u32,
         ));
         AnimationUpdate::default()

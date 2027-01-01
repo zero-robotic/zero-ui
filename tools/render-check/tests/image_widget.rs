@@ -1,11 +1,11 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, ImageResource, ImageSampling, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, ImageResource, ImageSampling, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{ImageAlign, ImageFit, ImageView};
 fn source(width: u32, height: u32) -> ImageResource {
     let mut pixels = Vec::new();
@@ -30,7 +30,7 @@ fn source(width: u32, height: u32) -> ImageResource {
     zui_image::decode_png(&encoded, zui_image::DecodeLimits::default()).unwrap()
 }
 fn layout(tree: &mut Tree, size: Size) {
-    tree.layout(&mut zui_layout::TaffyLayout::default(), size)
+    tree.layout(&mut zui_desktop::layout::TaffyLayout::default(), size)
         .unwrap();
 }
 #[test]
@@ -188,7 +188,7 @@ fn image_fits_alignment_padding_and_zero_size_gpu() {
 
 #[test]
 fn preferred_ratio_is_a_generic_contract_and_invalid_values_fail_layout() {
-    use zui_api::{
+    use zui_core::api::{
         view::ViewSpec,
         widget::{PaintContext, Widget},
     };
@@ -208,7 +208,7 @@ fn preferred_ratio_is_a_generic_contract_and_invalid_values_fail_layout() {
         fn preferred_aspect_ratio(&self) -> Option<f32> {
             Some(self.0)
         }
-        fn paint(&self, _: PaintContext, _: &mut zui_paint::Painter<'_>) {}
+        fn paint(&self, _: PaintContext, _: &mut zui_render::paint::Painter<'_>) {}
     }
     let describe = |ratio| {
         View::new(Ratio(ratio)).styled(LayoutStyle {
@@ -226,7 +226,7 @@ fn preferred_ratio_is_a_generic_contract_and_invalid_values_fail_layout() {
         tree.reconcile(describe(invalid)).unwrap();
         assert!(
             tree.layout(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 Size::new(200.0, 200.0)
             )
             .is_err()

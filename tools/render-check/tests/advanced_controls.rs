@@ -1,11 +1,11 @@
 use std::{collections::BTreeSet, sync::Arc};
-use zui_api::{action::ActionId, event::*, layout::Dimension, view::View};
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{Color, Point, Size};
+use zui_core::api::{action::ActionId, event::*, layout::Dimension, view::View};
+use zui_core::tree::Tree;
+use zui_render::types::{Color, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::*;
-fn text() -> (zui_text::ParleyText, Vec<String>) {
-    let mut text = zui_text::ParleyText::default();
+fn text() -> (zui_desktop::text::ParleyText, Vec<String>) {
+    let mut text = zui_desktop::text::ParleyText::default();
     let f = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -13,15 +13,15 @@ fn text() -> (zui_text::ParleyText, Vec<String>) {
         .unwrap();
     (text, f)
 }
-fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         text,
         Size::new(640.0, 480.0),
     )
     .unwrap();
 }
-fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::DispatchResult {
+fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::tree::DispatchResult {
     let text = if let Key::Character(s) = &key {
         Some(s.clone())
     } else {
@@ -39,7 +39,7 @@ fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::DispatchResult {
     }))
     .unwrap()
 }
-fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::DispatchResult {
+fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::tree::DispatchResult {
     tree.dispatch_input(InputEvent::PointerMoved(Point::new(x, y)))
         .unwrap();
     let down = tree
@@ -59,7 +59,7 @@ fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::DispatchResult {
     up.actions.splice(0..0, down.actions);
     up
 }
-fn all_nodes(tree: &Tree, root: zui_types::NodeId) -> Vec<zui_types::NodeId> {
+fn all_nodes(tree: &Tree, root: zui_render::types::NodeId) -> Vec<zui_render::types::NodeId> {
     let mut result = vec![root];
     for child in tree.children(root).unwrap() {
         result.extend(all_nodes(tree, *child));
@@ -85,7 +85,7 @@ fn combo_search_custom_input_and_filtered_multi_selection() {
     combo.allow_custom = true;
     let mut tree = Tree::from_view(
         combo.popup(
-            zui_types::Rect::new(0.0, 0.0, 220.0, 0.0),
+            zui_render::types::Rect::new(0.0, 0.0, 220.0, 0.0),
             220.0,
             ActionId(2),
         ),
@@ -124,7 +124,7 @@ fn combo_search_custom_input_and_filtered_multi_selection() {
     );
     combo.allow_custom = false;
     tree.reconcile(combo.popup(
-        zui_types::Rect::new(0.0, 0.0, 220.0, 0.0),
+        zui_render::types::Rect::new(0.0, 0.0, 220.0, 0.0),
         220.0,
         ActionId(2),
     ))
@@ -477,7 +477,7 @@ fn grid_draft_survives_row_recycling() {
                 }))
     );
 }
-fn verify_hsv_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn verify_hsv_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let (mut text, _) = text();
     let mut tree = Tree::from_view(
         View::new(HsvPickerView {
@@ -494,8 +494,8 @@ fn verify_hsv_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_paint::Frame {
-                    extent: zui_types::Extent::new(224 * scale, 156 * scale),
+                zui_render::paint::Frame {
+                    extent: zui_render::types::Extent::new(224 * scale, 156 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
                 },
@@ -538,7 +538,7 @@ fn tree_label_double_click_toggles_and_expires() {
     view.draggable = true;
     let mut tree = Tree::from_view(view.build().unwrap(), Default::default()).unwrap();
     layout(&mut tree, &mut text);
-    let expansion = |result: &zui_core::DispatchResult| {
+    let expansion = |result: &zui_core::tree::DispatchResult| {
         result
             .actions
             .iter()
@@ -599,7 +599,7 @@ fn tree_double_click_is_cancelled_by_drag_scroll_and_disabled_state() {
     view.draggable = true;
     let mut tree = Tree::from_view(view.build().unwrap(), Default::default()).unwrap();
     layout(&mut tree, &mut text);
-    let no_expansion = |result: zui_core::DispatchResult| {
+    let no_expansion = |result: zui_core::tree::DispatchResult| {
         assert!(!result.actions.iter().any(|a| matches!(
             a.action.payload::<TreeEvent>(),
             Some(TreeEvent::Expansion { .. })
@@ -635,7 +635,7 @@ fn tree_double_click_is_cancelled_by_drag_scroll_and_disabled_state() {
 
 #[test]
 fn compact_tabs_use_label_widths_for_selection_close_and_reorder() {
-    use zui_api::text::{TextRequest, TextService, TextWidth};
+    use zui_core::api::text::{TextRequest, TextService, TextWidth};
     let (mut text, f) = text();
     let mut view = TabsView::themed(
         &Theme::desktop_dark(),
@@ -723,8 +723,8 @@ fn compact_tabs_use_label_widths_for_selection_close_and_reorder() {
 #[cfg(feature = "cpu")]
 #[test]
 fn tabs_share_one_divider_without_independent_cell_borders() {
-    use zui_paint::{Frame, OffscreenRenderer};
-    use zui_types::Extent;
+    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::types::Extent;
     let (mut text, f) = text();
     let theme = Theme::desktop_dark();
     let mut view = TabsView::themed(
@@ -752,8 +752,8 @@ fn tabs_share_one_divider_without_independent_cell_borders() {
             .unwrap();
         for (x, color) in [
             (149, theme.selection_background()),
-            (150, theme.color(zui_theme::ColorRole::Border)),
-            (151, theme.color(zui_theme::ColorRole::Surface)),
+            (150, theme.color(zui_widgets::theme::ColorRole::Border)),
+            (151, theme.color(zui_widgets::theme::ColorRole::Surface)),
         ] {
             let i = (2 * scale) as usize * pixels.stride() + (x * scale * 4) as usize;
             assert_eq!(
@@ -767,8 +767,8 @@ fn tabs_share_one_divider_without_independent_cell_borders() {
 #[cfg(feature = "cpu")]
 #[test]
 fn tree_drop_target_is_visible_only_during_a_valid_drag() {
-    use zui_paint::{Frame, OffscreenRenderer};
-    use zui_types::Extent;
+    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::types::Extent;
     let (mut text, f) = text();
     let mut view = TreeView::themed(
         &Theme::dark(),

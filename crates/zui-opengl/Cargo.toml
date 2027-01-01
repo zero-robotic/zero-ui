@@ -6,9 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-zui-api.workspace = true
-zui-types.workspace = true
-zui-paint.workspace = true
+zui-core.workspace = true
+zui-render.workspace = true
 glow = "=0.17.0"
 raw-window-handle.workspace = true
 
@@ -26,9 +25,7 @@ name = "native"
 harness = false
 
 [dev-dependencies]
-zui-core.workspace = true
-zui-layout.workspace = true
-zui-text.workspace = true
+zui-desktop = { workspace = true, features = ["layout", "text"] }
 zui-render-vello = { workspace = true, features = ["cpu"] }
 
 # Raw GL calls are isolated in this optional desktop adapter.

@@ -8,7 +8,7 @@ use crate::common::{
 };
 pub use retained::RetainedCpuRenderer;
 use vello_cpu::{PixmapMut, RenderContext, Resources};
-use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
 
 pub struct CpuRenderer {
     context: RenderContext,
@@ -26,10 +26,10 @@ impl Default for CpuRenderer {
 }
 
 impl CpuRenderer {
-    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
         self.preparer.set_glyph_error_policy(policy);
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
         self.preparer.stats()
     }
 
@@ -79,7 +79,7 @@ impl CpuRenderer {
         plan: Option<&crate::common::damage::DamagePlan>,
     ) -> Result<(), RenderError> {
         let scene = prepared.scene();
-        if target.extent() != zui_types::Extent::new(region.width, region.height) {
+        if target.extent() != zui_render::types::Extent::new(region.width, region.height) {
             return Err(RenderError::InvalidTarget);
         }
         let (width, height) = (region.width as u16, region.height as u16);
@@ -119,8 +119,8 @@ struct CpuCanvas<'a>(
 impl Canvas for CpuCanvas<'_> {
     fn image(
         &mut self,
-        image: &zui_paint::ImageResource,
-        sampling: zui_paint::ImageSampling,
+        image: &zui_render::paint::ImageResource,
+        sampling: zui_render::paint::ImageSampling,
     ) -> Result<(), RenderError> {
         use crate::common::kurbo::Shape;
         let pixmap = self.2.get(image)?;
@@ -137,7 +137,7 @@ impl Canvas for CpuCanvas<'_> {
     }
     fn glyphs(
         &mut self,
-        run: &zui_paint::GlyphRun,
+        run: &zui_render::paint::GlyphRun,
         font: &crate::common::peniko::FontData,
         color: Color,
     ) -> Result<(), RenderError> {

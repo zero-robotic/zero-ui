@@ -3,7 +3,7 @@ use super::{
     lower_path,
 };
 use std::sync::Arc;
-use zui_paint::{Command, DamageConfig, DamageStats, Frame, RenderError, Scene};
+use zui_render::paint::{Command, DamageConfig, DamageStats, Frame, RenderError, Scene};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelRegion {

@@ -10,7 +10,7 @@ use std::{
     },
     thread,
 };
-use zui_paint::ImageResource;
+use zui_render::paint::ImageResource;
 
 /// Identity scoped to the PngDecodeWorker that issued it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

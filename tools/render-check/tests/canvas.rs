@@ -1,12 +1,12 @@
 use std::{cell::Cell, rc::Rc};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::CanvasView;
 fn description(canvas: &CanvasView) -> View {
     View::new(canvas.clone()).styled(LayoutStyle {
@@ -18,7 +18,7 @@ fn description(canvas: &CanvasView) -> View {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(30.0, 30.0),
     )
     .unwrap();
@@ -41,7 +41,7 @@ fn callback_identity_revision_and_natural_size_have_distinct_invalidation() {
     tree.reconcile(description(&canvas)).unwrap();
     assert_eq!(tree.invalidation(), Invalidation::Paint);
     let scene = tree.scene().unwrap();
-    assert!(scene.commands().iter().any(|command|matches!(command,zui_paint::Command::Fill{color,..} if *color==Color::rgb(255,0,0))));
+    assert!(scene.commands().iter().any(|command|matches!(command,zui_render::paint::Command::Fill{color,..} if *color==Color::rgb(255,0,0))));
     canvas = CanvasView::new(canvas.natural_size, |ctx, p| {
         p.fill_rect(ctx.content_bounds, Color::WHITE)
     });
@@ -59,7 +59,7 @@ fn callback_identity_revision_and_natural_size_have_distinct_invalidation() {
     tree.reconcile(description(&canvas)).unwrap();
     assert!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(30.0, 30.0)
         )
         .is_err()
@@ -139,7 +139,7 @@ fn natural_size_is_clamped_per_axis_without_an_implicit_aspect_ratio() {
         (Size::new(100.0, 100.0), Size::new(40.0, 20.0)),
         (Size::new(10.0, 10.0), Size::new(10.0, 10.0)),
     ] {
-        tree.layout(&mut zui_layout::TaffyLayout::default(), viewport)
+        tree.layout(&mut zui_desktop::layout::TaffyLayout::default(), viewport)
             .unwrap();
         assert_eq!(tree.layout_box(tree.root()).unwrap().bounds.size, expected);
     }

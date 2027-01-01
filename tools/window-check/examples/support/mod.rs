@@ -1,12 +1,12 @@
 use std::time::Duration;
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Track},
     view::View,
 };
-use zui_app::{ViewAction, ViewApplication};
-use zui_platform::{InputEvent, WindowEvent, WindowMetrics};
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Point};
+use zui_desktop::app::{ViewAction, ViewApplication};
+use zui_render::platform::{InputEvent, WindowEvent, WindowMetrics};
+use zui_render::types::{Color, Point};
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{TextView, VirtualListView, column, grid, stack};
 
 pub(crate) struct Model {
@@ -37,7 +37,7 @@ impl Model {
         }
         View::new(label)
             .keyed(i)
-            .styled(zui_api::layout::LayoutStyle {
+            .styled(zui_core::api::layout::LayoutStyle {
                 width: Dimension::Length(100.0),
                 height: Dimension::Length(28.0),
                 ..Default::default()
@@ -46,11 +46,14 @@ impl Model {
 }
 impl ViewApplication for Model {
     type Message = ();
-    fn view_update(&self, tree: &zui_app::ViewContext<'_>) -> zui_app::ViewUpdate {
+    fn view_update(
+        &self,
+        tree: &zui_desktop::app::ViewContext<'_>,
+    ) -> zui_desktop::app::ViewUpdate {
         if self.kind == "two_labels_scoped" {
             let grid = tree.children(tree.root()).unwrap()[0];
             let labels = tree.children(grid).unwrap();
-            return zui_app::ViewUpdate::Subtrees(
+            return zui_desktop::app::ViewUpdate::Subtrees(
                 [0, 119]
                     .into_iter()
                     .map(|i| (labels[i], self.label(i as u64, &Theme::dark())))
@@ -60,12 +63,12 @@ impl ViewApplication for Model {
         if self.kind == "local_text_scoped" {
             let grid = tree.children(tree.root()).unwrap()[0];
             let root = tree.children(grid).unwrap()[0];
-            zui_app::ViewUpdate::Subtree {
+            zui_desktop::app::ViewUpdate::Subtree {
                 root,
                 view: self.label(0, &Theme::dark()),
             }
         } else {
-            zui_app::ViewUpdate::Root(self.view())
+            zui_desktop::app::ViewUpdate::Root(self.view())
         }
     }
     fn view(&self) -> View {

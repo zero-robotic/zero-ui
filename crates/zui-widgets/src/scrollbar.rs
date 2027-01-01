@@ -1,7 +1,7 @@
 //! Overlay scrollbar geometry. No runtime, input routing or layout dependency.
 use crate::axis::Axis;
-use zui_paint::{Painter, Path};
-use zui_types::{Color, Point, Rect};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Point, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollbarStyle {

@@ -1,12 +1,12 @@
 use std::{error::Error, time::Duration};
 use zui::render::Renderer;
-use zui_app::Application;
-use zui_paint::{Path, Scene};
-use zui_platform::{
+use zui_desktop::app::Application;
+use zui_render::paint::{Path, Scene};
+use zui_render::platform::{
     InputEvent, Key, NativeWindow, PointerButton, WindowAction, WindowConfig, WindowEvent,
     WindowMetrics,
 };
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::types::{Color, Point, Rect, Size};
 mod images;
 mod tabs;
 
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else if tabs {
         tabs::run(config, &renderer, smoke)?
     } else {
-        zui_app::run(
+        zui_desktop::app::run(
             config,
             &renderer,
             Preview {
@@ -80,7 +80,7 @@ impl Application for Preview {
         event: WindowEvent,
         metrics: WindowMetrics,
         elapsed: Duration,
-    ) -> Result<WindowAction, zui_app::ApplicationError> {
+    ) -> Result<WindowAction, zui_desktop::app::ApplicationError> {
         Ok(match event {
             WindowEvent::Resumed => {
                 println!(
@@ -154,7 +154,7 @@ impl Application for Preview {
         scene: &mut Scene,
         metrics: WindowMetrics,
         _elapsed: Duration,
-    ) -> Result<(), zui_app::ApplicationError> {
+    ) -> Result<(), zui_desktop::app::ApplicationError> {
         let size = metrics.logical_size();
         let mut painter = scene.painter();
         let cyan = if self.active {

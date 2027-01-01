@@ -6,8 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-zui-paint.workspace = true
-zui-platform.workspace = true
+raw-window-handle.workspace = true
 
 [lints]
 workspace = true

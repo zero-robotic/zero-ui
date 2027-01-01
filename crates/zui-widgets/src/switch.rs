@@ -1,17 +1,17 @@
 //! Controlled boolean switch; labels compose through ordinary layout containers.
 use crate::appearance::{Surface, VisualState};
 use crate::interaction::Interaction;
+use crate::theme::{ColorRole, Theme};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::{EventContext, EventResponse, WidgetEvent},
     layout::LayoutError,
     view::ViewSpec,
     widget::{AnimationUpdate, Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, NodeId, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SwitchChanged {

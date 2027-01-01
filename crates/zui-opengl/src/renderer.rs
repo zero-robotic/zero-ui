@@ -3,8 +3,8 @@ use crate::{
     native::{Current, Native},
 };
 use glow::HasContext;
-use zui_paint::{ImageLimits, ImageResource};
-use zui_types::Extent;
+use zui_render::paint::{ImageLimits, ImageResource};
+use zui_render::types::Extent;
 
 struct Target {
     fbo: glow::Framebuffer,
@@ -125,15 +125,15 @@ impl Session {
     }
     pub fn input(
         &mut self,
-        context: zui_api::event::EventContext,
-        event: &zui_api::event::WidgetEvent,
-    ) -> zui_api::event::EventResponse {
+        context: zui_core::api::event::EventContext,
+        event: &zui_core::api::event::WidgetEvent,
+    ) -> zui_core::api::event::EventResponse {
         self.renderer.input(context, event)
     }
     pub fn render(
         &mut self,
         extent: Extent,
-        logical_size: zui_types::Size,
+        logical_size: zui_render::types::Size,
         scale_factor: f64,
         elapsed: std::time::Duration,
         alpha: OpenGlAlphaMode,

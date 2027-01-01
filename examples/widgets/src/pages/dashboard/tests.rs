@@ -3,7 +3,7 @@ use std::sync::Arc;
 use zui::{desktop::MessageApplication, theme::Theme, ui::MessageRoutes};
 #[test]
 fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -19,13 +19,17 @@ fn pause_adjust_resume_updates_history_and_all_dashboard_components() {
     model.update(WindowEvent::Resumed, metrics, Duration::ZERO);
     let routes = MessageRoutes::default();
     let view = |model: &Demo| routes.view(&Theme::dashboard(), &families, |ui| model.view(ui));
-    let mut tree = zui_core::Tree::from_view(view(&model), Default::default()).unwrap();
+    let mut tree = zui_core::tree::Tree::from_view(view(&model), Default::default()).unwrap();
     for message in [Message::Running(false), Message::Bias(20.0)] {
         assert!(model.message(message).rebuild);
         tree.reconcile(view(&model)).unwrap();
         for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
-            tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
-                .unwrap();
+            tree.layout_with_text(
+                &mut zui_desktop::layout::TaffyLayout::default(),
+                &mut text,
+                size,
+            )
+            .unwrap();
             tree.scene().unwrap().validate(Default::default()).unwrap();
         }
     }
@@ -73,7 +77,7 @@ use zui::app::Application;
 use zui::paint::Scene;
 use zui::platform::{InputEvent, Key, KeyInput};
 use zui::types::Extent;
-use zui_app::WidgetHost;
+use zui_desktop::app::WidgetHost;
 fn metrics() -> WindowMetrics {
     WindowMetrics {
         extent: Extent::new(800, 480),
@@ -151,7 +155,7 @@ fn sampling_deadlines_pause_resume_occlusion_and_late_events_are_bounded() {
 }
 #[test]
 fn host_button_round_trip_keeps_focus_and_resized_dashboard_lays_out() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -172,7 +176,7 @@ fn host_button_round_trip_keeps_focus_and_resized_dashboard_lays_out() {
             )
             .on_window_event(Demo::update)
         },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

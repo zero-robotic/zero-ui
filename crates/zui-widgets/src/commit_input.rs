@@ -2,7 +2,7 @@
 use crate::{TextInput, TextInputEvent, TextInputView};
 use alloc::{rc::Rc, string::String};
 use core::time::Duration;
-use zui_api::{action::WidgetAction, event::*, view::ViewSpec, widget::*};
+use zui_core::api::{action::WidgetAction, event::*, view::ViewSpec, widget::*};
 pub(crate) type Parser<T> = Rc<dyn Fn(&str) -> Option<T>>;
 #[derive(Clone)]
 pub(crate) struct CommitInputView<T: Clone + 'static> {
@@ -122,7 +122,7 @@ impl<T: Clone + 'static> Widget for CommitInput<T> {
             c,
             e,
             &mut EventServices {
-                clipboard: &mut zui_api::clipboard::UnavailableClipboard,
+                clipboard: &mut zui_core::api::clipboard::UnavailableClipboard,
             },
         )
     }

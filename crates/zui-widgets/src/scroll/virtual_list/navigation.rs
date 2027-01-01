@@ -1,6 +1,6 @@
 //! Realized branch identity to logical row intent; no runtime tree dependency.
 use super::*;
-use zui_types::NodeId;
+use zui_render::types::NodeId;
 
 /// One logical-row navigation step. Resolve index against the application's
 /// current data; indices are not durable business identities across data edits.

@@ -1,7 +1,7 @@
 use std::sync::Arc;
-use zui_paint::RenderLimits;
-use zui_platform::{NativeWindow, PlatformError};
-use zui_render::{Presenter, RendererFactory};
+use zui_render::paint::RenderLimits;
+use zui_render::platform::{NativeWindow, PlatformError};
+use zui_render::renderer::{Presenter, RendererFactory};
 
 /// Enabled window engines in default selection order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,7 +72,7 @@ impl RendererFactory for Renderer {
             }
             #[cfg(feature = "cpu")]
             Self::VelloCpu => Ok(Box::new(zui_render_vello::CpuPresenter::new(
-                zui_backend_winit::SoftwareSurface::new(_window)?,
+                zui_desktop::window::SoftwareSurface::new(_window)?,
                 _limits,
             ))),
             #[cfg(feature = "gpu")]

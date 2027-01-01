@@ -4,8 +4,8 @@ mod geometry;
 use crate::{edit::grapheme_boundaries, virtualization::ExtentIndex};
 use alloc::{collections::BTreeSet, sync::Arc, vec::Vec};
 use core::ops::Range;
-use zui_api::text::*;
-use zui_types::{Point, Size};
+use zui_core::api::text::*;
+use zui_render::types::{Point, Size};
 
 struct Paragraph {
     range: Range<usize>,
@@ -196,7 +196,7 @@ impl RichViewport {
         self.stats.shaped += 1;
         Ok(())
     }
-    fn caret(&self, position: TextPosition) -> Result<zui_types::Rect, TextError> {
+    fn caret(&self, position: TextPosition) -> Result<zui_render::types::Rect, TextError> {
         let index = self.paragraph_at(position.byte_index);
         let p = &self.paragraphs[index];
         let local = TextPosition {

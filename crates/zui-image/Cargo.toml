@@ -10,8 +10,7 @@ default = []
 worker = []
 
 [dependencies]
-zui-types.workspace = true
-zui-paint.workspace = true
+zui-render.workspace = true
 png.workspace = true
 
 [lints]

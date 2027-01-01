@@ -1,20 +1,20 @@
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{ListBox, ListBoxView, ListItem, ListItemId as Id, ListSelectionChanged};
 struct Fixture {
     tree: Tree,
     view: ListBoxView,
-    text: zui_text::ParleyText,
+    text: zui_desktop::text::ParleyText,
 }
 fn description(view: &ListBoxView) -> View {
     View::new(view.clone()).styled(LayoutStyle {
@@ -25,7 +25,7 @@ fn description(view: &ListBoxView) -> View {
 }
 impl Fixture {
     fn new() -> Self {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -52,7 +52,7 @@ impl Fixture {
     fn layout(&mut self) {
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(200.0, 80.0),
             )
@@ -62,7 +62,7 @@ impl Fixture {
         self.tree.reconcile(description(&self.view)).unwrap();
         self.layout();
     }
-    fn key(&mut self, key: Key) -> zui_core::DispatchResult {
+    fn key(&mut self, key: Key) -> zui_core::tree::DispatchResult {
         self.tree
             .dispatch_input(InputEvent::Key(KeyInput {
                 key,
@@ -82,7 +82,7 @@ impl Fixture {
             .unwrap();
         offset
     }
-    fn click(&mut self, y: f64) -> zui_core::DispatchResult {
+    fn click(&mut self, y: f64) -> zui_core::tree::DispatchResult {
         self.tree
             .dispatch_input(InputEvent::PointerButton {
                 button: PointerButton::Primary,
@@ -163,7 +163,7 @@ fn wheel_scroll_cancels_armed_selection_and_invalid_descriptions_recover() {
     assert!(
         f.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut f.text,
                 Size::new(200.0, 80.0)
             )
@@ -437,7 +437,7 @@ fn verify_scrollbar(renderer: &mut impl OffscreenRenderer) {
     assert!(
         f.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut f.text,
                 Size::new(200.0, 80.0)
             )

@@ -1,11 +1,11 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutStyle},
     view::{View, ViewSpec},
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer, Path};
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer, Path};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::{Icon, IconKind, IconView};
 fn spec(icon: Icon) -> IconView {
     IconView {
@@ -27,7 +27,7 @@ fn icon_validation_invalidation_and_passive_geometry() {
     assert_eq!(view.update(&mut widget), Invalidation::Layout);
     let mut tree = Tree::from_view(View::new(view.clone()), Default::default()).unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(64.0, 64.0),
     )
     .unwrap();
@@ -37,7 +37,7 @@ fn icon_validation_invalidation_and_passive_geometry() {
     tree.reconcile(View::new(view)).unwrap();
     assert!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(64.0, 64.0)
         )
         .is_err()
@@ -60,7 +60,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         });
         let mut tree = Tree::from_view(view, Default::default()).unwrap();
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(48.0, 24.0),
         )
         .unwrap();

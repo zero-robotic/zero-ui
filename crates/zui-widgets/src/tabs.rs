@@ -1,10 +1,11 @@
 //! Tabs compose a single-choice header and one keyed, lazily built page.
+use crate::theme::Theme;
 use crate::{
     Container, SegmentChanged, SegmentId, SegmentOption, SegmentedControl, SegmentedControlView,
     SegmentedStyle, column,
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{LayoutError, LayoutKind, LayoutStyle},
@@ -12,9 +13,8 @@ use zui_api::{
     view::{Key, View, ViewSpec},
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::Painter;
-use zui_theme::Theme;
-use zui_types::{Point, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TabId(pub u64);
@@ -361,7 +361,7 @@ impl Widget for TabBar {
                 && k.pressed
                 && !k.repeat
             {
-                if k.key == zui_api::event::Key::Escape && self.press.take().is_some() {
+                if k.key == zui_core::api::event::Key::Escape && self.press.take().is_some() {
                     self.drop_target = None;
                     let mut r = self
                         .segments
@@ -375,7 +375,7 @@ impl Widget for TabBar {
                     && !k.modifiers.alt
                     && let Some(id) = self.properties.segments.selected.map(|id| TabId(id.0))
                 {
-                    if k.key == zui_api::event::Key::Character("w".into())
+                    if k.key == zui_core::api::event::Key::Character("w".into())
                         && self.properties.closable.contains(&id)
                     {
                         return self.action(TabCloseRequested { id });
@@ -384,12 +384,13 @@ impl Widget for TabBar {
                         && k.modifiers.shift
                         && matches!(
                             k.key,
-                            zui_api::event::Key::ArrowLeft | zui_api::event::Key::ArrowRight
+                            zui_core::api::event::Key::ArrowLeft
+                                | zui_core::api::event::Key::ArrowRight
                         )
                     {
                         let options = &self.properties.segments.options;
                         if let Some(index) = options.iter().position(|i| i.id.0 == id.0) {
-                            let to_index = if k.key == zui_api::event::Key::ArrowLeft {
+                            let to_index = if k.key == zui_core::api::event::Key::ArrowLeft {
                                 index.saturating_sub(1)
                             } else {
                                 (index + 1).min(options.len() - 1)

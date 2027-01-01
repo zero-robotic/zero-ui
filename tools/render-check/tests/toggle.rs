@@ -1,18 +1,18 @@
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{ToggleButtonView, ToggleChanged};
 struct Fixture {
     tree: Tree,
-    text: zui_text::ParleyText,
+    text: zui_desktop::text::ParleyText,
     view: ToggleButtonView,
 }
 fn description(view: &ToggleButtonView) -> View {
@@ -25,7 +25,7 @@ fn description(view: &ToggleButtonView) -> View {
 }
 impl Fixture {
     fn new() -> Self {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -46,7 +46,7 @@ impl Fixture {
     fn layout(&mut self) {
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(180.0, 60.0),
             )
@@ -56,7 +56,7 @@ impl Fixture {
         self.tree.reconcile(description(&self.view)).unwrap();
         self.layout();
     }
-    fn mouse(&mut self, pressed: bool) -> zui_core::DispatchResult {
+    fn mouse(&mut self, pressed: bool) -> zui_core::tree::DispatchResult {
         self.tree
             .dispatch_input(InputEvent::PointerButton {
                 button: PointerButton::Primary,
@@ -65,7 +65,7 @@ impl Fixture {
             })
             .unwrap()
     }
-    fn key(&mut self, key: Key, pressed: bool) -> zui_core::DispatchResult {
+    fn key(&mut self, key: Key, pressed: bool) -> zui_core::tree::DispatchResult {
         self.tree
             .dispatch_input(InputEvent::Key(KeyInput {
                 key,

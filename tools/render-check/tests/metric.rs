@@ -1,12 +1,12 @@
 use std::sync::Arc;
-use zui_api::{layout::Dimension, view::Key};
+use zui_core::api::{layout::Dimension, view::Key};
 use zui_extras::charts::{SparklineSeries, SparklineView};
 use zui_extras::dashboard::{MetricCardView, MetricChange, MetricTone};
-use zui_theme::Theme;
-use zui_types::Size;
+use zui_render::types::Size;
+use zui_widgets::theme::Theme;
 #[test]
 fn optional_detail_reconciles_without_replacing_reading_or_trend_and_narrow_cards_wrap() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -39,10 +39,10 @@ fn optional_detail_reconciles_without_replacing_reading_or_trend_and_narrow_card
         card.build()
     };
     let mut tree =
-        zui_core::Tree::from_view(make(360.0, false, false), Default::default()).unwrap();
-    let layout = |tree: &mut zui_core::Tree, text: &mut zui_text::ParleyText| {
+        zui_core::tree::Tree::from_view(make(360.0, false, false), Default::default()).unwrap();
+    let layout = |tree: &mut zui_core::tree::Tree, text: &mut zui_desktop::text::ParleyText| {
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             text,
             Size::new(640.0, 480.0),
         )
@@ -50,7 +50,7 @@ fn optional_detail_reconciles_without_replacing_reading_or_trend_and_narrow_card
     };
     layout(&mut tree, &mut text);
     let root = tree.root();
-    let child = |tree: &zui_core::Tree, key: &str| {
+    let child = |tree: &zui_core::tree::Tree, key: &str| {
         tree.children(tree.root())
             .unwrap()
             .iter()

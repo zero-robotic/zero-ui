@@ -464,9 +464,8 @@ name = "custom-widget"
 version = "0.1.0"
 dependencies = [
  "zui",
- "zui-api",
- "zui-paint",
- "zui-types",
+ "zui-core",
+ "zui-render",
 ]
 
 [[package]]
@@ -3407,10 +3406,8 @@ name = "widgets"
 version = "0.1.0"
 dependencies = [
  "zui",
- "zui-app",
  "zui-core",
- "zui-layout",
- "zui-text",
+ "zui-desktop",
 ]
 
 [[package]]
@@ -4109,78 +4106,45 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 name = "zui"
 version = "0.1.0"
 dependencies = [
- "zui-api",
- "zui-app",
- "zui-backend-winit",
+ "zui-core",
+ "zui-desktop",
  "zui-extras",
  "zui-image",
- "zui-layout",
- "zui-paint",
- "zui-platform",
  "zui-render",
  "zui-render-skia",
  "zui-render-vello",
- "zui-text",
- "zui-theme",
- "zui-types",
  "zui-widgets",
-]
-
-[[package]]
-name = "zui-api"
-version = "0.1.0"
-dependencies = [
- "unicode-segmentation",
- "zui-input",
- "zui-paint",
- "zui-types",
-]
-
-[[package]]
-name = "zui-app"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "raw-window-handle",
- "zui-api",
- "zui-backend-winit",
- "zui-core",
- "zui-paint",
- "zui-platform",
- "zui-render",
- "zui-state",
- "zui-types",
-]
-
-[[package]]
-name = "zui-backend-winit"
-version = "0.1.0"
-dependencies = [
- "raw-window-handle",
- "softbuffer",
- "winit",
- "zui-paint",
- "zui-platform",
- "zui-types",
 ]
 
 [[package]]
 name = "zui-core"
 version = "0.1.0"
 dependencies = [
- "zui-api",
- "zui-paint",
- "zui-types",
+ "unicode-segmentation",
+ "zui-render",
+]
+
+[[package]]
+name = "zui-desktop"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "parley",
+ "raw-window-handle",
+ "softbuffer",
+ "taffy",
+ "unicode-segmentation",
+ "winit",
+ "zui-core",
+ "zui-render",
 ]
 
 [[package]]
 name = "zui-extras"
 version = "0.1.0"
 dependencies = [
- "zui-api",
- "zui-paint",
- "zui-theme",
- "zui-types",
+ "zui-core",
+ "zui-render",
  "zui-widgets",
 ]
 
@@ -4189,24 +4153,7 @@ name = "zui-image"
 version = "0.1.0"
 dependencies = [
  "png",
- "zui-paint",
- "zui-types",
-]
-
-[[package]]
-name = "zui-input"
-version = "0.1.0"
-dependencies = [
- "zui-types",
-]
-
-[[package]]
-name = "zui-layout"
-version = "0.1.0"
-dependencies = [
- "taffy",
- "zui-api",
- "zui-types",
+ "zui-render",
 ]
 
 [[package]]
@@ -4218,38 +4165,17 @@ dependencies = [
  "objc2",
  "raw-window-handle",
  "windows-sys 0.52.0",
- "zui-api",
  "zui-core",
- "zui-layout",
- "zui-paint",
+ "zui-desktop",
+ "zui-render",
  "zui-render-vello",
- "zui-text",
- "zui-types",
-]
-
-[[package]]
-name = "zui-paint"
-version = "0.1.0"
-dependencies = [
- "zui-types",
-]
-
-[[package]]
-name = "zui-platform"
-version = "0.1.0"
-dependencies = [
- "raw-window-handle",
- "zui-input",
- "zui-paint",
- "zui-types",
 ]
 
 [[package]]
 name = "zui-render"
 version = "0.1.0"
 dependencies = [
- "zui-paint",
- "zui-platform",
+ "raw-window-handle",
 ]
 
 [[package]]
@@ -4259,16 +4185,12 @@ dependencies = [
  "custom-widget",
  "png",
  "pollster",
- "zui-api",
  "zui-core",
+ "zui-desktop",
  "zui-extras",
  "zui-image",
- "zui-layout",
- "zui-paint",
+ "zui-render",
  "zui-render-vello",
- "zui-text",
- "zui-theme",
- "zui-types",
  "zui-widgets",
 ]
 
@@ -4285,10 +4207,7 @@ dependencies = [
  "raw-window-metal",
  "skia-safe",
  "skrifa",
- "zui-paint",
- "zui-platform",
  "zui-render",
- "zui-types",
 ]
 
 [[package]]
@@ -4303,47 +4222,16 @@ dependencies = [
  "vello_gpu",
  "wgpu",
  "zui-image",
- "zui-paint",
- "zui-platform",
  "zui-render",
- "zui-types",
 ]
-
-[[package]]
-name = "zui-state"
-version = "0.1.0"
-
-[[package]]
-name = "zui-text"
-version = "0.1.0"
-dependencies = [
- "parley",
- "unicode-segmentation",
- "zui-api",
- "zui-paint",
- "zui-types",
-]
-
-[[package]]
-name = "zui-theme"
-version = "0.1.0"
-dependencies = [
- "zui-types",
-]
-
-[[package]]
-name = "zui-types"
-version = "0.1.0"
 
 [[package]]
 name = "zui-widgets"
 version = "0.1.0"
 dependencies = [
  "unicode-segmentation",
- "zui-api",
- "zui-paint",
- "zui-theme",
- "zui-types",
+ "zui-core",
+ "zui-render",
 ]
 
 [[package]]
@@ -4354,16 +4242,10 @@ dependencies = [
  "pollster",
  "wgpu",
  "zui",
- "zui-api",
- "zui-app",
  "zui-core",
+ "zui-desktop",
  "zui-image",
- "zui-layout",
- "zui-paint",
- "zui-platform",
+ "zui-render",
  "zui-render-vello",
- "zui-text",
- "zui-theme",
- "zui-types",
  "zui-widgets",
 ]

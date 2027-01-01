@@ -71,7 +71,7 @@ Desktop::application(0_u64)
 
 完整应用见 [minimal](../examples/minimal/README.md)。`Desktop::application` 持有自己的文字服务，开启系统字体后自动选择字体族，应用也可用 `.font(bytes)?` 加载自带字体。`.host()` 可用于离屏绘制、自定义驱动和只读界面查询。`Desktop::host` 与 `Desktop::with_limits` 仍可用于手动装配宿主及设置树预算。
 
-常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui-app` 的 `WidgetHost` 和 `zui-core` 的 `Tree`。
+常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui_desktop::app::WidgetHost` 和 `zui_core::tree::Tree`。
 
 ### 接入其他绘制库
 
@@ -451,7 +451,7 @@ TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通�
 
 ## 富文本编辑
 
-富文本数据和事务契约位于 `zui-api::text`，排版由 `zui-text` 实现，编辑会话和控件由 `zui-widgets` 提供。应用通过 `zui::api::text` 和 `zui::widgets` 使用这些契约和控件，默认排版由 Desktop 装配。Markdown 解析、隐藏语法标记、源码映射和导入导出策略属于应用。
+富文本数据和事务契约位于 `zui_core::api::text`，排版由 `zui_desktop::text` 实现，编辑会话和控件由 `zui-widgets` 提供。应用通过 `zui::api::text` 和 `zui::widgets` 使用这些契约和控件，默认排版由 Desktop 装配。Markdown 解析、隐藏语法标记、源码映射和导入导出策略属于应用。
 
 `RichText` 是不可变交换快照，应用仍可持有 rope、AST 等自身模型。样式区间使用 UTF-8 字节范围并校验字符边界，导航和删除遵守扩展字素边界；选区位置携带 affinity。`SpanStyle` 支持字重、斜体、字号、字体、前景/背景色、下划线和删除线。样式片段参与同一段落整形、换行和基线计算；绘制、命中、光标、选区和 IME 查询共享最终布局。不支持富文本的 TextService 明确报错，不静默退化。
 
@@ -459,7 +459,7 @@ TextInput 先提交本地编辑，再发送 `Changed(String)`；它不是可通�
 
 ### 数据与编辑会话
 
-- `zui-api::text::{RichText, SpanStyle, RichEdit, RichSelection, PositionMap}`：不可变快照校验、顺序非重叠样式区间、原子替换与完整样式覆盖。样式空隙继承基础样式。格式事务的位置映射为恒等映射。
+- `zui_core::api::text::{RichText, SpanStyle, RichEdit, RichSelection, PositionMap}`：不可变快照校验、顺序非重叠样式区间、原子替换与完整样式覆盖。样式空隙继承基础样式。格式事务的位置映射为恒等映射。
 - `TextService::layout_rich`：富文本能力为显式扩展；Parley 实现统一整形后导出字形颜色、背景和装饰线，并保留同一布局的几何。
 - `zui_widgets::rich_edit::RichEditor`：公开编辑会话；`transact` 原子提交多操作，每步范围相对于上一步结果，返回顺序位置映射。`insert`、`paste`、`format`、`delete` 和 `undo/redo` 共用事务路径。
 - `EditRequest` 包含 base_version/version、操作、位置映射、选区与结果快照。应用按请求顺序更新自己的模型，再 `acknowledge(version, snapshot)`；可以合并确认到较新请求，但不能把修改后的快照冒充确认。需要拒绝/变换编辑时，明确 `replace_external` 开始新会话。目前未实现跨外部替换保留历史的重基协议。
@@ -571,7 +571,7 @@ MetricTone 表达业务语义，应用决定涨跌是否有利；建议同时展
 | 普通桌面应用 | 使用 `Desktop::application` 装配状态、更新函数和视图。也可用 `Desktop::run` 运行自定义的 `ViewApplication`。 |
 | 离屏快照 | 使用 `Desktop::host` 构建宿主，再调用 `Application::draw` 生成场景。`WidgetHost::draw` 不推进控件定时。 |
 | 自定义窗口驱动 | 用 `Application::update` 递送窗口事件，重绘时调用 `draw_frame`，控件期限到达时调用 `animate_action`。应用这些方法返回的 `WindowAction`，包括重绘、退出和业务唤醒请求。 |
-| 替换布局或文字服务 | 显式依赖底层 `zui-app`，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |
+| 替换布局或文字服务 | 开启 `zui-desktop` 的 `runtime` 特性，用 `WidgetHost::new(model, layout, text, limits)` 注入服务。 |
 
 `animate` 保留给只返回重绘标志的调用方或自定义实现。驱动使用 `animate_action`，以保留同次推进产生的退出和唤醒请求。`ViewApplication::view` 描述 UI，`map_action` 和 `message` 处理业务动作，`update` 接收窗口事件及未消费的输入。
 

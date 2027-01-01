@@ -1,17 +1,17 @@
 //! Typed control composition for message-driven views.
 use std::panic::Location;
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction},
     view::{Key, View},
 };
-use zui_app::{ViewContext, messages::MessageBuilder};
-use zui_theme::{Theme, TypeRole};
+use zui_desktop::app::{ViewContext, messages::MessageBuilder};
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{ButtonActivated, ButtonView, TextView};
 
 /// Typed routes for a view owned by an existing ViewApplication. Use one
 /// instance per independently rebuilt view. Each description replaces that
 /// instance's route set on commit in ViewApplication::view_committed.
-pub struct MessageRoutes<M>(zui_app::messages::MessageRoutes<M>);
+pub struct MessageRoutes<M>(zui_desktop::app::messages::MessageRoutes<M>);
 
 impl<M> Default for MessageRoutes<M> {
     fn default() -> Self {

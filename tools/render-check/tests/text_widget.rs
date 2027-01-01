@@ -1,15 +1,15 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges, LayoutError, LayoutStyle},
     text::{TextAlign, TextError, TextLayout, TextRequest, TextService, TextStyle, TextWidth},
     view::View,
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer, Scene};
-use zui_text::ParleyText;
-use zui_types::{Affine, Color, Extent, Size};
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Frame, OffscreenRenderer, Scene};
+use zui_render::types::{Affine, Color, Extent, Size};
 use zui_widgets::TextView;
 
 struct Service {

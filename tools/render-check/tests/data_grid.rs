@@ -1,9 +1,9 @@
 use std::sync::Arc;
-use zui_api::{action::ActionId, event::*, view::Key as ViewKey};
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, Extent, NodeId, Point, Rect, Size};
+use zui_core::api::{action::ActionId, event::*, view::Key as ViewKey};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, NodeId, Point, Rect, Size};
+use zui_widgets::theme::{ColorRole, Theme};
 use zui_widgets::{
     DataGridEvent, DataGridView, DataGridVirtualRows, TableColumn, TableColumnId, TableRow,
     TableRowId, TableView,
@@ -35,9 +35,9 @@ fn bounds(tree: &Tree, id: NodeId) -> Rect {
     rect
 }
 
-fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         text,
         Size::new(240.0, 240.0),
     )
@@ -55,7 +55,7 @@ fn pointer(pressed: bool, position: Point) -> InputEvent {
 fn verify(renderer: &mut impl OffscreenRenderer) {
     for theme in [Theme::desktop_dark(), Theme::desktop_light(), Theme::dark()] {
         for virtual_rows in [false, true] {
-            let mut text = zui_text::ParleyText::default();
+            let mut text = zui_desktop::text::ParleyText::default();
             let families = text
                 .register_font(Arc::from(
                     include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -207,11 +207,11 @@ fn readonly_cells_keep_one_flat_row_background_gpu() {
 
 #[test]
 fn sorting_headers_never_changes_wrapping_or_row_positions() {
-    use zui_paint::Command;
+    use zui_render::paint::Command;
     use zui_widgets::{SortDirection, TableEvent, TableSort};
     for data_grid in [false, true] {
         for width in [100.0, 150.0, 200.0] {
-            let mut text = zui_text::ParleyText::default();
+            let mut text = zui_desktop::text::ParleyText::default();
             let families = text
                 .register_font(Arc::from(
                     include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -242,7 +242,7 @@ fn sorting_headers_never_changes_wrapping_or_row_positions() {
             fn snapshot(
                 tree: &Tree,
                 id: NodeId,
-                output: &mut Vec<(NodeId, zui_api::layout::LayoutBox)>,
+                output: &mut Vec<(NodeId, zui_core::api::layout::LayoutBox)>,
             ) {
                 output.push((id, tree.layout_box(id).unwrap()));
                 for child in tree.children(id).unwrap() {
@@ -251,7 +251,7 @@ fn sorting_headers_never_changes_wrapping_or_row_positions() {
             }
             let mut original = Vec::new();
             snapshot(&tree, tree.root(), &mut original);
-            let glyphs = |scene: zui_paint::Scene| {
+            let glyphs = |scene: zui_render::paint::Scene| {
                 scene
                     .commands()
                     .iter()

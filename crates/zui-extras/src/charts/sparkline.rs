@@ -1,12 +1,12 @@
 use super::{ChartRange, SparklineSeries, series::fraction};
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, NodeId, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Point, Rect, Size};
+use zui_widgets::theme::{ColorRole, Theme};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SparklineStyle {
     pub line: Color,

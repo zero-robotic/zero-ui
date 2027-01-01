@@ -7,34 +7,27 @@ license.workspace = true
 
 [features]
 default = ["gpu", "system-fonts"]
-desktop = ["dep:zui-render", "dep:zui-app", "dep:zui-layout", "dep:zui-text"]
+desktop = ["dep:zui-desktop"]
 skia = ["software", "dep:zui-render-skia"]
 skia-metal = ["desktop", "zui-render-skia/metal"]
 skia-opengl = ["desktop", "zui-render-skia/opengl"]
-software = ["desktop", "dep:zui-backend-winit", "zui-backend-winit/software"]
+software = ["desktop", "zui-desktop/software"]
 cpu = ["software", "zui-render-vello/cpu"]
 gpu = ["desktop", "zui-render-vello/gpu"]
-system-fonts = ["desktop", "zui-text/system-fonts"]
-clipboard = ["desktop", "zui-app/clipboard"]
-clipboard-wayland = ["clipboard", "zui-app/clipboard-wayland"]
+system-fonts = ["desktop", "zui-desktop/system-fonts"]
+clipboard = ["desktop", "zui-desktop/clipboard"]
+clipboard-wayland = ["clipboard", "zui-desktop/clipboard-wayland"]
 image = ["dep:zui-image"]
 charts = ["dep:zui-extras", "zui-extras/charts"]
 dashboard = ["charts", "zui-extras/dashboard"]
 
 [dependencies]
-zui-backend-winit = { workspace = true, optional = true }
+zui-desktop = { workspace = true, optional = true, features = ["runtime", "layout", "text"] }
 zui-render-vello = { workspace = true, optional = true }
 zui-render-skia = { workspace = true, optional = true }
-zui-render = { workspace = true, optional = true }
-zui-api.workspace = true
-zui-types.workspace = true
-zui-paint.workspace = true
-zui-platform.workspace = true
+zui-render.workspace = true
+zui-core.workspace = true
 zui-widgets.workspace = true
-zui-theme.workspace = true
-zui-app = { workspace = true, optional = true }
-zui-layout = { workspace = true, optional = true }
-zui-text = { workspace = true, optional = true }
 zui-image = { workspace = true, optional = true }
 zui-extras = { workspace = true, optional = true }
 

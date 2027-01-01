@@ -1,13 +1,13 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges},
     view::View,
     view::ViewSpec,
     widget::{Invalidation, PaintContext, Widget},
 };
 use zui_extras::dashboard::{DashboardPanelView, PanelStyle};
-use zui_paint::{Frame, OffscreenRenderer, Painter};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_render::paint::{Frame, OffscreenRenderer, Painter};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
+use zui_widgets::theme::Theme;
 #[derive(Clone, Copy)]
 struct Content;
 impl ViewSpec for Content {
@@ -38,13 +38,13 @@ fn description(style: PanelStyle, size: Size, content: bool) -> View {
         Edges::all(0.0)
     };
     if content {
-        panel
-            .children
-            .push(View::new(Content).styled(zui_api::layout::LayoutStyle {
+        panel.children.push(
+            View::new(Content).styled(zui_core::api::layout::LayoutStyle {
                 width: Dimension::Length(20.0),
                 height: Dimension::Length(10.0),
                 ..Default::default()
-            }));
+            }),
+        );
     }
     panel.build()
 }
@@ -56,8 +56,9 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     style.border_width = 2.0;
     let size = Size::new(100.0, 60.0);
     let mut tree =
-        zui_core::Tree::from_view(description(style, size, true), Default::default()).unwrap();
-    tree.layout(&mut zui_layout::TaffyLayout::default(), size)
+        zui_core::tree::Tree::from_view(description(style, size, true), Default::default())
+            .unwrap();
+    tree.layout(&mut zui_desktop::layout::TaffyLayout::default(), size)
         .unwrap();
     for scale in [1u32, 2] {
         let pixels = renderer
@@ -82,14 +83,14 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         assert_eq!(at(25, 25), [255, 255, 255, 255]);
     }
     let target = tree
-        .dispatch_input(zui_api::event::InputEvent::PointerMoved(Point::new(
+        .dispatch_input(zui_core::api::event::InputEvent::PointerMoved(Point::new(
             25.0, 25.0,
         )))
         .unwrap()
         .target;
     assert_eq!(target, Some(tree.children(tree.root()).unwrap()[0]));
     let target = tree
-        .dispatch_input(zui_api::event::InputEvent::PointerMoved(Point::new(
+        .dispatch_input(zui_core::api::event::InputEvent::PointerMoved(Point::new(
             50.0, 30.0,
         )))
         .unwrap()
@@ -98,14 +99,14 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     style.corner = f64::NAN;
     tree.reconcile(description(style, size, false)).unwrap();
     assert!(
-        tree.layout(&mut zui_layout::TaffyLayout::default(), size)
+        tree.layout(&mut zui_desktop::layout::TaffyLayout::default(), size)
             .is_err()
     );
     style.corner = 999.0;
     for size in [Size::new(2.0, 2.0), Size::ZERO] {
         tree.reconcile(description(style, size, false)).unwrap();
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(100.0, 60.0),
         )
         .unwrap();

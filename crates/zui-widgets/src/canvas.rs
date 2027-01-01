@@ -1,12 +1,12 @@
 //! Passive custom drawing without implementing a complete Widget.
 use alloc::rc::Rc;
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_types::{NodeId, Point, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{NodeId, Point, Size};
 type Draw = dyn Fn(PaintContext, &mut Painter<'_>);
 
 /// Clone shares the draw callback. A new callback invalidates paint; callers

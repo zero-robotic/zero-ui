@@ -1,12 +1,12 @@
 use alloc::vec::Vec;
-use zui_api::{
+use zui_core::api::{
     layout::{Edges, LayoutError, LayoutKind, LayoutStyle},
     view::{Key, View, ViewSpec},
     widget::{Invalidation, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, NodeId, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Point, Rect, Size};
+use zui_widgets::theme::{ColorRole, Theme};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelStyle {
     pub background: Color,

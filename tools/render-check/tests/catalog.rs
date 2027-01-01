@@ -1,11 +1,11 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{action::ActionId, event::*, layout::Dimension, view::View};
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{Color, Point, Size};
+use zui_core::api::{action::ActionId, event::*, layout::Dimension, view::View};
+use zui_core::tree::Tree;
+use zui_render::types::{Color, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::*;
-fn text() -> (zui_text::ParleyText, Vec<String>) {
-    let mut text = zui_text::ParleyText::default();
+fn text() -> (zui_desktop::text::ParleyText, Vec<String>) {
+    let mut text = zui_desktop::text::ParleyText::default();
     let f = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -13,15 +13,15 @@ fn text() -> (zui_text::ParleyText, Vec<String>) {
         .unwrap();
     (text, f)
 }
-fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         text,
         Size::new(640.0, 480.0),
     )
     .unwrap();
 }
-fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::DispatchResult {
+fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::tree::DispatchResult {
     let text = if let Key::Character(s) = &key {
         Some(s.clone())
     } else {
@@ -39,7 +39,7 @@ fn key(tree: &mut Tree, key: Key, control: bool) -> zui_core::DispatchResult {
     }))
     .unwrap()
 }
-fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::DispatchResult {
+fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::tree::DispatchResult {
     tree.dispatch_input(InputEvent::PointerMoved(Point::new(x, y)))
         .unwrap();
     let down = tree
@@ -214,8 +214,8 @@ fn pagination_is_bounded_and_breadcrumb_current_item_does_not_navigate() {
 #[cfg(feature = "cpu")]
 #[test]
 fn pagination_current_page_is_accented_but_cannot_be_activated() {
-    use zui_paint::{Frame, OffscreenRenderer};
-    use zui_types::Extent;
+    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::types::Extent;
     for theme in [
         Theme::desktop_dark(),
         Theme::desktop_light(),
@@ -262,9 +262,9 @@ fn pagination_current_page_is_accented_but_cannot_be_activated() {
                     let offset = (vertical * f64::from(scale)) as usize * pixels.stride()
                         + (horizontal * f64::from(scale)) as usize * 4;
                     let expected = theme.color(if index == page as usize + 1 {
-                        zui_theme::ColorRole::Accent
+                        zui_widgets::theme::ColorRole::Accent
                     } else {
-                        zui_theme::ColorRole::SurfaceRaised
+                        zui_widgets::theme::ColorRole::SurfaceRaised
                     });
                     assert_eq!(
                         &pixels.pixels()[offset..offset + 4],
@@ -502,7 +502,7 @@ fn datagrid_edits_cells_and_resizes_columns_without_mutating_source() {
     );
 }
 
-fn verify_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn verify_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let (mut text, f) = text();
     let picker = ColorPickerView::themed(
         &Theme::dashboard(),
@@ -518,8 +518,8 @@ fn verify_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_paint::Frame {
-                    extent: zui_types::Extent::new(320 * scale, 300 * scale),
+                zui_render::paint::Frame {
+                    extent: zui_render::types::Extent::new(320 * scale, 300 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
                 },
@@ -537,7 +537,7 @@ fn verify_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         thickness: 2.0,
     };
     let mut tree = Tree::from_view(
-        View::new(separator).styled(zui_api::layout::LayoutStyle {
+        View::new(separator).styled(zui_core::api::layout::LayoutStyle {
             width: Dimension::Length(40.0),
             height: Dimension::Length(10.0),
             ..Default::default()
@@ -550,8 +550,8 @@ fn verify_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_paint::Frame {
-                    extent: zui_types::Extent::new(40 * scale, 10 * scale),
+                zui_render::paint::Frame {
+                    extent: zui_render::types::Extent::new(40 * scale, 10 * scale),
                     scale: scale as f64,
                     background: Color::BLACK,
                 },
@@ -579,9 +579,9 @@ fn picker_and_separator_pixels_gpu() {
 #[cfg(feature = "cpu")]
 #[test]
 fn grid_resize_divider_is_thin_and_highlights_without_filling_hit_target() {
-    use zui_paint::{Frame, OffscreenRenderer};
-    use zui_theme::ColorRole;
-    use zui_types::Extent;
+    use zui_render::paint::{Frame, OffscreenRenderer};
+    use zui_render::types::Extent;
+    use zui_widgets::theme::ColorRole;
     let (mut text, f) = text();
     let grid = grid(f);
     let mut tree = Tree::from_view(sized_grid(&grid), Default::default()).unwrap();

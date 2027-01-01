@@ -1,14 +1,14 @@
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     text::{TextError, TextLayout, TextRequest, TextService},
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Command, Frame, OffscreenRenderer};
-use zui_text::ParleyText;
-use zui_theme::{ColorRole, Space, Theme, ThemeError, TypeRole, Typography};
-use zui_types::{Color, Extent, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Command, Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Size};
+use zui_widgets::theme::{ColorRole, Space, Theme, ThemeError, TypeRole, Typography};
 
 struct CountingText {
     inner: ParleyText,
@@ -56,7 +56,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
             },
         )
         .unwrap();
-    let glyphs = |scene: &zui_paint::Scene| {
+    let glyphs = |scene: &zui_render::paint::Scene| {
         scene
             .commands()
             .iter()

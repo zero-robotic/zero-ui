@@ -1,12 +1,12 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::InputEvent,
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui_types::{Extent, Point};
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::platform::{WindowAction, WindowEvent, WindowMetrics};
+use zui_render::types::{Extent, Point};
 use zui_widgets::{MenuEvent, MenuId, MenuItem, MenuView, PopupPlacement};
 
 struct Model {
@@ -44,7 +44,7 @@ impl ViewApplication for Model {
 
 #[test]
 fn stationary_hover_deadline_reaches_model_without_losing_window_intents() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -53,7 +53,7 @@ fn stationary_hover_deadline_reaches_model_without_losing_window_intents() {
     let mut branch = MenuItem::new(MenuId(1), "Branch");
     branch.children = vec![MenuItem::new(MenuId(2), "Child")];
     let menu = MenuView::themed(
-        &zui_theme::Theme::dashboard(),
+        &zui_widgets::theme::Theme::dashboard(),
         vec![branch],
         families,
         ActionId(1),
@@ -61,7 +61,7 @@ fn stationary_hover_deadline_reaches_model_without_losing_window_intents() {
     let delay = menu.behavior.hover_delay;
     let mut host = WidgetHost::new(
         Model { menu, opened: 0 },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )
@@ -71,7 +71,7 @@ fn stationary_hover_deadline_reaches_model_without_losing_window_intents() {
         scale: 1.0,
         occluded: false,
     };
-    let mut scene = zui_paint::Scene::new();
+    let mut scene = zui_render::paint::Scene::new();
     host.draw(&mut scene, metrics, Duration::ZERO).unwrap();
     host.update(
         WindowEvent::Input(InputEvent::PointerMoved(Point::new(40.0, 40.0))),

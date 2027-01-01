@@ -1,7 +1,8 @@
 use crate::appearance::{Surface, VisualState};
+use crate::theme::{ColorRole, Space, Theme, TypeRole};
 use crate::{Text, TextView, interaction::Interaction};
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::{EventContext, EventResponse, WidgetEvent},
     layout::{AvailableSpace, LayoutError},
@@ -9,9 +10,8 @@ use zui_api::{
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Space, Theme, TypeRole};
-use zui_types::{Color, NodeId, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CheckState {

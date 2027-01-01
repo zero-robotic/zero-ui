@@ -1,7 +1,7 @@
 use super::*;
 use std::cell::RefCell;
-use zui_api::view::View;
-use zui_core::Tree;
+use zui_core::api::view::View;
+use zui_core::tree::Tree;
 
 struct Unused;
 impl OpenGlRenderer for Unused {
@@ -11,8 +11,8 @@ impl OpenGlRenderer for Unused {
 }
 fn layout(tree: &mut Tree, size: Size) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
-        &mut zui_text::ParleyText::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
+        &mut zui_desktop::text::ParleyText::default(),
         size,
     )
     .unwrap();

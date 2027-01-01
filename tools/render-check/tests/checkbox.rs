@@ -1,17 +1,17 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     text::{TextRequest, TextService, TextWidth},
     view::View,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_text::ParleyText;
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{CheckBoxView, CheckChanged, CheckState};
 struct Fixture {
     tree: Tree,
@@ -67,7 +67,7 @@ impl Fixture {
             .unwrap();
         self.prepare()
     }
-    fn input(&mut self, input: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, input: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(input).unwrap()
     }
@@ -96,7 +96,7 @@ fn key(key: Key, pressed: bool) -> InputEvent {
         modifiers: Default::default(),
     })
 }
-fn request(result: zui_core::DispatchResult) -> CheckState {
+fn request(result: zui_core::tree::DispatchResult) -> CheckState {
     assert_eq!(result.actions.len(), 1);
     let event = &result.actions[0];
     assert_eq!(event.action.id, ActionId(2));

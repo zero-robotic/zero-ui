@@ -5,10 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+state = []
+
 [dependencies]
-zui-types.workspace = true
-zui-api.workspace = true
-zui-paint.workspace = true
+zui-render.workspace = true
+unicode-segmentation.workspace = true
 
 [lints]
 workspace = true

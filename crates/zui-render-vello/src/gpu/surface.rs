@@ -1,9 +1,9 @@
 use super::{GpuRenderer, backend};
 use wgpu::{CurrentSurfaceTexture, SurfaceConfiguration, TextureFormat};
-use zui_paint::{Frame, RenderError, RenderLimits, Scene};
-use zui_types::Extent;
+use zui_render::paint::{Frame, RenderError, RenderLimits, Scene};
+use zui_render::types::Extent;
 
-use zui_render::Presentation;
+use zui_render::renderer::Presentation;
 
 /// Native surface renderer independent of winit. The owner keeps the native
 /// handle alive and this adapter owns its compatible GPU device and swapchain.
@@ -62,10 +62,10 @@ impl<W: wgpu::DisplayAndWindowHandle + Clone + 'static> GpuSurface<W> {
         })
     }
 
-    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
         self.renderer.set_glyph_error_policy(policy);
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
         self.renderer.glyph_preparation_stats()
     }
 

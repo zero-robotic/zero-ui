@@ -5,11 +5,11 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use zui_app::{Application, WidgetHost};
-use zui_paint::{DamageConfig, Frame, Scene};
-use zui_platform::WindowMetrics;
+use zui_desktop::app::{Application, WidgetHost};
+use zui_render::paint::{DamageConfig, Frame, Scene};
+use zui_render::platform::WindowMetrics;
+use zui_render::types::{Color, Extent};
 use zui_render_vello::GpuRenderer;
-use zui_types::{Color, Extent};
 
 fn main() {
     let arguments: Vec<_> = std::env::args().collect();
@@ -42,7 +42,7 @@ fn main() {
         let mut submit_times = Vec::new();
         let mut rasterized = 0;
         for timestamps in [false, true] {
-            let mut text = zui_text::ParleyText::default();
+            let mut text = zui_desktop::text::ParleyText::default();
             let families = text
                 .register_font(Arc::from(
                     include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -54,7 +54,7 @@ fn main() {
                     value: 0,
                     families,
                 },
-                zui_layout::TaffyLayout::default(),
+                zui_desktop::layout::TaffyLayout::default(),
                 text,
                 Default::default(),
             )

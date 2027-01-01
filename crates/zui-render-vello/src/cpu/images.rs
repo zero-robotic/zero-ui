@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 use vello_cpu::Pixmap;
-use zui_paint::{Command, ImageId, ImageResource, RenderError, Scene};
+use zui_render::paint::{Command, ImageId, ImageResource, RenderError, Scene};
 #[derive(Default)]
 pub(super) struct Images(BTreeMap<ImageId, Arc<Pixmap>>);
 impl Images {
@@ -40,8 +40,8 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zui_paint::{ImageLimits, ImageSampling};
-    use zui_types::Extent;
+    use zui_render::paint::{ImageLimits, ImageSampling};
+    use zui_render::types::Extent;
     #[test]
     fn converted_pixels_are_shared_then_released_when_absent_from_the_scene() {
         let image =

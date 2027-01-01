@@ -1,12 +1,12 @@
 //! Deterministic text/layout/input setup shared by integration test targets.
 use std::sync::{Arc, OnceLock};
-use zui_api::event::{InputEvent, Key, KeyInput, Modifiers};
-use zui_core::{DispatchResult, Tree};
-use zui_types::Size;
+use zui_core::api::event::{InputEvent, Key, KeyInput, Modifiers};
+use zui_core::tree::{DispatchResult, Tree};
+use zui_render::types::Size;
 
-pub fn text() -> (zui_text::ParleyText, Vec<String>) {
+pub fn text() -> (zui_desktop::text::ParleyText, Vec<String>) {
     static FONT: OnceLock<Arc<[u8]>> = OnceLock::new();
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(
             FONT.get_or_init(|| {
@@ -18,8 +18,8 @@ pub fn text() -> (zui_text::ParleyText, Vec<String>) {
     (text, families)
 }
 
-pub fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText, size: Size) {
-    tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), text, size)
+pub fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText, size: Size) {
+    tree.layout_with_text(&mut zui_desktop::layout::TaffyLayout::default(), text, size)
         .unwrap();
 }
 

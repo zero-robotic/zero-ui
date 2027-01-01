@@ -1,13 +1,13 @@
 use custom_widget::MeterView;
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle, Track},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
 use zui_widgets::{Scroll, ScrollAxes, ScrollView, ScrollbarStyle, grid};
 fn color(x: usize, y: usize) -> Color {
     if (x + y).is_multiple_of(2) {
@@ -44,7 +44,7 @@ fn view(axes: ScrollAxes, request: Point, bars: bool) -> View {
         ScrollAxes::Both => ScrollView::both(content()),
     };
     builder
-        .on_scroll(zui_api::action::ActionId(7))
+        .on_scroll(zui_core::api::action::ActionId(7))
         .scroll_to(request, 0)
         .scrollbar(bars.then_some(bar()))
         .style(|s| {
@@ -56,7 +56,7 @@ fn view(axes: ScrollAxes, request: Point, bars: bool) -> View {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(240.0, 240.0),
     )
     .unwrap();
@@ -189,7 +189,7 @@ fn dual_axis_bars_drag_independently_and_reveal_both_dimensions() {
 #[test]
 fn horizontal_text_uses_natural_width_instead_of_wrapping_to_the_viewport() {
     use std::sync::Arc;
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -197,10 +197,10 @@ fn horizontal_text_uses_natural_width_instead_of_wrapping_to_the_viewport() {
         .unwrap();
     let make = |axes| {
         let content = View::new(zui_widgets::TextView::themed(
-            &zui_theme::Theme::dashboard(),
+            &zui_widgets::theme::Theme::dashboard(),
             "横向内容使用自然宽度，无需应用预先计算文字宽度。".repeat(4),
             families.clone(),
-            zui_theme::TypeRole::Body,
+            zui_widgets::theme::TypeRole::Body,
         ));
         let scroll = match axes {
             ScrollAxes::Horizontal => ScrollView::horizontal(content),
@@ -216,7 +216,7 @@ fn horizontal_text_uses_natural_width_instead_of_wrapping_to_the_viewport() {
     };
     let mut tree = Tree::from_view(make(ScrollAxes::Horizontal), Default::default()).unwrap();
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(200.0, 100.0),
     )
@@ -225,7 +225,7 @@ fn horizontal_text_uses_natural_width_instead_of_wrapping_to_the_viewport() {
     assert_eq!(state(&mut tree).1.y, 0.0);
     tree.reconcile(make(ScrollAxes::Both)).unwrap();
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(200.0, 100.0),
     )
@@ -234,7 +234,7 @@ fn horizontal_text_uses_natural_width_instead_of_wrapping_to_the_viewport() {
     assert_eq!(state(&mut tree).1.y, 0.0);
     tree.reconcile(make(ScrollAxes::Vertical)).unwrap();
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(200.0, 100.0),
     )

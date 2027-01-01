@@ -1,7 +1,7 @@
 //! Application-supplied rich import/export. No Markdown/HTML parser in the framework.
 use super::*;
 use alloc::{rc::Rc, string::String};
-use zui_api::clipboard::{Clipboard, ClipboardData, ClipboardError, PLAIN_TEXT_MIME};
+use zui_core::api::clipboard::{Clipboard, ClipboardData, ClipboardError, PLAIN_TEXT_MIME};
 
 pub trait RichClipboardCodec {
     /// Preferred import formats, in order. Plain text is always a final fallback.

@@ -1,9 +1,9 @@
 use std::sync::Arc;
-use zui_paint::{
+use zui_render::paint::{
     FontResource, Frame, Glyph, GlyphRun, OffscreenRenderer, PixelBuffer, RenderError,
     RenderLimits, Scene,
 };
-use zui_types::{Color, Extent, Rect};
+use zui_render::types::{Color, Extent, Rect};
 
 fn frame(scale: f64) -> Frame {
     Frame {
@@ -36,13 +36,13 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         .commands()
         .iter()
         .find_map(|command| match command {
-            zui_paint::Command::Glyphs { run, .. } => Some(run.clone()),
+            zui_render::paint::Command::Glyphs { run, .. } => Some(run.clone()),
             _ => None,
         })
         .unwrap();
     let mut clipped = Scene::new();
     clipped.painter().with_clip(
-        zui_paint::Path::rectangle(Rect::new(0.0, 0.0, 60.0, 20.0)),
+        zui_render::paint::Path::rectangle(Rect::new(0.0, 0.0, 60.0, 20.0)),
         |painter| painter.glyphs(run, Color::WHITE),
     );
     for scale in [1.0, 2.0] {
@@ -175,8 +175,8 @@ fn invalid_font_does_not_modify_caller_pixels() {
 }
 
 fn verify_missing_glyph(renderer: &mut impl OffscreenRenderer) {
-    use zui_api::text::{TextAlign, TextRequest, TextService, TextStyle, TextWidth};
-    let mut text = zui_text::ParleyText::default();
+    use zui_core::api::text::{TextAlign, TextRequest, TextService, TextStyle, TextWidth};
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -199,7 +199,7 @@ fn verify_missing_glyph(renderer: &mut impl OffscreenRenderer) {
     let mut scene = Scene::new();
     scene
         .painter()
-        .with_transform(zui_types::Affine::translate(8.0, 8.0), |painter| {
+        .with_transform(zui_render::types::Affine::translate(8.0, 8.0), |painter| {
             layout.paint(painter, Color::WHITE)
         });
     for scale in [1.0, 2.0] {

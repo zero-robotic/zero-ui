@@ -1,14 +1,14 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key, KeyInput},
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_theme::Theme;
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
+use zui_widgets::theme::Theme;
 use zui_widgets::{
     AccordionChanged, AccordionError, AccordionExpansion as Expansion, AccordionId as Id,
     AccordionItem, AccordionView, Container,
@@ -64,7 +64,7 @@ impl ViewApplication for Model {
 #[test]
 fn single_and_multiple_policy_round_trip_and_reorder_preserves_identity() {
     for multiple in [false, true] {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -80,7 +80,7 @@ fn single_and_multiple_policy_round_trip_and_reorder_preserves_identity() {
                 },
                 reversed: false,
             },
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )
@@ -245,7 +245,7 @@ impl ViewApplication for NavigationModel {
 }
 #[test]
 fn header_navigation_skips_disabled_wraps_and_tracks_reorder_and_removal() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -256,7 +256,7 @@ fn header_navigation_skips_disabled_wraps_and_tracks_reorder_and_removal() {
             families,
             revision: 0,
         },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )
@@ -272,7 +272,7 @@ fn header_navigation_skips_disabled_wraps_and_tracks_reorder_and_removal() {
             pressed,
             repeat: false,
             text: None,
-            modifiers: zui_api::event::Modifiers {
+            modifiers: zui_core::api::event::Modifiers {
                 control,
                 shift,
                 ..Default::default()

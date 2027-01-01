@@ -1,15 +1,15 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     event::{EventContext, EventResponse, InputEvent, WidgetEvent},
     layout::{Dimension, LayoutStyle},
     view::{Key, View, ViewSpec},
     widget::{Invalidation, PaintContext, TextInputState, Widget},
 };
-use zui_app::{Application, ViewAction, ViewApplication, ViewFocusRequest, WidgetHost};
-use zui_core::TreeError;
-use zui_paint::{Painter, Scene};
-use zui_platform::{WindowAction, WindowEvent, WindowMetrics};
-use zui_types::{Extent, NodeId, Rect};
+use zui_core::tree::TreeError;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, ViewFocusRequest, WidgetHost};
+use zui_render::paint::{Painter, Scene};
+use zui_render::platform::{WindowAction, WindowEvent, WindowMetrics};
+use zui_render::types::{Extent, NodeId, Rect};
 use zui_widgets::{ScrollAlignment, VirtualListView};
 
 #[derive(Clone)]
@@ -77,7 +77,10 @@ impl ViewApplication for Model {
         })
         .build()
     }
-    fn take_focus_request(&mut self, tree: &zui_app::ViewContext<'_>) -> Option<ViewFocusRequest> {
+    fn take_focus_request(
+        &mut self,
+        tree: &zui_desktop::app::ViewContext<'_>,
+    ) -> Option<ViewFocusRequest> {
         if !self.pending {
             return None;
         }
@@ -123,7 +126,7 @@ impl ViewApplication for Model {
         }
     }
 }
-fn host() -> WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText> {
+fn host() -> WidgetHost<Model, zui_desktop::layout::TaffyLayout, zui_desktop::text::ParleyText> {
     WidgetHost::new(
         Model {
             index: 0,
@@ -133,8 +136,8 @@ fn host() -> WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText> {
             commits: Rc::new(Cell::new(0)),
             requests: 0,
         },
-        zui_layout::TaffyLayout::default(),
-        zui_text::ParleyText::default(),
+        zui_desktop::layout::TaffyLayout::default(),
+        zui_desktop::text::ParleyText::default(),
         Default::default(),
     )
     .unwrap()

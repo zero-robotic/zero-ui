@@ -1,10 +1,10 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_paint::Scene;
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Color, Size};
+use zui_render::paint::Scene;
+use zui_render::types::{Color, Size};
+use zui_widgets::theme::{ColorRole, Theme, TypeRole};
 use zui_widgets::{Container, ScrollView, TextView, column};
 
 pub fn scroll_preview() -> Result<Scene, Box<dyn std::error::Error>> {
@@ -29,7 +29,7 @@ pub fn scroll_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     .style(|s| s.gap = Size::new(0.0, 8.0))
     .build();
     let scroll = ScrollView::vertical(content)
-        .scroll_to(zui_types::Point::new(0.0, 80.0), 1)
+        .scroll_to(zui_render::types::Point::new(0.0, 80.0), 1)
         .background(theme.color(ColorRole::Surface))
         .style(|s| {
             s.height = Dimension::Length(232.0);
@@ -51,9 +51,9 @@ pub fn scroll_preview() -> Result<Scene, Box<dyn std::error::Error>> {
         s.gap = Size::new(0.0, 12.0);
     })
     .build();
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;
@@ -66,7 +66,7 @@ pub fn scroll_both_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     let label =
         |value: String, role| View::new(TextView::themed(&theme, value, families.clone(), role));
     let content = zui_widgets::grid(
-        [zui_api::layout::Track::Length(200.0); 4],
+        [zui_core::api::layout::Track::Length(200.0); 4],
         (0..16).map(|i| {
             Container::new(label(
                 format!("区域 {} · 设备 {}\n状态：在线", i / 4 + 1, i % 4 + 1),
@@ -87,7 +87,7 @@ pub fn scroll_both_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     .style(|s| s.gap = Size::new(8.0, 8.0))
     .build();
     let scroll = ScrollView::both(content)
-        .scroll_to(zui_types::Point::new(100.0, 50.0), 1)
+        .scroll_to(zui_render::types::Point::new(100.0, 50.0), 1)
         .background(theme.color(ColorRole::Surface))
         .style(|s| {
             s.height = Dimension::Length(232.0);
@@ -106,9 +106,9 @@ pub fn scroll_both_preview() -> Result<Scene, Box<dyn std::error::Error>> {
         s.gap = Size::new(0.0, 12.0);
     })
     .build();
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;

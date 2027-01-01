@@ -1,22 +1,22 @@
 use std::{sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::*,
 };
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{Point, Size};
+use zui_core::tree::Tree;
+use zui_render::types::{Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{MenuEvent, MenuId, MenuItem, MenuView, PopupPlacement};
 
 struct Fixture {
     tree: Tree,
-    text: zui_text::ParleyText,
+    text: zui_desktop::text::ParleyText,
     menu: MenuView,
     placement: PopupPlacement,
 }
 impl Fixture {
     fn new(open: bool, left: bool) -> Self {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -56,7 +56,7 @@ impl Fixture {
     fn layout(&mut self) {
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(640.0, 480.0),
             )

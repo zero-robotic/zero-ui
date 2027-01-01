@@ -1,13 +1,13 @@
 use custom_widget::{Meter, MeterView};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Size};
 
 fn verify(renderer: &mut impl OffscreenRenderer) {
     let description = |value| {

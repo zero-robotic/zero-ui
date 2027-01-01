@@ -1,11 +1,12 @@
 //! A standard rich editor surface over the public, independently reusable session.
+use crate::theme::{Theme, TypeRole};
 use crate::{
     TextInputStyle, TextView,
     edit::{EditLimits, Movement},
     rich_edit::*,
 };
 use alloc::vec::Vec;
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     clipboard::{Clipboard, UnavailableClipboard},
     event::*,
@@ -14,9 +15,8 @@ use zui_api::{
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Affine, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Affine, Point, Rect, Size};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichTextInputView {
@@ -103,7 +103,7 @@ impl RichTextInput {
     fn shape(
         &mut self,
         text: &mut dyn TextService,
-        id: zui_types::NodeId,
+        id: zui_render::types::NodeId,
     ) -> Result<(), LayoutError> {
         let e = self
             .editor

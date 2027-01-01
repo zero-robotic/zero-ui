@@ -8,14 +8,14 @@ mod tests;
 
 pub use glow;
 use std::{fmt, rc::Rc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::{ImageLimits, ImageResource, ImageSampling, Painter, Path};
-use zui_types::{Affine, Color, Extent, Size};
+use zui_render::paint::{ImageLimits, ImageResource, ImageSampling, Painter, Path};
+use zui_render::types::{Affine, Color, Extent, Size};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenGlError {
@@ -325,7 +325,7 @@ impl Widget for OpenGlWidget {
         }
         response
     }
-    fn lifecycle(&mut self, _: zui_types::NodeId, event: Lifecycle) {
+    fn lifecycle(&mut self, _: zui_render::types::NodeId, event: Lifecycle) {
         if event == Lifecycle::Unmounted {
             self.session = None;
             self.image = None;

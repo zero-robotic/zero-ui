@@ -1,12 +1,12 @@
 //! Layout builders own descriptions only; the runtime owns children and geometry.
 use alloc::vec::Vec;
-use zui_api::{
+use zui_core::api::{
     layout::{Align, Dimension, Edges, Justify, LayoutKind, LayoutStyle, Track},
     view::{Key, View, ViewSpec},
     widget::{Invalidation, PaintContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Point, Rect, Size};
 
 /// A box around zero or one child. Row/column/grid/stack builders use the same surface
 /// behavior, with different layout kinds. Backgrounds cover the border box.
@@ -152,8 +152,8 @@ pub fn grid(
 
 struct Surface(Option<Color>, Option<Color>, u16);
 impl Widget for Surface {
-    fn capabilities(&self) -> zui_api::widget::WidgetCapabilities {
-        zui_api::widget::WidgetCapabilities::STATIC
+    fn capabilities(&self) -> zui_core::api::widget::WidgetCapabilities {
+        zui_core::api::widget::WidgetCapabilities::STATIC
     }
 
     fn paint(&self, context: PaintContext, painter: &mut Painter<'_>) {

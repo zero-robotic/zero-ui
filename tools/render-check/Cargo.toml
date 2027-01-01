@@ -7,21 +7,17 @@ license.workspace = true
 publish = false
 
 [features]
-system-fonts = ["zui-text/system-fonts"]
+system-fonts = ["zui-desktop/system-fonts"]
 default = ["gpu", "cpu"]
 cpu = ["zui-render-vello/cpu"]
 gpu = ["zui-render-vello/gpu", "dep:pollster"]
 
 [dependencies]
 zui-extras = { workspace = true, features = ["dashboard"] }
-zui-types.workspace = true
-zui-paint.workspace = true
-zui-api.workspace = true
-zui-layout.workspace = true
+zui-render.workspace = true
 zui-core.workspace = true
-zui-text.workspace = true
+zui-desktop = { workspace = true, features = ["layout", "text"] }
 zui-widgets.workspace = true
-zui-theme.workspace = true
 zui-render-vello = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 png.workspace = true

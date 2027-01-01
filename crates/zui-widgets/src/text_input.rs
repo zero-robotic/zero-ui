@@ -7,6 +7,7 @@ mod draft_cache;
 mod mask;
 use crate::TextView;
 use crate::edit::{EditError, EditLimits, Movement, Selection, TextBuffer};
+use crate::theme::{ColorRole, Theme, TypeRole};
 use alloc::{
     string::{String, ToString},
     vec::Vec,
@@ -18,7 +19,7 @@ pub use draft::{TextInputDraft, TextInputDraftMemory};
 pub use draft_cache::{
     DraftCacheError, DraftCachePolicy, DraftCacheReport, DraftCacheUsage, TextInputDraftCache,
 };
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     clipboard::{Clipboard, ClipboardError, UnavailableClipboard},
     event::*,
@@ -33,9 +34,8 @@ use zui_api::{
         TextInputState, Widget,
     },
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Affine, Color, NodeId, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Affine, Color, NodeId, Point, Rect, Size};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TextInputError {
@@ -66,7 +66,7 @@ pub struct TextInputStyle {
     /// Additional logical inset inside layout padding.
     pub padding_x: u16,
     pub padding_y: u16,
-    pub metrics: zui_theme::ControlMetrics,
+    pub metrics: crate::theme::ControlMetrics,
 }
 impl TextInputStyle {
     pub fn from_theme(theme: &Theme) -> Self {
@@ -190,7 +190,7 @@ pub struct TextInput {
     properties: TextInputView,
     buffer: Result<TextBuffer, TextInputError>,
     prepared: Option<InteractiveTextLayout>,
-    hint: Option<zui_api::text::TextLayout>,
+    hint: Option<zui_core::api::text::TextLayout>,
     mask: Option<mask::Mask>,
     selection_rects: Vec<Rect>,
     preedit_rects: Vec<Rect>,

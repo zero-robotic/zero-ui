@@ -1,12 +1,12 @@
 use std::{cell::Cell, rc::Rc};
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_core::Tree;
-use zui_paint::Painter;
-use zui_types::{Color, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::Painter;
+use zui_render::types::{Color, Rect, Size};
 
 #[derive(Clone)]
 struct Counted {
@@ -68,7 +68,7 @@ fn clean_subtrees_skip_callbacks_and_global_invalidation_and_budgets_rebuild() {
         }))
     };
     let mut tree = Tree::from_view(make(false), Default::default()).unwrap();
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     tree.layout(&mut layout, Size::new(400.0, 100.0)).unwrap();
     let original = tree.scene().unwrap();
     assert_eq!(calls.get(), 51);
@@ -127,7 +127,7 @@ fn changing_owned_children_and_removing_nodes_cannot_reuse_old_content() {
         node(Color::rgb(40, 80, 120)).keyed(2u64),
     ]);
     let mut tree = Tree::from_view(root, Default::default()).unwrap();
-    let mut layout = zui_layout::TaffyLayout::default();
+    let mut layout = zui_desktop::layout::TaffyLayout::default();
     let viewport = Size::new(100.0, 50.0);
     tree.layout(&mut layout, viewport).unwrap();
     let original = tree.scene().unwrap();

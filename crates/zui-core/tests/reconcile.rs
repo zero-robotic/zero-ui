@@ -1,12 +1,12 @@
 use std::{cell::RefCell, rc::Rc};
-use zui_api::{
+use zui_core::api::{
     layout::*,
     view::{Key, View, ViewSpec},
     widget::*,
 };
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_paint::Painter;
-use zui_types::{Rect, Size};
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_render::paint::Painter;
+use zui_render::types::{Rect, Size};
 
 #[derive(Default)]
 struct Stats {

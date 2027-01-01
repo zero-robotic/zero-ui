@@ -67,7 +67,7 @@ WidgetHost 将模型、Tree、布局和文字服务组合为 Application。重�
 
 ## 事件、焦点与调度
 
-输入值由 zui-input 定义；zui-api 扩展控件事件、响应和服务契约。指针按逆绘制顺序命中，键盘/IME 路由到焦点节点。传播使用当前路径快照；`handled` 抑制默认行为，`stop_propagation` 停止后续接收者，两者独立。
+输入值由 zui_render::input 定义；zui_core::api 扩展控件事件、响应和服务契约。指针按逆绘制顺序命中，键盘/IME 路由到焦点节点。传播使用当前路径快照；`handled` 抑制默认行为，`stop_propagation` 停止后续接收者，两者独立。
 
 `WidgetAction` 是不透明载荷，core 只添加真实来源 NodeId，Host 再映射应用消息。业务动作按顺序执行，不因刷新合并而丢失。直接焦点/捕获通知只采纳失效，避免递归转移。
 
@@ -119,7 +119,7 @@ ExtentIndex 只处理数值、范围和逻辑索引，不创建节点，也不�
 
 ## 文字、输入法与剪贴板
 
-TextService 输出框架自有布局和交互几何；Parley/Fontique 留在 zui-text。布局只调用测量契约，paint 接收已定位字形，CPU/GPU 不分别排版。
+TextService 输出框架自有布局和交互几何；Parley/Fontique 留在 zui_desktop::text。布局只调用测量契约，paint 接收已定位字形，CPU/GPU 不分别排版。
 
 字体注册持有共享源数据及 face index，TTC 多面共享源；服务销毁不使已持有的布局/Scene 字体资源失效。system-fonts 是可选能力，ParleyText 的普通 Default/new 不因开启 feature 自动使用系统字体；Desktop 明确选择系统模式。Linux 系统字体需要 Fontconfig。
 
@@ -151,7 +151,7 @@ Clipboard 契约通过 EventServices 借用于单次事件，控件不保存引�
 
 ## 资源与绘制
 
-Painter/Scene 只描述公共图元、图片、字形和变换，不引用 Widget、Tree 或业务状态。第三方渲染类型留在各自的引擎适配层。内置引擎由 `zui::render` 选择，`zui-render` 和 `zui-app` 均不依赖具体引擎。Scene 命令不可变共享、写时复制，旧快照不被后续帧修改。
+Painter/Scene 只描述公共图元、图片、字形和变换，不引用 Widget、Tree 或业务状态。第三方渲染类型留在各自的引擎适配层。内置引擎由 `zui::render` 选择，`zui-render` 和 `zui-desktop` 均不依赖具体引擎。Scene 命令不可变共享、写时复制，旧快照不被后续帧修改。
 
 ImageResource 保存紧密、自上而下的预乘 RGBA8（sRGB 编码字节），长度为 width×height×4。from_rgba8 将直通 alpha 转预乘，透明像素 RGB 清零；from_premultiplied_rgba8 校验 RGB≤alpha。clone 保持 ImageId，重新创建相同像素产生新 ID。身份比较不扫描整张图。
 
@@ -221,10 +221,10 @@ cargo test -p zui-render-check --test rich_text_input --no-default-features --fe
 | 修改范围 | 首选回归位置 |
 | --- | --- |
 | 依赖与统一入口 | [依赖检查脚本](../tools/check-dependencies.py)、minimal 的 CPU-only / GPU-only 配置 |
-| 状态、后台任务与宿主 | [zui-state](../crates/zui-state)、[zui-app](../crates/zui-app)、widgets 的绑定页 |
+| 状态、后台任务与宿主 | [zui_core::state](../crates/zui-core/src/state)、[zui_desktop::app](../crates/zui-desktop/src/app)、widgets 的绑定页 |
 | 身份、焦点与托管子项 | [core 测试](../crates/zui-core/tests)、window-check/tests |
-| 布局与虚拟化 | [布局实现](../crates/zui-layout)、render-check 的 virtual_list / stack / scroll 用例 |
-| 文字和编辑 | [文字服务](../crates/zui-text)、[控件测试](../crates/zui-widgets/tests)、rich-editor |
+| 布局与虚拟化 | [布局实现](../crates/zui-desktop/src/layout)、render-check 的 virtual_list / stack / scroll 用例 |
+| 文字和编辑 | [文字服务](../crates/zui-desktop/src/text)、[控件测试](../crates/zui-widgets/tests)、rich-editor |
 | 图像、字形和区域重绘 | [离屏测试](../tools/render-check/tests) 中对应专项 |
 | 原生窗口、输入法、DPI | [窗口检查](../tools/window-check)、目标平台人工验收 |
 

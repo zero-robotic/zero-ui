@@ -7,14 +7,12 @@ license.workspace = true
 
 [features]
 default = []
-charts = ["dep:zui-api", "dep:zui-types", "dep:zui-paint", "dep:zui-theme"]
-dashboard = ["charts", "dep:zui-widgets"]
+charts = ["dep:zui-core", "dep:zui-render", "dep:zui-widgets"]
+dashboard = ["charts"]
 
 [dependencies]
-zui-api = { workspace = true, optional = true }
-zui-types = { workspace = true, optional = true }
-zui-paint = { workspace = true, optional = true }
-zui-theme = { workspace = true, optional = true }
+zui-core = { workspace = true, optional = true }
+zui-render = { workspace = true, optional = true }
 zui-widgets = { workspace = true, optional = true }
 
 [lints]

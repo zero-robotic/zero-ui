@@ -1,14 +1,14 @@
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{NumericRange, SliderChanged, SliderView};
 struct Fixture {
     view: SliderView,
@@ -45,7 +45,7 @@ impl Fixture {
             .unwrap();
         self.prepare()
     }
-    fn input(&mut self, input: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, input: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(input).unwrap()
     }
@@ -77,7 +77,7 @@ fn key(key: Key) -> InputEvent {
         modifiers: Default::default(),
     })
 }
-fn requested(result: zui_core::DispatchResult) -> f64 {
+fn requested(result: zui_core::tree::DispatchResult) -> f64 {
     assert_eq!(result.actions.len(), 1);
     assert_eq!(result.actions[0].action.id, ActionId(4));
     result.actions[0]

@@ -1,13 +1,13 @@
 use std::{cell::RefCell, rc::Rc};
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{LayoutBox, LayoutEngine, LayoutError, LayoutKind, LayoutStyle, LayoutTree},
     view::{View, ViewSpec},
     widget::{Invalidation, Lifecycle, PaintContext, Widget},
 };
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_paint::Painter;
-use zui_types::{NodeId, Point, Rect, Size};
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_render::paint::Painter;
+use zui_render::types::{NodeId, Point, Rect, Size};
 
 #[derive(Clone, Debug)]
 enum Record {
@@ -485,7 +485,7 @@ fn keyed_reordering_preserves_focus_and_capture_until_explicit_cancellation() {
 
 #[test]
 fn event_geometry_is_local_for_each_receiver_before_first_frame() {
-    use zui_api::layout::Edges;
+    use zui_core::api::layout::Edges;
     let log = Log::default();
     let mut view = description(&log, true);
     view.style.padding = Edges::all(2.0);
@@ -548,7 +548,7 @@ fn event_geometry_is_local_for_each_receiver_before_first_frame() {
 
 #[test]
 fn event_geometry_and_paint_share_padding_clamping_after_relayout() {
-    use zui_api::layout::Edges;
+    use zui_core::api::layout::Edges;
     struct GeometryProbe {
         events: Rc<RefCell<Vec<EventGeometry>>>,
         paints: Rc<RefCell<Vec<PaintContext>>>,
@@ -601,7 +601,7 @@ fn event_geometry_and_paint_share_padding_clamping_after_relayout() {
 
 #[test]
 fn text_input_capability_uses_focus_transforms_clips_and_validated_geometry() {
-    use zui_api::{layout::Edges, widget::TextInputState};
+    use zui_core::api::{layout::Edges, widget::TextInputState};
     #[derive(Clone)]
     struct ImeProbe {
         area: Rect,
@@ -840,8 +840,8 @@ impl Widget for Navigator {
         FocusNavigationResponse {
             handled: self.intercept_entry,
             actions: if self.intercept_entry {
-                vec![zui_api::action::WidgetAction::new(
-                    zui_api::action::ActionId(43),
+                vec![zui_core::api::action::WidgetAction::new(
+                    zui_core::api::action::ActionId(43),
                     entry.reverse,
                 )]
             } else {
@@ -860,8 +860,8 @@ impl Widget for Navigator {
                 Invalidation::None
             },
             actions: if self.intercept {
-                vec![zui_api::action::WidgetAction::new(
-                    zui_api::action::ActionId(42),
+                vec![zui_core::api::action::WidgetAction::new(
+                    zui_core::api::action::ActionId(42),
                     navigation.reverse,
                 )]
             } else {

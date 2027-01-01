@@ -1,23 +1,23 @@
 use std::sync::Arc;
 use std::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, LayoutStyle},
     view::View,
 };
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::types::{Point, Rect, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::*;
 
 mod support;
 use support::text;
 
-fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText) {
     support::layout(tree, text, Size::new(320.0, 240.0));
 }
-fn key(tree: &mut Tree, key: Key) -> zui_core::DispatchResult {
+fn key(tree: &mut Tree, key: Key) -> zui_core::tree::DispatchResult {
     support::key(tree, key, Modifiers::default())
 }
 fn button(f: &[String], label: &str) -> View {
@@ -326,16 +326,18 @@ fn placeholder_readonly_and_validation_state_survive_updates() {
         scene
             .commands()
             .iter()
-            .any(|c| matches!(c, zui_paint::Command::Glyphs { .. }))
+            .any(|c| matches!(c, zui_render::paint::Command::Glyphs { .. }))
     );
     assert!(
         key(&mut tree, Key::Character("x".into()))
             .actions
             .is_empty()
     );
-    tree.update_widget::<TextInput>(tree.root(), zui_api::widget::Invalidation::None, |w| {
-        assert_eq!(w.text(), Some(""))
-    })
+    tree.update_widget::<TextInput>(
+        tree.root(),
+        zui_core::api::widget::Invalidation::None,
+        |w| assert_eq!(w.text(), Some("")),
+    )
     .unwrap();
     input.read_only = false;
     input.invalid = true;
@@ -344,14 +346,14 @@ fn placeholder_readonly_and_validation_state_survive_updates() {
     assert!(key(&mut tree,Key::Character("x".into())).actions.iter().any(|a|matches!(a.action.payload::<TextInputEvent>(),Some(TextInputEvent::Changed(s)) if s=="x")));
 }
 
-fn verify_popup_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
-    use zui_types::{Color, Extent};
+fn verify_popup_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+    use zui_render::types::{Color, Extent};
     let mut popup = PopupView::new(PopupPlacement::Center, Size::new(120.0, 80.0), ActionId(1));
     popup.backdrop = Color::rgba(0, 0, 0, 128);
     let content = stack([]).background(Color::rgb(0, 255, 0)).build();
     let mut tree = Tree::from_view(popup.build(content), Default::default()).unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(320.0, 240.0),
     )
     .unwrap();
@@ -359,7 +361,7 @@ fn verify_popup_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_paint::Frame {
+                zui_render::paint::Frame {
                     extent: Extent::new(320 * scale, 240 * scale),
                     scale: scale as f64,
                     background: Color::rgb(0, 0, 255),
@@ -428,17 +430,24 @@ fn password_masks_graphemes_preserves_navigation_and_blocks_copy_cut() {
     let masked = tree.scene().unwrap();
     key(&mut tree, Key::End);
     key(&mut tree, Key::ArrowLeft);
-    tree.update_widget::<TextInput>(tree.root(), zui_api::widget::Invalidation::None, |w| {
-        assert_eq!(w.text(), Some(secret));
-        assert_eq!(w.selection().unwrap().focus, "中e\u{301}".len());
-    })
+    tree.update_widget::<TextInput>(
+        tree.root(),
+        zui_core::api::widget::Invalidation::None,
+        |w| {
+            assert_eq!(w.text(), Some(secret));
+            assert_eq!(w.selection().unwrap().focus, "中e\u{301}".len());
+        },
+    )
     .unwrap();
     struct NeverCopy;
-    impl zui_api::clipboard::Clipboard for NeverCopy {
-        fn read_text(&mut self, _: usize) -> Result<String, zui_api::clipboard::ClipboardError> {
+    impl zui_core::api::clipboard::Clipboard for NeverCopy {
+        fn read_text(
+            &mut self,
+            _: usize,
+        ) -> Result<String, zui_core::api::clipboard::ClipboardError> {
             Ok("新".into())
         }
-        fn write_text(&mut self, _: &str) -> Result<(), zui_api::clipboard::ClipboardError> {
+        fn write_text(&mut self, _: &str) -> Result<(), zui_core::api::clipboard::ClipboardError> {
             panic!("password must not reach clipboard")
         }
     }
@@ -460,9 +469,11 @@ fn password_masks_graphemes_preserves_navigation_and_blocks_copy_cut() {
         )
         .unwrap();
     }
-    tree.update_widget::<TextInput>(tree.root(), zui_api::widget::Invalidation::None, |w| {
-        assert_eq!(w.text(), Some(secret))
-    })
+    tree.update_widget::<TextInput>(
+        tree.root(),
+        zui_core::api::widget::Invalidation::None,
+        |w| assert_eq!(w.text(), Some(secret)),
+    )
     .unwrap();
     input.password = false;
     tree.reconcile(View::new(input)).unwrap();
@@ -598,7 +609,7 @@ fn small_dialog_reveals_initial_action_without_waiting_for_more_input() {
     .build();
     let mut tree = Tree::from_view(view, Default::default()).unwrap();
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(320.0, 120.0),
     )
@@ -692,9 +703,9 @@ fn changing_dialog_result_cancels_an_armed_button_without_losing_focus() {
 
 #[test]
 fn dropdown_and_menu_icons_do_not_require_symbol_font_glyphs() {
-    let mut text = zui_text::ParleyText::new_with_policy(
+    let mut text = zui_desktop::text::ParleyText::new_with_policy(
         Default::default(),
-        zui_text::MissingGlyphPolicy::Reject,
+        zui_desktop::text::MissingGlyphPolicy::Reject,
     );
     let families = text
         .register_font(Arc::from(
@@ -723,15 +734,19 @@ fn dropdown_and_menu_icons_do_not_require_symbol_font_glyphs() {
             scene
                 .commands()
                 .iter()
-                .any(|command| matches!(command, zui_paint::Command::Stroke { .. }))
+                .any(|command| matches!(command, zui_render::paint::Command::Stroke { .. }))
         );
     }
 }
 
 #[test]
 fn dialog_title_and_close_button_are_independent_and_dismiss_without_accepting() {
-    fn find(tree: &Tree, id: zui_types::NodeId, key: &str) -> Option<zui_types::NodeId> {
-        if tree.key(id).unwrap() == Some(&zui_api::view::Key::from(key)) {
+    fn find(
+        tree: &Tree,
+        id: zui_render::types::NodeId,
+        key: &str,
+    ) -> Option<zui_render::types::NodeId> {
+        if tree.key(id).unwrap() == Some(&zui_core::api::view::Key::from(key)) {
             return Some(id);
         }
         tree.children(id)

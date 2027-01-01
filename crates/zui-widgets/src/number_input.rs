@@ -1,16 +1,16 @@
 //! Numeric editor: transient text stays local; only valid submissions change the model.
+use crate::theme::Theme;
 use crate::{NumericRange, TextInput, TextInputEvent, TextInputView};
 use alloc::{format, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::LayoutError,
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::Painter;
-use zui_theme::Theme;
-use zui_types::Size;
+use zui_render::paint::Painter;
+use zui_render::types::Size;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NumberChanged {
     pub value: f64,
@@ -81,7 +81,7 @@ impl ViewSpec for NumberInputView {
     }
 }
 impl NumberInput {
-    fn valid(&self, id: zui_types::NodeId) -> Result<(), LayoutError> {
+    fn valid(&self, id: zui_render::types::NodeId) -> Result<(), LayoutError> {
         if !self.properties.range.contains(self.properties.value) || self.properties.precision > 12
         {
             Err(LayoutError::InvalidStyle(id))
@@ -215,7 +215,7 @@ impl Widget for NumberInput {
             c,
             e,
             &mut EventServices {
-                clipboard: &mut zui_api::clipboard::UnavailableClipboard,
+                clipboard: &mut zui_core::api::clipboard::UnavailableClipboard,
             },
         )
     }

@@ -30,61 +30,41 @@ flowchart TD
 
 业务确认值由应用持有，悬停、按压和编辑草稿等临时交互状态由控件持有，节点身份、焦点和捕获由 `Tree` 管理。应用回调通过 `ViewContext` 读取节点与已提交的几何。身份复用、失效传播和事件顺序的细节见[内部机制](internals.md#runtime)。
 
-## 入口、宿主与控件
+## 10 个框架 crate
 
 | Crate | 职责与主要模块 |
 | --- | --- |
-| [`zui`](../crates/zui/src/lib.rs) | 面向业务应用的公开入口。通过显式清单导出应用契约、控件、主题和绘制接口。`desktop` 负责默认桌面装配、字体注册和启动。 |
-| [`zui-app`](../crates/zui-app/src/lib.rs) | 连接模型、控件树、服务与窗口。`widget` 实现 `WidgetHost`；`reactive` 处理状态绑定、局部刷新和后台结果；`context` 提供只读查询；`wake` 和 `ime` 处理定时和输入法，窗口驱动调用注入的 `Presenter` 提交帧；`clipboard` 和 `refresh` 提供桌面剪贴板和刷新计时。 |
-| [`zui-core`](../crates/zui-core/src/lib.rs) | 保留式控件树的运行时。`tree`、`reconcile` 管理节点与生命周期；`event`、`focus`、`reveal` 处理输入路由和焦点显露；`geometry`、`presentation`、`paint_cache` 管理布局提交、坐标快照和场景缓存；`animation` 推进控件定时。 |
-| [`zui-state`](../crates/zui-state/src/lib.rs) | 提供作用域、属性、派生值和读取依赖追踪。状态与订阅具有明确的生命周期，由上层应用装配使用。 |
-| [`zui-widgets`](../crates/zui-widgets/src/lib.rs) | 实现布局容器、表单、菜单与弹层、列表、树、数据表格、纯文本和富文本等标准控件。`edit`、`rich_edit` 负责编辑数据与操作，`virtualization` 负责尺寸索引与可见范围，`appearance` 集中解析常见控件外观。 |
-| [`zui-extras`](../crates/zui-extras/src/lib.rs) | 可选业务组件。`charts` 提供趋势图及历史序列，`dashboard` 提供指标卡与面板组合。采样、网络和刷新策略由应用决定。 |
-
-## 基础类型与公共契约
-
-| Crate | 职责与主要模块 |
-| --- | --- |
-| [`zui-types`](../crates/zui-types/src/lib.rs) | 基础值类型，包括点、尺寸、矩形、仿射变换、像素尺寸、颜色和节点 ID。 |
-| [`zui-input`](../crates/zui-input/src/lib.rs) | 统一描述键盘、指针、滚轮、触摸和 IME 输入，供平台和控件共同使用。 |
-| [`zui-api`](../crates/zui-api/src/lib.rs) | 定义 `View`、`Widget`、动作、事件、布局、文字和剪贴板契约，是标准控件、自定义控件与运行时之间的接口。 |
-| [`zui-theme`](../crates/zui-theme/src/lib.rs) | 提供语义颜色、排版角色、间距和控件度量，供控件构建样式时使用。 |
-| [`zui-paint`](../crates/zui-paint/src/lib.rs) | 定义 `Painter`、`Scene`、路径、图片和字形资源，以及帧、像素缓冲和离屏渲染契约。 |
-| [`zui-platform`](../crates/zui-platform/src/lib.rs) | 定义窗口配置、窗口事件、尺寸与 DPI、原生窗口、唤醒和像素呈现契约。 |
-
-## 布局、文字、渲染与窗口适配
-
-| Crate | 职责与主要模块 |
-| --- | --- |
-| [`zui-layout`](../crates/zui-layout/src/lib.rs) | 把公共布局契约适配到 Taffy，计算 Flex、Grid 等布局，维护计算缓存并在校验后提交几何。 |
-| [`zui-text`](../crates/zui-text/src/lib.rs) | 通过 Parley 实现文字测量、整形和排版，提供光标、选区与命中几何，管理字体、系统字体来源和富文本段落缓存。 |
-| [`zui-image`](../crates/zui-image/src/lib.rs) | 将受预算限制的 PNG 字节解码为公共图片资源。`worker` 特性提供有界后台解码。 |
-| [`zui-render`](../crates/zui-render/src/lib.rs) | 定义窗口渲染接口 `RendererFactory`、`Presenter` 和呈现结果 `Presentation`。仅依赖 `zui-paint` 和 `zui-platform`。 |
+| [`zui`](../crates/zui/src/lib.rs) | 应用入口，导出控件和公共接口，按特性装配桌面服务与绘制引擎。 |
+| [`zui-render`](../crates/zui-render/src/lib.rs) | `types` 和 `input` 定义基础值和输入事件。`paint` 提供 Painter、Scene、资源和离屏接口。`platform` 定义窗口契约，`renderer` 定义 RendererFactory、Presenter 和 Presentation。 |
+| [`zui-core`](../crates/zui-core/src/lib.rs) | `api` 定义 View、Widget、事件、布局和文字服务契约。`tree` 管理节点、焦点、输入分发、动画和绘制缓存。可选的 `state` 管理作用域、属性和订阅。 |
+| [`zui-desktop`](../crates/zui-desktop/src/lib.rs) | `app` 通过 WidgetHost 连接模型、控件树和呈现器。`window` 用 winit 驱动窗口与事件循环。`layout` 用 Taffy 计算布局，`text` 用 Parley 排版。 |
+| [`zui-widgets`](../crates/zui-widgets/src/lib.rs) | 容器、表单、菜单、列表、树、表格和编辑控件。`theme` 提供语义颜色、排版角色、间距和尺寸。 |
+| [`zui-extras`](../crates/zui-extras/src/lib.rs) | `charts` 通过控件主题绘制趋势图，`dashboard` 提供指标卡与面板组合。 |
+| [`zui-image`](../crates/zui-image/src/lib.rs) | 在资源限制内解码 PNG，可通过 `worker` 后台解码。 |
 | [`zui-render-vello`](../crates/zui-render-vello/src/lib.rs) | `common` 处理绘制指令、位图字形和重绘区域。`cpu` 和 `gpu` 分别实现软件光栅化和 GPU 绘制，可独立编译。`presenter` 将保留缓冲或 GPU 表面接入窗口。 |
 | [`zui-render-skia`](../crates/zui-render-skia/src/lib.rs) | CPU 通过 `OffscreenRenderer` 输出 RGBA8 缓冲，窗口通过 `Software` 提交像素。Metal 和 OpenGL 通过 `RendererFactory` 创建原生窗口呈现器。 |
-| [`zui-backend-winit`](../crates/zui-backend-winit/src/lib.rs) | 用 winit 实现桌面事件循环、窗口生命周期、原生输入和唤醒；软件呈现通过 softbuffer 提交 CPU 像素。 |
 | [`zui-opengl`](../crates/zui-opengl/src/lib.rs) | 独立的可选桌面扩展。管理 OpenGL 控件的上下文和离屏帧缓冲，把回读结果转换为公共图片资源，再交给 ZUI 正常合成。 |
 
 ## 桌面装配与功能开关
 
-[桌面装配入口](../crates/zui/src/render/builtin.rs)根据 Cargo 特性公开可用的 `Renderer` 选项，并为每次窗口连接创建呈现器。应用也能用 `.renderer(factory)` 注入自己的实现。下图的箭头表示依赖方向。
+[桌面装配入口](../crates/zui/src/render/builtin.rs)根据 Cargo 特性公开可用的 `Renderer` 选项，并为每次窗口连接创建呈现器。应用也能用 `.renderer(factory)` 注入自己的实现。下图展示主要依赖方向，省略扩展组件和部分直接依赖。
 
 ```mermaid
 flowchart TD
-    ZUI["zui · 选择引擎"] --> App["zui-app · 窗口驱动"]
+    ZUI["zui"] --> Desktop["zui-desktop"]
+    ZUI --> Widgets["zui-widgets"]
+    Desktop --> Core["zui-core"]
+    Widgets --> Core
+    Core --> Render["zui-render"]
+    Desktop --> Render
+    Widgets --> Render
     ZUI --> Vello["zui-render-vello"]
     ZUI --> Skia["zui-render-skia"]
-    ZUI --> SW["zui::render::Software"]
-    App --> Contract["zui-render · 窗口渲染接口"]
-    Vello --> Contract
-    SW --> Contract
-    SW --> Paint["zui-paint · Scene 和 OffscreenRenderer"]
-    Contract --> Paint
-    Skia --> Paint
-    Skia -.-> Contract
-    Vello --> Paint
+    Vello --> Render
+    Skia --> Render
 ```
 
+- **底层特性。** `zui-desktop` 的 `runtime` 启用应用宿主、窗口和 `zui-core/state`。单独启用 `layout` 或 `text` 可在离屏环境使用对应服务，无需 winit。禁用 `state` 时，`zui-core` 可与 `zui-render`、`zui-widgets`、`zui-extras` 一起用于 `no_std` 编译。
 - **默认入口。** `zui` 默认启用 GPU 和系统字体。只需软件渲染时，关闭默认特性并启用 `cpu` 或 `skia`；如需系统字体或原生纯文本剪贴板，再加上对应特性。
 - **可选能力。** `clipboard` 由默认桌面装配注入原生纯文本剪贴板，`clipboard-wayland` 增加 Wayland 支持。图表、大屏和业务侧 PNG 解码通过 `charts`、`dashboard` 和 `image` 导出。渲染器仍使用 PNG 解码部分位图字形。
 - **扩展边界。** 自定义控件可以通过 `zui::api` 和 `zui::paint` 实现。替换布局、文字或窗口适配器时，显式依赖对应底层 crate。可移植模块的编译检查与嵌入式整机适配分开验收。

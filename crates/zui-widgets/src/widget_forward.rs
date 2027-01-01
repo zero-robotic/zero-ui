@@ -12,20 +12,20 @@ macro_rules! forward_widget_basics {
         }
         fn measure(
             &mut self,
-            context: zui_api::widget::MeasureContext,
-        ) -> Result<zui_types::Size, zui_api::layout::LayoutError> {
+            context: zui_core::api::widget::MeasureContext,
+        ) -> Result<zui_render::types::Size, zui_core::api::layout::LayoutError> {
             self.$field.measure(context)
         }
         fn prepare(
             &mut self,
-            context: zui_api::widget::PrepareContext,
-        ) -> Result<(), zui_api::layout::LayoutError> {
+            context: zui_core::api::widget::PrepareContext,
+        ) -> Result<(), zui_core::api::layout::LayoutError> {
             self.$field.prepare(context)
         }
         fn paint(
             &self,
-            context: zui_api::widget::PaintContext,
-            painter: &mut zui_paint::Painter<'_>,
+            context: zui_core::api::widget::PaintContext,
+            painter: &mut zui_render::paint::Painter<'_>,
         ) {
             self.$field.paint(context, painter)
         }

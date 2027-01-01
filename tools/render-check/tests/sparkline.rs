@@ -1,12 +1,12 @@
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
 use zui_extras::charts::{ChartRange, SparklineSeries, SparklineView};
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Size};
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Size};
+use zui_widgets::theme::Theme;
 fn description(view: &SparklineView) -> View {
     View::new(view.clone()).styled(LayoutStyle {
         width: Dimension::Length(120.0),
@@ -23,9 +23,9 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     view.range = Some(ChartRange::new(0.0, 1.0).unwrap());
     view.style.line = Color::rgb(255, 0, 0);
     view.style.area = None;
-    let mut tree = zui_core::Tree::from_view(description(&view), Default::default()).unwrap();
+    let mut tree = zui_core::tree::Tree::from_view(description(&view), Default::default()).unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(120.0, 60.0),
     )
     .unwrap();
@@ -104,7 +104,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     tree.reconcile(description(&view)).unwrap();
     assert!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(120.0, 60.0)
         )
         .is_err()
@@ -113,7 +113,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
     tree.reconcile(description(&view)).unwrap();
     assert!(
         tree.layout(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             Size::new(120.0, 60.0)
         )
         .is_ok()
@@ -143,9 +143,9 @@ fn bounded_history_snapshots_update_plot_without_changing_old_frames() {
     view.range = Some(ChartRange::new(0.0, 1.0).unwrap());
     view.style.line = Color::rgb(255, 0, 0);
     view.style.area = None;
-    let mut tree = zui_core::Tree::from_view(description(&view), Default::default()).unwrap();
+    let mut tree = zui_core::tree::Tree::from_view(description(&view), Default::default()).unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(120.0, 60.0),
     )
     .unwrap();
@@ -161,7 +161,7 @@ fn bounded_history_snapshots_update_plot_without_changing_old_frames() {
     tree.reconcile(description(&view)).unwrap();
     assert_eq!(tree.invalidation(), Invalidation::Paint);
     let after = renderer.render(&tree.scene().unwrap(), frame).unwrap();
-    let at = |pixels: &zui_paint::PixelBuffer, y| {
+    let at = |pixels: &zui_render::paint::PixelBuffer, y| {
         let offset = y * pixels.stride() + 60 * 4;
         pixels.pixels()[offset..offset + 4].to_vec()
     };

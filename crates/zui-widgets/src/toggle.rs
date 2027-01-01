@@ -1,14 +1,14 @@
 //! A controlled two-state button using the ordinary button's interaction engine.
+use crate::theme::{ColorRole, Theme};
 use crate::{Button, ButtonActivated, ButtonColors, ButtonStyle, ButtonView};
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::{EventContext, EventResponse, WidgetEvent},
     text::TextStyle,
     view::ViewSpec,
     widget::{Invalidation, Widget},
 };
-use zui_theme::{ColorRole, Theme};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToggleChanged {
     pub selected: bool,

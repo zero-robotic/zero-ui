@@ -1,17 +1,17 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_text::ParleyText;
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{TextInput, TextInputEvent, TextInputView};
 struct Fixture {
     tree: Tree,
@@ -57,15 +57,15 @@ impl Fixture {
             .unwrap();
         self.prepare()
     }
-    fn input(&mut self, event: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, event: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(event).unwrap()
     }
     fn clipboard_input(
         &mut self,
         event: InputEvent,
-        clipboard: &mut dyn zui_api::clipboard::Clipboard,
-    ) -> zui_core::DispatchResult {
+        clipboard: &mut dyn zui_core::api::clipboard::Clipboard,
+    ) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree
             .dispatch_input_with_services(event, &mut EventServices { clipboard })
@@ -127,7 +127,7 @@ fn mouse(pressed: bool, x: f64) -> InputEvent {
         position: Some(Point::new(x, 24.0)),
     }
 }
-fn changed(result: zui_core::DispatchResult) -> String {
+fn changed(result: zui_core::tree::DispatchResult) -> String {
     assert_eq!(result.actions.len(), 1);
     assert_eq!(result.actions[0].action.id, ActionId(5));
     match result.actions[0]
@@ -563,12 +563,12 @@ struct TestClipboard {
     fail_write: bool,
     fail_read: bool,
 }
-impl zui_api::clipboard::Clipboard for TestClipboard {
+impl zui_core::api::clipboard::Clipboard for TestClipboard {
     fn read_text(
         &mut self,
         max_bytes: usize,
-    ) -> Result<String, zui_api::clipboard::ClipboardError> {
-        use zui_api::clipboard::ClipboardError;
+    ) -> Result<String, zui_core::api::clipboard::ClipboardError> {
+        use zui_core::api::clipboard::ClipboardError;
         self.reads += 1;
         if self.fail_read {
             return Err(ClipboardError::ReadFailed);
@@ -578,10 +578,10 @@ impl zui_api::clipboard::Clipboard for TestClipboard {
         }
         Ok(self.text.clone())
     }
-    fn write_text(&mut self, text: &str) -> Result<(), zui_api::clipboard::ClipboardError> {
+    fn write_text(&mut self, text: &str) -> Result<(), zui_core::api::clipboard::ClipboardError> {
         self.writes += 1;
         if self.fail_write {
-            return Err(zui_api::clipboard::ClipboardError::WriteFailed);
+            return Err(zui_core::api::clipboard::ClipboardError::WriteFailed);
         }
         self.text = text.into();
         Ok(())
@@ -605,7 +605,9 @@ fn clipboard_copy_cut_paste_are_undoable_and_failed_cut_preserves_selection() {
     assert!(matches!(
         result.actions[0].action.payload::<TextInputEvent>(),
         Some(TextInputEvent::Rejected(
-            zui_widgets::TextInputError::Clipboard(zui_api::clipboard::ClipboardError::WriteFailed)
+            zui_widgets::TextInputError::Clipboard(
+                zui_core::api::clipboard::ClipboardError::WriteFailed
+            )
         ))
     ));
     assert_eq!(f.state(), before);
@@ -699,7 +701,9 @@ fn clipboard_limits_read_only_repeat_and_composition_prevent_unwanted_io_or_edit
     assert!(matches!(
         result.actions[0].action.payload::<TextInputEvent>(),
         Some(TextInputEvent::Rejected(
-            zui_widgets::TextInputError::Clipboard(zui_api::clipboard::ClipboardError::Unavailable)
+            zui_widgets::TextInputError::Clipboard(
+                zui_core::api::clipboard::ClipboardError::Unavailable
+            )
         ))
     ));
 }
@@ -827,7 +831,7 @@ fn retained_draft_restores_committed_selection_and_history_but_not_ime_or_focus(
 
 #[test]
 fn draft_exclusive_attachment_retries_and_external_reset_wins_over_saved_history() {
-    use zui_api::view::ViewSpec;
+    use zui_core::api::view::ViewSpec;
     let draft = zui_widgets::TextInputDraft::new();
     let view = TextInputView::themed(&Theme::dark(), "initial", vec![], ActionId(1))
         .with_draft(draft.clone());
@@ -1054,7 +1058,7 @@ fn bounded_draft_cache_maintains_idle_payload_in_access_order_without_changing_h
 
 #[test]
 fn draft_cache_entry_limits_and_active_protection_are_explicit_and_retryable() {
-    use zui_api::view::ViewSpec;
+    use zui_core::api::view::ViewSpec;
     use zui_widgets::{DraftCacheError, DraftCachePolicy, TextInputDraftCache};
     let mut cache = TextInputDraftCache::new(1);
     assert_eq!(cache.max_entries(), 1);

@@ -1,7 +1,7 @@
-use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
 #[cfg(feature = "cpu")]
-use zui_types::Rect;
-use zui_types::{Color, Extent};
+use zui_render::types::Rect;
+use zui_render::types::{Color, Extent};
 
 fn frame() -> Frame {
     Frame {
@@ -44,7 +44,8 @@ fn assert_scene(renderer: &mut impl OffscreenRenderer) {
 
 fn assert_layout_scene(renderer: &mut impl OffscreenRenderer) {
     for scale in [1.0, 2.0] {
-        let scene = zui_render_check::layout_preview(zui_types::Size::new(640.0, 360.0)).unwrap();
+        let scene =
+            zui_render_check::layout_preview(zui_render::types::Size::new(640.0, 360.0)).unwrap();
         let pixels = renderer
             .render(
                 &scene,

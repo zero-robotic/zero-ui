@@ -1,4 +1,4 @@
-use zui_api::text::*;
+use zui_core::api::text::*;
 use zui_widgets::{edit::EditLimits, rich_edit::*};
 fn editor(text: &str) -> RichEditor {
     RichEditor::new(RichText::plain(text), 10, EditLimits::default()).unwrap()
@@ -210,7 +210,7 @@ fn multi_operation_transaction_publishes_sequential_maps_and_single_undo() {
 #[test]
 fn custom_clipboard_roundtrip_preserves_style_and_plain_adapter_falls_back() {
     use std::rc::Rc;
-    use zui_api::clipboard::*;
+    use zui_core::api::clipboard::*;
     struct Memory(Vec<ClipboardData>);
     impl Clipboard for Memory {
         fn read_text(&mut self, _: usize) -> Result<String, ClipboardError> {
@@ -345,8 +345,8 @@ fn paragraph_split_merge_format_and_undo_restore_attributes() {
 
 #[test]
 fn inline_objects_shift_delete_copy_and_undo_with_text() {
-    let image = zui_paint::ImageResource::from_rgba8(
-        zui_types::Extent::new(1, 1),
+    let image = zui_render::paint::ImageResource::from_rgba8(
+        zui_render::types::Extent::new(1, 1),
         vec![255, 0, 0, 255],
         Default::default(),
     )
@@ -354,7 +354,7 @@ fn inline_objects_shift_delete_copy_and_undo_with_text() {
     let object = InlineObject {
         byte_index: 1,
         image,
-        size: zui_types::Size::new(30.0, 20.0),
+        size: zui_render::types::Size::new(30.0, 20.0),
         baseline: 16.0,
     };
     assert!(

@@ -1,8 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
-use zui_api::{layout::*, widget::*};
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_paint::{Command, Painter};
-use zui_types::{Color, Point, Rect, Size};
+use zui_core::api::{layout::*, widget::*};
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_render::paint::{Command, Painter};
+use zui_render::types::{Color, Point, Rect, Size};
 
 type Log = Rc<RefCell<Vec<(NodeId, Lifecycle)>>>;
 struct Custom {

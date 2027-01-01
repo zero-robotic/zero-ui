@@ -1,6 +1,8 @@
 use std::sync::Arc;
-use zui_paint::{ImageLimits, ImageResource, ImageSampling, RenderError, RenderLimits, Scene};
-use zui_types::{Affine, Extent};
+use zui_render::paint::{
+    ImageLimits, ImageResource, ImageSampling, RenderError, RenderLimits, Scene,
+};
+use zui_render::types::{Affine, Extent};
 fn image() -> ImageResource {
     ImageResource::from_rgba8(
         Extent::new(2, 1),
@@ -51,9 +53,9 @@ fn scene_budget_counts_unique_resources_and_rejects_invalid_transforms() {
         Err(RenderError::InvalidGeometry)
     ));
 }
-fn verify_images(renderer: &mut impl zui_paint::OffscreenRenderer) {
-    use zui_paint::{Frame, Path};
-    use zui_types::{Color, Rect};
+fn verify_images(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
+    use zui_render::paint::{Frame, Path};
+    use zui_render::types::{Color, Rect};
     for scale in [1, 2] {
         let frame = Frame {
             extent: Extent::new(12 * scale, 8 * scale),
@@ -119,9 +121,11 @@ fn verify_images(renderer: &mut impl zui_paint::OffscreenRenderer) {
     }
 }
 
-fn verify_bilinear(renderer: &mut impl zui_paint::OffscreenRenderer) -> (Scene, zui_paint::Frame) {
-    use zui_paint::Frame;
-    use zui_types::Color;
+fn verify_bilinear(
+    renderer: &mut impl zui_render::paint::OffscreenRenderer,
+) -> (Scene, zui_render::paint::Frame) {
+    use zui_render::paint::Frame;
+    use zui_render::types::Color;
     let source = ImageResource::from_rgba8(
         Extent::new(2, 1),
         vec![255, 0, 0, 255, 0, 0, 255, 255],
@@ -151,7 +155,7 @@ fn verify_bilinear(renderer: &mut impl zui_paint::OffscreenRenderer) -> (Scene, 
 #[cfg(feature = "cpu")]
 #[test]
 fn bilinear_sampling_interpolates_and_budget_failure_leaves_target_untouched() {
-    use zui_paint::PixelBuffer;
+    use zui_render::paint::PixelBuffer;
     let (scene, frame) = verify_bilinear(&mut zui_render_vello::CpuRenderer::default());
     let mut target = PixelBuffer::new(frame.extent, RenderLimits::default()).unwrap();
     target.pixels_mut().fill(17);
@@ -176,7 +180,7 @@ fn images_render_scaled_clipped_transparent_and_clear_between_frames_cpu() {
 #[test]
 #[ignore = "requires a real GPU adapter; explicitly run --ignored"]
 fn images_render_scaled_clipped_transparent_and_clear_between_frames_gpu() {
-    use zui_paint::{Frame, OffscreenRenderer};
+    use zui_render::paint::{Frame, OffscreenRenderer};
     let mut renderer =
         pollster::block_on(zui_render_vello::GpuRenderer::new(Default::default())).unwrap();
     verify_images(&mut renderer);
@@ -196,7 +200,7 @@ fn images_render_scaled_clipped_transparent_and_clear_between_frames_gpu() {
     let frame = Frame {
         extent: Extent::new(8, 8),
         scale: 1.0,
-        background: zui_types::Color::BLACK,
+        background: zui_render::types::Color::BLACK,
     };
     assert!(matches!(
         renderer.render(&scene, frame),

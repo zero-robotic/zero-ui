@@ -1,9 +1,9 @@
 //! Public containers -> persistent runtime -> injected layout -> Scene -> either renderer.
-use zui_api::layout::*;
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::Scene;
-use zui_types::{Color, Size};
+use zui_core::api::layout::*;
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_render::paint::Scene;
+use zui_render::types::{Color, Size};
 use zui_widgets::{Container, grid, row};
 
 pub fn layout_preview(viewport: Size) -> Result<Scene, TreeError> {

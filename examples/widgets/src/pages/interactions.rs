@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn tab_selection_reorder_and_close_use_the_same_mounted_route() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -306,7 +306,7 @@ mod tests {
             routes.view(&Theme::dark(), &families, |ui| model.view(ui))
         };
         let mut tree =
-            zui_core::Tree::from_view(describe(&routes, &model), Default::default()).unwrap();
+            zui_core::tree::Tree::from_view(describe(&routes, &model), Default::default()).unwrap();
         routes.commit();
         let mut nodes = vec![tree.root()];
         let tabs = loop {
@@ -340,7 +340,7 @@ mod tests {
             ),
         ] {
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(1100.0, 800.0),
             )
@@ -359,7 +359,7 @@ mod tests {
             assert_eq!(actions.len(), 1);
             model.apply(
                 routes
-                    .resolve(&actions.remove(0), &zui_app::view_context(&tree))
+                    .resolve(&actions.remove(0), &zui_desktop::app::view_context(&tree))
                     .unwrap(),
             );
             assert_eq!(model.tab, Some(expected_tab));
@@ -413,7 +413,7 @@ mod tests {
         state.anchor = Some(Rect::new(24.0, 80.0, 300.0, 40.0));
         state.apply(Message::Combo(ComboBoxEvent::Open));
         state.apply(Message::Combo(ComboBoxEvent::QueryChanged("1".into())));
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let f = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -426,9 +426,9 @@ mod tests {
             let mut root = stack([content, state.overlay(&t, &f).unwrap()]).build();
             root.style.width = Dimension::Length(width as f32);
             root.style.height = Dimension::Length(800.0);
-            let mut tree = zui_core::Tree::from_view(root, Default::default()).unwrap();
+            let mut tree = zui_core::tree::Tree::from_view(root, Default::default()).unwrap();
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(width, 800.0),
             )

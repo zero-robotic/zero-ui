@@ -7,11 +7,7 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # Keep this list explicit: desktop adapters and full Vello/Parley/Taffy stacks
 # are deliberately outside the current portable-library contract.
-PACKAGES = (
-    "zui-types", "zui-input", "zui-paint", "zui-theme", "zui-api",
-    "zui-platform", "zui-core",
-    "zui-widgets", "zui-extras",
-)
+PACKAGES = ("zui-render", "zui-core", "zui-widgets", "zui-extras")
 
 
 def main():

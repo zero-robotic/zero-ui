@@ -3,11 +3,11 @@ use crate::{
     ButtonActivated, ButtonView, CheckBoxView, CheckChanged, CheckState, NumberChanged,
     NumberInputView, SliderChanged, SliderView,
 };
-use zui_api::action::{ActionId, ActionView, ValueView};
+use zui_core::api::action::{ActionId, ActionView, ValueView};
 
 impl ActionView for ButtonView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = ButtonActivated;
     fn set_action(&mut self, action: ActionId) {
@@ -15,8 +15,8 @@ impl ActionView for ButtonView {
     }
 }
 impl ActionView for SliderView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = SliderChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -33,8 +33,8 @@ impl ValueView for SliderView {
     }
 }
 impl ActionView for NumberInputView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = NumberChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -51,8 +51,8 @@ impl ValueView for NumberInputView {
     }
 }
 impl ActionView for CheckBoxView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = CheckChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -70,8 +70,8 @@ impl ValueView for CheckBoxView {
 }
 
 impl ActionView for crate::SwitchView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = crate::SwitchChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -88,8 +88,8 @@ impl ValueView for crate::SwitchView {
     }
 }
 impl ActionView for crate::ToggleButtonView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = crate::ToggleChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -106,8 +106,8 @@ impl ValueView for crate::ToggleButtonView {
     }
 }
 impl ActionView for crate::RadioGroupView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = crate::RadioChanged;
     fn set_action(&mut self, action: ActionId) {
@@ -124,8 +124,8 @@ impl ValueView for crate::RadioGroupView {
     }
 }
 impl ActionView for crate::TextInputView {
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
     type Action = crate::TextInputEvent;
     fn set_action(&mut self, action: ActionId) {
@@ -150,8 +150,8 @@ impl ActionView for crate::TextAreaView {
     fn set_action(&mut self, action: ActionId) {
         self.editor.action = action;
     }
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
 }
 impl ValueView for crate::TextAreaView {
@@ -169,8 +169,8 @@ impl ActionView for crate::RichTextInputView {
     fn set_action(&mut self, action: ActionId) {
         self.action = action;
     }
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
 }
 
@@ -179,8 +179,8 @@ impl ActionView for crate::HsvPickerView {
     fn set_action(&mut self, action: ActionId) {
         self.action = action;
     }
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
 }
 
@@ -189,8 +189,8 @@ impl ActionView for crate::SegmentedControlView {
     fn set_action(&mut self, action: ActionId) {
         self.action = action;
     }
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
 }
 impl ValueView for crate::SegmentedControlView {
@@ -208,8 +208,8 @@ impl ActionView for crate::ListBoxView {
     fn set_action(&mut self, action: ActionId) {
         self.action = action;
     }
-    fn into_view(self) -> zui_api::view::View {
-        zui_api::view::View::new(self)
+    fn into_view(self) -> zui_core::api::view::View {
+        zui_core::api::view::View::new(self)
     }
 }
 impl ValueView for crate::ListBoxView {
@@ -222,7 +222,7 @@ impl ValueView for crate::ListBoxView {
     }
 }
 
-impl zui_api::action::FieldEditor for crate::StepperView {
+impl zui_core::api::action::FieldEditor for crate::StepperView {
     type Value = f64;
     type Error = crate::InvalidStepperValue;
     type Change = crate::StepperChanged;
@@ -231,7 +231,7 @@ impl zui_api::action::FieldEditor for crate::StepperView {
         mut self,
         value: f64,
         action: ActionId,
-    ) -> Result<zui_api::view::View, Self::Error> {
+    ) -> Result<zui_core::api::view::View, Self::Error> {
         self.value = value;
         self.action = action;
         self.build()

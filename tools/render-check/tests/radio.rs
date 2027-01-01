@@ -1,17 +1,17 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     text::{TextRequest, TextService, TextWidth},
     view::View,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_text::ParleyText;
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{RadioChanged, RadioGroupView, RadioOption, RadioOptionId};
 struct Fixture {
     tree: Tree,
@@ -69,7 +69,7 @@ impl Fixture {
             .unwrap();
         self.prepare()
     }
-    fn input(&mut self, event: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, event: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(event).unwrap()
     }
@@ -94,7 +94,7 @@ impl Fixture {
         }
         Point::new(120.0, y + self.row_height(index) / 2.0)
     }
-    fn click(&mut self, point: Point) -> zui_core::DispatchResult {
+    fn click(&mut self, point: Point) -> zui_core::tree::DispatchResult {
         self.input(mouse(true, point));
         self.input(mouse(false, point))
     }
@@ -122,7 +122,7 @@ fn key(key: Key, pressed: bool) -> InputEvent {
         modifiers: Default::default(),
     })
 }
-fn requested(result: zui_core::DispatchResult) -> RadioOptionId {
+fn requested(result: zui_core::tree::DispatchResult) -> RadioOptionId {
     assert_eq!(result.actions.len(), 1);
     assert_eq!(result.actions[0].action.id, ActionId(3));
     result.actions[0]

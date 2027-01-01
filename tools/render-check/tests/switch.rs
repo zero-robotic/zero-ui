@@ -1,15 +1,15 @@
 use std::time::Duration;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{SwitchChanged, SwitchView};
 fn view(properties: SwitchView) -> View {
     View::new(properties).styled(LayoutStyle {
@@ -21,7 +21,7 @@ fn view(properties: SwitchView) -> View {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(80.0, 50.0),
     )
     .unwrap();
@@ -187,7 +187,7 @@ fn invalid_dimensions_and_zero_duration_fail_prepare_and_can_be_corrected() {
         let mut tree = Tree::from_view(view(p), Default::default()).unwrap();
         assert!(
             tree.layout(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 Size::new(80.0, 50.0)
             )
             .is_err()

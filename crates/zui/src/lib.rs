@@ -23,28 +23,28 @@
 /// Portable contracts for composing views and writing custom widgets.
 pub mod api {
     pub mod action {
-        pub use zui_api::action::{
+        pub use zui_core::api::action::{
             ActionEvent, ActionId, ActionView, EditField, FieldEditor, ValueView, WidgetAction,
         };
     }
     pub mod clipboard {
-        pub use zui_api::clipboard::{Clipboard, ClipboardData, ClipboardError};
+        pub use zui_core::api::clipboard::{Clipboard, ClipboardData, ClipboardError};
     }
     pub mod event {
-        pub use zui_api::event::{
+        pub use zui_core::api::event::{
             CaptureRequest, EventContext, EventGeometry, EventPhase, EventResponse, EventServices,
             FocusEntry, FocusNavigation, FocusNavigationResponse, FocusRequest, InputEvent, Key,
             KeyInput, Modifiers, PointerButton, ScrollDelta, TouchPhase, WidgetEvent,
         };
     }
     pub mod layout {
-        pub use zui_api::layout::{
+        pub use zui_core::api::layout::{
             Align, AvailableSpace, Dimension, Edges, Justify, LayoutBox, LayoutError, LayoutKind,
             LayoutStyle, MeasureInput, NodeId, Overflow, Track,
         };
     }
     pub mod text {
-        pub use zui_api::text::{
+        pub use zui_core::api::text::{
             InlineObject, InteractiveTextLayout, ParagraphStyle, PositionMap, PositionedObject,
             RichChange, RichEdit, RichSelection, RichText, RichTextLayout, RichTextRequest,
             SpanStyle, StyleSpan, TextAffinity, TextAlign, TextDecoration, TextError, TextGeometry,
@@ -53,10 +53,10 @@ pub mod api {
         };
     }
     pub mod view {
-        pub use zui_api::view::{Key, View, ViewSpec};
+        pub use zui_core::api::view::{Key, View, ViewSpec};
     }
     pub mod widget {
-        pub use zui_api::widget::{
+        pub use zui_core::api::widget::{
             AnimationUpdate, ChildLayout, ChildViewport, Invalidation, LayoutTag, Lifecycle,
             MeasureContext, PaintContext, PrepareContext, TextInputState, Widget,
         };
@@ -76,19 +76,19 @@ pub mod api {
 /// ```
 #[cfg(feature = "desktop")]
 pub mod app {
-    pub use zui_app::{
+    pub use zui_desktop::app::{
         Application, ApplicationError, ViewAction, ViewApplication, ViewContext, ViewFocusRequest,
         ViewUpdate, run,
     };
     pub mod reactive {
-        pub use zui_app::reactive::{
+        pub use zui_desktop::app::reactive::{
             Binding, Component, Event, Events, FieldSource, FormBinding, FormErrors, FormField,
             FormSession, FormStatus, FormSubmission, PostError, ReactiveApplication, ReactiveField,
             RefreshDiagnostics, Region, RegionChanges, TaskSender, Tasks,
         };
     }
     pub mod state {
-        pub use zui_app::state::{
+        pub use zui_core::state::{
             Computed, Disposal, Property, Read, Scope, ScopeToken, StateChange, WriteError,
         };
     }
@@ -134,7 +134,7 @@ pub mod render;
 
 /// Custom drawing, image resources and offscreen frame contracts.
 pub mod paint {
-    pub use zui_paint::{
+    pub use zui_render::paint::{
         Command, FontResource, FontSynthesis, Frame, Glyph, GlyphErrorPolicy, GlyphIssue,
         GlyphIssueKind, GlyphPreparationStats, GlyphRun, ImageError, ImageId, ImageLimits,
         ImageResource, ImageSampling, OffscreenRenderer, Painter, Path, PathElement, PixelBuffer,
@@ -144,7 +144,7 @@ pub mod paint {
 
 /// Window configuration and events exposed to applications.
 pub mod platform {
-    pub use zui_platform::{
+    pub use zui_render::platform::{
         EventWaker, ImeRequest, ImeSessionId, InputEvent, Key, KeyInput, Modifiers, NativeWindow,
         PlatformError, PointerButton, RunReport, ScrollDelta, TouchPhase, WindowAction,
         WindowConfig, WindowEvent, WindowMetrics,
@@ -152,13 +152,13 @@ pub mod platform {
 }
 
 pub mod theme {
-    pub use zui_theme::{
+    pub use zui_widgets::theme::{
         ColorRole, ControlMetrics, Space, Theme, ThemeError, TypeRole, Typography,
     };
 }
 
 pub mod types {
-    pub use zui_types::{Affine, Color, Extent, NodeId, Point, Rect, Size};
+    pub use zui_render::types::{Affine, Color, Extent, NodeId, Point, Rect, Size};
 }
 
 #[cfg(feature = "desktop")]

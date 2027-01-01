@@ -1,14 +1,14 @@
 use std::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutKind, LayoutStyle},
     view::View,
 };
-use zui_core::Tree;
-use zui_paint::Command;
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Point, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::Command;
+use zui_render::types::{Color, Point, Size};
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::*;
 
 const RING: Color = Color::rgb(255, 0, 255);
@@ -144,7 +144,7 @@ fn mouse_focus_is_quiet_and_keyboard_focus_survives_hover_and_reconciliation() {
         "list",
         "scroll",
     ] {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -152,7 +152,7 @@ fn mouse_focus_is_quiet_and_keyboard_focus_survives_hover_and_reconciliation() {
             .unwrap();
         let mut tree =
             Tree::from_view(description(kind, families.clone()), Default::default()).unwrap();
-        let mut engine = zui_layout::TaffyLayout::default();
+        let mut engine = zui_desktop::layout::TaffyLayout::default();
         tree.layout_with_text(&mut engine, &mut text, Size::new(240.0, 80.0))
             .unwrap();
         let point = if kind == "scroll" {
@@ -200,7 +200,7 @@ fn mouse_focus_is_quiet_and_keyboard_focus_survives_hover_and_reconciliation() {
 
 #[test]
 fn mouse_focused_text_input_keeps_editing_border_and_ime_target() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -209,7 +209,7 @@ fn mouse_focused_text_input_keeps_editing_border_and_ime_target() {
     let mut tree =
         Tree::from_view(description("text_input", families), Default::default()).unwrap();
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(240.0, 80.0),
     )
@@ -241,7 +241,7 @@ fn hsv_picker_keeps_color_markers_but_only_keyboard_adds_focus_outline() {
     )
     .unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(240.0, 200.0),
     )
     .unwrap();

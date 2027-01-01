@@ -7,9 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
-zui-api.workspace = true
-zui-paint.workspace = true
-zui-types.workspace = true
+zui-core.workspace = true
+zui-render.workspace = true
 
 [dev-dependencies]
 zui = { workspace = true, features = ["cpu"] }

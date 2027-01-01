@@ -1,19 +1,19 @@
 use std::time::Duration;
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{ProgressAnimation, ProgressBarView, ProgressDirection, ProgressValue};
 struct Fixture {
     view: ProgressBarView,
     tree: Tree,
-    layout: zui_layout::TaffyLayout,
+    layout: zui_desktop::layout::TaffyLayout,
     size: Size,
 }
 impl Fixture {

@@ -1,15 +1,15 @@
 use crate::NumericRange;
 use crate::appearance::{Surface, VisualState};
-use zui_api::{
+use crate::theme::{ColorRole, Theme};
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Color, NodeId, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SliderChanged {

@@ -1,12 +1,12 @@
 use custom_widget::MeterView;
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::{ChildViewport, Invalidation, PaintContext, Widget},
 };
-use zui_core::Tree;
-use zui_paint::{Frame, OffscreenRenderer, Painter};
-use zui_types::{Color, Extent, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::{Frame, OffscreenRenderer, Painter};
+use zui_render::types::{Color, Extent, Point, Rect, Size};
 
 #[derive(Clone, Copy)]
 struct Viewport(f64);
@@ -40,7 +40,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         width: Dimension::Length(40.0),
         height: Dimension::Length(40.0),
         shrink: 0.0,
-        margin: zui_api::layout::Edges {
+        margin: zui_core::api::layout::Edges {
             left: 10.0,
             top: 20.0,
             ..Default::default()
@@ -57,7 +57,7 @@ fn verify(renderer: &mut impl OffscreenRenderer) {
         .with_children([child]);
     let mut tree = Tree::from_view(view, Default::default()).unwrap();
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(80.0, 60.0),
     )
     .unwrap();

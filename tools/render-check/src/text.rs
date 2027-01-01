@@ -1,10 +1,10 @@
-use zui_api::text::{TextAlign, TextError, TextRequest, TextService, TextStyle, TextWidth};
-use zui_paint::{Path, Scene};
-use zui_types::{Affine, Color, Rect};
+use zui_core::api::text::{TextAlign, TextError, TextRequest, TextService, TextStyle, TextWidth};
+use zui_render::paint::{Path, Scene};
+use zui_render::types::{Affine, Color, Rect};
 
 /// Exercises the public control, tree, injected services and final layout preparation.
 pub fn text_widget_preview() -> Result<Scene, Box<dyn std::error::Error>> {
-    use zui_api::{
+    use zui_core::api::{
         layout::{Dimension, Edges, LayoutStyle},
         view::View,
     };
@@ -16,11 +16,11 @@ pub fn text_widget_preview() -> Result<Scene, Box<dyn std::error::Error>> {
     )).styled(LayoutStyle {
         width: Dimension::Percent(1.0), padding: Edges::all(28.0), ..Default::default()
     });
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
-        zui_types::Size::new(640.0, 360.0),
+        zui_render::types::Size::new(640.0, 360.0),
     )?;
     Ok(tree.scene()?)
 }
@@ -78,7 +78,7 @@ pub fn text_preview() -> Result<Scene, TextError> {
 
 /// Selection/caret overlays use the same retained layout as glyph rendering.
 pub fn text_selection_preview() -> Result<Scene, Box<dyn std::error::Error>> {
-    use zui_api::text::{TextAffinity, TextPosition};
+    use zui_core::api::text::{TextAffinity, TextPosition};
     let (mut service, families) = crate::preview_support::text()?;
     let text = "ZUI · 文字选择与光标\n中文与 Latin 共用同一份排版结果，换行后仍能准确绘制选择区域。\n组合字符 e\u{301} 不会被光标拆开。";
     let result = service.layout_interactive(TextRequest {

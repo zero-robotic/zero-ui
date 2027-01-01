@@ -1,14 +1,14 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::{View, ViewSpec},
     widget::{Invalidation, PaintContext, TextInputState, Widget},
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::{Painter, Scene};
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_types::{Extent, Rect};
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::{Painter, Scene};
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::{Extent, Rect};
 #[derive(Clone)]
 struct Editor {
     generation: u64,
@@ -91,8 +91,8 @@ fn host_exports_ime_after_committed_geometry_and_preserves_rebuild_coalescing() 
             generation: 0,
             views: views.clone(),
         },
-        zui_layout::TaffyLayout::default(),
-        zui_text::ParleyText::default(),
+        zui_desktop::layout::TaffyLayout::default(),
+        zui_desktop::text::ParleyText::default(),
         Default::default(),
     )
     .unwrap();
@@ -135,7 +135,7 @@ fn host_exports_ime_after_committed_geometry_and_preserves_rebuild_coalescing() 
 #[test]
 fn text_input_publishes_native_requests_and_rejects_commit_across_pending_external_reset() {
     use std::sync::Arc;
-    use zui_api::action::{ActionEvent, ActionId};
+    use zui_core::api::action::{ActionEvent, ActionId};
     use zui_widgets::{TextInputEvent, TextInputView};
     struct InputModel {
         view: TextInputView,
@@ -179,19 +179,24 @@ fn text_input_publishes_native_requests_and_rejects_commit_across_pending_extern
             }
         }
     }
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
     let model = InputModel {
-        view: TextInputView::themed(&zui_theme::Theme::dark(), "原文", families, ActionId(1)),
+        view: TextInputView::themed(
+            &zui_widgets::theme::Theme::dark(),
+            "原文",
+            families,
+            ActionId(1),
+        ),
         changes: 0,
     };
     let mut host = WidgetHost::new(
         model,
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

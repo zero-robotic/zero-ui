@@ -1,13 +1,13 @@
 use custom_widget::MeterView;
 use std::rc::Rc;
-use zui_api::{
+use zui_core::api::{
     layout::{Dimension, Edges, LayoutError, LayoutStyle},
     view::{Key, View},
     widget::Invalidation,
 };
-use zui_core::{Tree, TreeError};
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeError};
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
 use zui_widgets::{ScrollAlignment, VirtualList, VirtualListView};
 
 fn color(i: usize) -> Color {
@@ -37,7 +37,7 @@ fn view(heights: Rc<[f64]>) -> VirtualListView {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(100.0, 80.0),
     )
     .unwrap();
@@ -157,7 +157,7 @@ fn invalid_height_update_is_retryable_and_empty_variable_data_is_supported() {
         tree.reconcile(view(values.into()).build()).unwrap();
         assert!(matches!(
             tree.layout(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 Size::new(100.0, 80.0)
             ),
             Err(TreeError::Layout(LayoutError::InvalidStyle(_)))

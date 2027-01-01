@@ -7,6 +7,7 @@ pub mod edit;
 pub mod rich_edit;
 mod rich_text_input;
 pub mod rich_viewport;
+pub mod theme;
 mod widget_forward;
 pub use rich_text_input::{RichTextInput, RichTextInputEvent, RichTextInputView};
 pub mod virtualization;

@@ -1,8 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
-use zui_api::{event::*, layout::*, widget::*};
-use zui_core::{Tree, TreeError};
-use zui_paint::{Command, Painter};
-use zui_types::{Affine, Color, Point, Rect, Size};
+use zui_core::api::{event::*, layout::*, widget::*};
+use zui_core::tree::{Tree, TreeError};
+use zui_render::paint::{Command, Painter};
+use zui_render::types::{Affine, Color, Point, Rect, Size};
 
 #[derive(Default)]
 struct Probe {

@@ -1,13 +1,13 @@
 //! Font-independent monochrome icons. Paths use a 24×24 design coordinate system.
+use crate::theme::{ColorRole, Theme, TypeRole};
 use alloc::sync::Arc;
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, LayoutError},
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Affine, Color, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Affine, Color, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconKind {
@@ -98,7 +98,7 @@ impl IconView {
             color: theme.color(ColorRole::Text),
         }
     }
-    fn validate(&self, id: zui_types::NodeId) -> Result<(), LayoutError> {
+    fn validate(&self, id: zui_render::types::NodeId) -> Result<(), LayoutError> {
         if !self.size.is_finite() || self.size < 0.0 || self.size > f32::MAX as f64 {
             Err(LayoutError::InvalidStyle(id))
         } else {

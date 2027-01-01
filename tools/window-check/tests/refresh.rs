@@ -1,9 +1,9 @@
 use std::time::Duration;
-use zui_api::{layout::Dimension, view::View};
-use zui_app::{Application, RefreshPhase, ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{InputEvent, WindowAction, WindowEvent, WindowMetrics};
-use zui_text::ParleyText;
-use zui_types::{Extent, Point};
+use zui_core::api::{layout::Dimension, view::View};
+use zui_desktop::app::{Application, RefreshPhase, ViewAction, ViewApplication, WidgetHost};
+use zui_desktop::text::ParleyText;
+use zui_render::platform::{InputEvent, WindowAction, WindowEvent, WindowMetrics};
+use zui_render::types::{Extent, Point};
 use zui_widgets::column;
 
 struct Model {
@@ -47,7 +47,7 @@ fn metrics() -> WindowMetrics {
         occluded: false,
     }
 }
-fn host(exit_at: usize) -> WidgetHost<Model, zui_layout::TaffyLayout, ParleyText> {
+fn host(exit_at: usize) -> WidgetHost<Model, zui_desktop::layout::TaffyLayout, ParleyText> {
     WidgetHost::new(
         Model {
             wakes: 0,
@@ -144,7 +144,7 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
                     s.width = Dimension::Length(100.0 + self.value as f32);
                     s.height = Dimension::Length(20.0);
                 })
-                .background(zui_types::Color::WHITE)
+                .background(zui_render::types::Color::WHITE)
                 .build()
                 .keyed(1_u64)
         }
@@ -154,14 +154,17 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
         fn view(&self) -> View {
             column([self.child(), column([]).build().keyed(2_u64)]).build()
         }
-        fn view_update(&self, tree: &zui_app::ViewContext<'_>) -> zui_app::ViewUpdate {
+        fn view_update(
+            &self,
+            tree: &zui_desktop::app::ViewContext<'_>,
+        ) -> zui_desktop::app::ViewUpdate {
             if self.scoped {
-                zui_app::ViewUpdate::Subtree {
+                zui_desktop::app::ViewUpdate::Subtree {
                     root: tree.children(tree.root()).unwrap()[0],
                     view: self.child(),
                 }
             } else {
-                zui_app::ViewUpdate::Root(self.view())
+                zui_desktop::app::ViewUpdate::Root(self.view())
             }
         }
         fn update(&mut self, event: WindowEvent, _: WindowMetrics, _: Duration) -> ViewAction {
@@ -176,7 +179,7 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
     let make = |scoped| {
         WidgetHost::new(
             Scoped { value: 0, scoped },
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             ParleyText::default(),
             Default::default(),
         )
@@ -184,8 +187,8 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
     };
     let mut full = make(false);
     let mut scoped = make(true);
-    let mut full_scene = zui_paint::Scene::new();
-    let mut scoped_scene = zui_paint::Scene::new();
+    let mut full_scene = zui_render::paint::Scene::new();
+    let mut scoped_scene = zui_render::paint::Scene::new();
     full.draw(&mut full_scene, metrics(), Duration::ZERO)
         .unwrap();
     scoped
@@ -214,10 +217,8 @@ fn scoped_updates_coalesce_and_match_full_rebuild_geometry_and_scene() {
 #[test]
 fn independent_reactive_regions_commit_together_without_rebuilding_the_root() {
     use std::cell::Cell;
-    use zui_app::{
-        reactive::{Component, ReactiveApplication, Region},
-        state::Property,
-    };
+    use zui_core::state::Property;
+    use zui_desktop::app::reactive::{Component, ReactiveApplication, Region};
     struct Panels {
         width: Property<u32>,
         regions: [Region; 2],
@@ -251,15 +252,19 @@ fn independent_reactive_regions_commit_together_without_rebuilding_the_root() {
     });
     let mut host = WidgetHost::new(
         app,
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         ParleyText::default(),
         Default::default(),
     )
     .unwrap();
     let children = host.tree().children(host.tree().root()).unwrap().to_vec();
     host.model().component().width.set(40).unwrap();
-    host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
-        .unwrap();
+    host.draw(
+        &mut zui_render::paint::Scene::new(),
+        metrics(),
+        Duration::ZERO,
+    )
+    .unwrap();
     assert_eq!(host.model().component().root_builds.get(), 1);
     for (index, &child) in children.iter().enumerate() {
         assert_eq!(
@@ -270,13 +275,21 @@ fn independent_reactive_regions_commit_together_without_rebuilding_the_root() {
     // An invalid second proposal must leave both previous regions mounted.
     host.model().component().width.set(0).unwrap();
     assert!(
-        host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
-            .is_err()
+        host.draw(
+            &mut zui_render::paint::Scene::new(),
+            metrics(),
+            Duration::ZERO
+        )
+        .is_err()
     );
     assert_eq!(host.tree().children(host.tree().root()).unwrap(), children);
     host.model().component().width.set(50).unwrap();
-    host.draw(&mut zui_paint::Scene::new(), metrics(), Duration::ZERO)
-        .unwrap();
+    host.draw(
+        &mut zui_render::paint::Scene::new(),
+        metrics(),
+        Duration::ZERO,
+    )
+    .unwrap();
     assert_eq!(host.model().component().root_builds.get(), 2);
     assert_eq!(
         host.tree()

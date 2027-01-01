@@ -1,5 +1,5 @@
 use super::*;
-use zui_types::Rect;
+use zui_render::types::Rect;
 #[derive(Clone)]
 struct Part {
     index: usize,

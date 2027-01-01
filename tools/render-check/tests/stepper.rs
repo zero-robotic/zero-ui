@@ -1,17 +1,17 @@
 use std::sync::Arc;
-use zui_api::{action::ActionId, event::*, view::Key as ViewKey};
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{NodeId, Point, Size};
+use zui_core::api::{action::ActionId, event::*, view::Key as ViewKey};
+use zui_core::tree::Tree;
+use zui_render::types::{NodeId, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{NumericRange, StepperChanged, StepperView};
 struct Fixture {
     tree: Tree,
-    text: zui_text::ParleyText,
+    text: zui_desktop::text::ParleyText,
     view: StepperView,
 }
 impl Fixture {
     fn new() -> Self {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -35,7 +35,7 @@ impl Fixture {
             .unwrap();
         self.tree
             .layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 &mut self.text,
                 Size::new(240.0, 60.0),
             )
@@ -50,7 +50,7 @@ impl Fixture {
             .find(|id| self.tree.key(*id).unwrap() == Some(&ViewKey::from(key)))
             .unwrap()
     }
-    fn key(&mut self, key: Key, pressed: bool) -> zui_core::DispatchResult {
+    fn key(&mut self, key: Key, pressed: bool) -> zui_core::tree::DispatchResult {
         self.tree
             .dispatch_input(InputEvent::Key(KeyInput {
                 key,
@@ -61,7 +61,7 @@ impl Fixture {
             }))
             .unwrap()
     }
-    fn mouse(&mut self, pressed: bool) -> zui_core::DispatchResult {
+    fn mouse(&mut self, pressed: bool) -> zui_core::tree::DispatchResult {
         let bounds = self
             .tree
             .layout_box(self.child("increment"))
@@ -76,7 +76,7 @@ impl Fixture {
             .unwrap()
     }
 }
-fn requested(result: zui_core::DispatchResult, value: f64) {
+fn requested(result: zui_core::tree::DispatchResult, value: f64) {
     assert_eq!(result.actions.len(), 1);
     assert_eq!(result.actions[0].action.id, ActionId(19));
     assert_eq!(

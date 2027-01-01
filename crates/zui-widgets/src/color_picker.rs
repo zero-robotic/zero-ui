@@ -1,15 +1,15 @@
+use crate::theme::{Theme, TypeRole};
 use crate::{
     ButtonView, CanvasView, TextInputView, TextView, action_button::ActionButtonView, column,
     commit_input::CommitInputView, row,
 };
 use alloc::{rc::Rc, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Dimension, LayoutStyle},
     view::View,
 };
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Rect, Size};
+use zui_render::types::{Color, Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ColorChanged {
     pub color: Color,

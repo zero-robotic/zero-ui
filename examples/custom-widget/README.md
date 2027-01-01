@@ -1,8 +1,8 @@
 # 独立自定义控件示例
 
-`Meter` 展示如何仅通过 `zui-api::widget::Widget`、ZUI 几何值和 `Painter` 实现控件。该包不依赖核心、布局引擎、窗口系统或 Vello。
+`Meter` 展示如何仅通过 `zui_core::api::widget::Widget`、ZUI 几何值和 `Painter` 实现控件。该包只直接依赖 `zui-core` 和 `zui-render`，无需布局引擎、窗口系统或 Vello。
 
-控件提供固有测量和局部坐标绘制，数值必须是 0 到 1 之间的有限数。更改数值只需要 `Invalidation::Paint`。实例由上层创建并插入 `zui-core::Tree`；核心通过公共契约调用，不需要添加 Meter 分支或注册表。
+控件提供固有测量和局部坐标绘制，数值必须是 0 到 1 之间的有限数。更改数值只需要 `Invalidation::Paint`。实例由上层创建并插入 `zui_core::tree::Tree`；核心通过公共契约调用，不需要添加 Meter 分支或注册表。
 
 `MeterView` 提供独立的声明式属性描述，构造时校验数值，分别实现 `ViewSpec::build` 和 `update`。应用可用 `View::new(MeterView::new(value, foreground, background)?)` 生成描述，再设置 Key 和布局样式，通过 `Tree::reconcile` 更新。重新生成描述不会重新创建已有兼容控件，详见 [View 协调规则](../../docs/internals.md#runtime)。
 

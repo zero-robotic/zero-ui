@@ -1,8 +1,8 @@
-use zui_api::layout::{Align, Dimension, Edges};
-use zui_api::view::View;
-use zui_paint::Scene;
-use zui_theme::{Theme, TypeRole};
-use zui_types::{Color, Size};
+use zui_core::api::layout::{Align, Dimension, Edges};
+use zui_core::api::view::View;
+use zui_render::paint::Scene;
+use zui_render::types::{Color, Size};
+use zui_widgets::theme::{Theme, TypeRole};
 use zui_widgets::{TextView, column, stack};
 
 /// Shared-area layers and independent anchors, without absolute positioning.
@@ -58,9 +58,9 @@ pub fn stack_preview() -> Result<Scene, Box<dyn std::error::Error>> {
             s.padding = Edges::all(24.0);
         })
         .build();
-    let mut tree = zui_core::Tree::from_view(view, Default::default())?;
+    let mut tree = zui_core::tree::Tree::from_view(view, Default::default())?;
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         &mut text,
         Size::new(640.0, 360.0),
     )?;

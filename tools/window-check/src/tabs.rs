@@ -1,17 +1,17 @@
 //! Application-owned page data survives tab unmounts; controls remain portable.
 use std::{error::Error, sync::Arc, time::Duration};
 use zui::render::RendererFactory;
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_app::{ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{
+use zui_desktop::app::{ViewAction, ViewApplication, WidgetHost};
+use zui_render::platform::{
     InputEvent, Key, RunReport, WindowAction, WindowConfig, WindowEvent, WindowMetrics,
 };
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::Size;
+use zui_render::types::Size;
+use zui_widgets::theme::{ColorRole, Theme, TypeRole};
 use zui_widgets::{
     ProgressBarView, ProgressValue, TabChanged, TabId, TabOption, TabsView, TextInputDraft,
     TextInputEvent, TextInputView, TextView, column,
@@ -22,18 +22,18 @@ pub fn run(
     renderer: &dyn RendererFactory,
     smoke: Option<Duration>,
 ) -> Result<RunReport, Box<dyn Error>> {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text.register_font(Arc::from(
         include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
     ))?;
     let host = WidgetHost::new(
         Demo::new(families, smoke),
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )?
-    .with_clipboard(zui_app::clipboard::NativeClipboard::default());
-    Ok(zui_app::run(config, renderer, host)?)
+    .with_clipboard(zui_desktop::app::clipboard::NativeClipboard::default());
+    Ok(zui_desktop::app::run(config, renderer, host)?)
 }
 struct Demo {
     families: Vec<String>,
@@ -209,13 +209,13 @@ impl ViewApplication for Demo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zui_app::Application;
-    use zui_paint::Scene;
-    use zui_platform::KeyInput;
-    use zui_types::Extent;
+    use zui_desktop::app::Application;
+    use zui_render::paint::Scene;
+    use zui_render::platform::KeyInput;
+    use zui_render::types::Extent;
     #[test]
     fn demo_switches_pages_and_releases_and_restores_editing_draft() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(Arc::from(
                 include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -223,7 +223,7 @@ mod tests {
             .unwrap();
         let mut host = WidgetHost::new(
             Demo::new(families, None),
-            zui_layout::TaffyLayout::default(),
+            zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
         )

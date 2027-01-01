@@ -17,9 +17,9 @@ use skia_safe::{
     gpu::{self, DirectContext, SurfaceOrigin, mtl},
 };
 use std::sync::Arc;
-use zui_paint::{Frame, RenderLimits, Scene};
-use zui_platform::{NativeWindow, PlatformError};
-use zui_render::{Presentation, Presenter, RendererFactory};
+use zui_render::paint::{Frame, RenderLimits, Scene};
+use zui_render::platform::{NativeWindow, PlatformError};
+use zui_render::renderer::{Presentation, Presenter, RendererFactory};
 
 pub struct Metal;
 

@@ -1,14 +1,14 @@
 //! Small compositional surfaces; no application actions or platform dependencies.
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{Container, TextView, column, row};
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     layout::{AvailableSpace, Dimension, Edges, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Point, Rect, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeparatorAxis {
     Horizontal,

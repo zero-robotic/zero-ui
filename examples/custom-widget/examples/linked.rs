@@ -42,7 +42,7 @@ mod tests {
         platform::{InputEvent, Key, KeyInput, WindowEvent, WindowMetrics},
         types::Extent,
     };
-    use zui_paint::{Command, Path, Scene};
+    use zui_render::paint::{Command, Path, Scene};
 
     #[test]
     fn moving_slider_updates_the_painted_meter() {

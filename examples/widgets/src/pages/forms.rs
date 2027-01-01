@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn file_picker_routes_edits_and_save_but_ignores_editor_submission() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let families = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -493,7 +493,7 @@ mod tests {
             routes.view(&theme, &families, |ui| state.view(ui))
         };
         let mut tree =
-            zui_core::Tree::from_view(describe(&routes, &state), Default::default()).unwrap();
+            zui_core::tree::Tree::from_view(describe(&routes, &state), Default::default()).unwrap();
         routes.commit();
         let mut nodes = vec![tree.root()];
         let filename = loop {
@@ -503,9 +503,9 @@ mod tests {
             }
             nodes.extend_from_slice(tree.children(node).unwrap());
         };
-        let layout = |tree: &mut zui_core::Tree, text: &mut zui_text::ParleyText| {
+        let layout = |tree: &mut zui_core::tree::Tree, text: &mut zui_desktop::text::ParleyText| {
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui_desktop::layout::TaffyLayout::default(),
                 text,
                 Size::new(1100.0, 1500.0),
             )
@@ -513,7 +513,7 @@ mod tests {
         };
         layout(&mut tree, &mut text);
         tree.request_focus(Some(filename)).unwrap();
-        let key = |tree: &mut zui_core::Tree, key, text| {
+        let key = |tree: &mut zui_core::tree::Tree, key, text| {
             tree.dispatch_input(InputEvent::Key(KeyInput {
                 key,
                 pressed: true,
@@ -528,7 +528,7 @@ mod tests {
         let changed = key(&mut tree, Key::Character("x".into()), Some("x".into()));
         state.apply(
             routes
-                .resolve(&changed[0], &zui_app::view_context(&tree))
+                .resolve(&changed[0], &zui_desktop::app::view_context(&tree))
                 .unwrap(),
         );
         assert_eq!(state.filename, "settings.jsonx");
@@ -542,14 +542,14 @@ mod tests {
         ));
         assert!(
             routes
-                .resolve(&submitted[0], &zui_app::view_context(&tree))
+                .resolve(&submitted[0], &zui_desktop::app::view_context(&tree))
                 .is_none()
         );
         key(&mut tree, Key::Tab, None);
         let save = key(&mut tree, Key::Enter, None);
         state.apply(
             routes
-                .resolve(&save[0], &zui_app::view_context(&tree))
+                .resolve(&save[0], &zui_desktop::app::view_context(&tree))
                 .unwrap(),
         );
         assert_eq!(state.status, "保存请求：settings.jsonx");
@@ -599,7 +599,7 @@ mod tests {
     }
     #[test]
     fn expanded_forms_states_layout_on_narrow_and_wide_windows() {
-        let mut text = zui_text::ParleyText::default();
+        let mut text = zui_desktop::text::ParleyText::default();
         let f = text
             .register_font(std::sync::Arc::from(
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -635,9 +635,9 @@ mod tests {
                         s.height = Dimension::Percent(1.0);
                     })
                     .build();
-                let mut tree = zui_core::Tree::from_view(root, Default::default()).unwrap();
+                let mut tree = zui_core::tree::Tree::from_view(root, Default::default()).unwrap();
                 tree.layout_with_text(
-                    &mut zui_layout::TaffyLayout::default(),
+                    &mut zui_desktop::layout::TaffyLayout::default(),
                     &mut text,
                     Size::new(width, 800.0),
                 )

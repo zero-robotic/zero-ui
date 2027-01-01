@@ -1,19 +1,8 @@
-//! Persistent widget ownership, independent of concrete layouts and backends.
-#![no_std]
+//! Widget contracts, persistent trees and optional reactive state.
+#![cfg_attr(not(feature = "state"), no_std)]
 extern crate alloc;
-mod animation;
-mod children;
-mod event;
-mod focus;
-mod geometry;
-mod paint_cache;
-mod presentation;
-pub use paint_cache::PaintCacheStats;
-mod reveal;
-pub use event::{DispatchResult, TextInputTarget};
-mod reconcile;
-mod tree;
 
-pub use geometry::Hit;
-pub use reconcile::ReconcileReport;
-pub use tree::{Tree, TreeError, TreeLimits};
+pub mod api;
+#[cfg(feature = "state")]
+pub mod state;
+pub mod tree;

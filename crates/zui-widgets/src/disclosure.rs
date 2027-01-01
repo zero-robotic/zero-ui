@@ -1,7 +1,8 @@
 //! Controlled collapsible content, composed entirely in the controls layer.
+use crate::theme::Theme;
 use crate::{Button, ButtonActivated, ButtonStyle, ButtonView, Container, column};
 use alloc::{format, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::{
         CaptureRequest, EventContext, EventPhase, EventResponse, FocusRequest, InputEvent,
@@ -12,9 +13,8 @@ use zui_api::{
     view::{Key, View, ViewSpec},
     widget::{Invalidation, Lifecycle, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::Painter;
-use zui_theme::Theme;
-use zui_types::{NodeId, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{NodeId, Size};
 
 /// Requests a new expanded value; the application owns the confirmed state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

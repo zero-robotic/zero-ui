@@ -1,6 +1,6 @@
 //! Internal composition adapter. Core transports the payload without knowing T.
 use crate::{Button, ButtonActivated, ButtonView};
-use zui_api::{action::WidgetAction, event::*, view::ViewSpec, widget::*};
+use zui_core::api::{action::WidgetAction, event::*, view::ViewSpec, widget::*};
 #[derive(Clone)]
 pub(crate) struct ActionButtonView<T: Clone + PartialEq + 'static> {
     pub button: ButtonView,

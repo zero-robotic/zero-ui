@@ -11,46 +11,34 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ALLOWED = {
-    "rich-editor": {"zui"},
+    "zui": {"zui-render", "zui-core", "zui-desktop", "zui-widgets", "zui-image",
+            "zui-render-vello", "zui-render-skia", "zui-extras"},
+    "zui-render": set(),
+    "zui-core": {"zui-render"},
+    "zui-desktop": {"zui-core", "zui-render"},
+    "zui-widgets": {"zui-core", "zui-render"},
+    "zui-extras": {"zui-core", "zui-render", "zui-widgets"},
+    "zui-image": {"zui-render"},
+    "zui-opengl": {"zui-core", "zui-render"},
+    "zui-render-vello": {"zui-render", "zui-image"},
+    "zui-render-skia": {"zui-render"},
     "minimal": {"zui"},
-    "zui": {"zui-render", "zui-render-vello", "zui-render-skia", "zui-backend-winit", "zui-api", "zui-types", "zui-paint", "zui-platform", "zui-theme", "zui-widgets", "zui-app", "zui-layout", "zui-text", "zui-image", "zui-extras"},
-    "zui-opengl": {"zui-types", "zui-api", "zui-paint", "zui-core", "zui-layout", "zui-text", "zui-render-vello"},
-    "opengl": {"zui", "zui-opengl", "zui-render-vello"},
+    "rich-editor": {"zui"},
     "widgets": {"zui"},
-
-    "zui-types": set(),
-    "zui-state": set(),
-    "zui-image": {"zui-types", "zui-paint"},
-    "zui-extras": {"zui-paint", "zui-api", "zui-types", "zui-theme", "zui-widgets"},
-    "zui-theme": {"zui-types"},
-    "zui-input": {"zui-types"},
-    "zui-api": {"zui-types", "zui-paint", "zui-input"},
-    "zui-layout": {"zui-types", "zui-api"},
-    "zui-text": {"zui-types", "zui-api", "zui-paint"},
-    "zui-widgets": {"zui-types", "zui-api", "zui-paint", "zui-theme"},
-    "zui-core": {"zui-types", "zui-api", "zui-paint"},
-    "zui-paint": {"zui-types"},
-    "zui-render-vello": {"zui-types", "zui-paint", "zui-image", "zui-render", "zui-platform"},
-    "zui-render-skia": {"zui-types", "zui-paint", "zui-render", "zui-platform"},
-    "zui-platform": {"zui-types", "zui-paint", "zui-input"},
-    "zui-backend-winit": {"zui-types", "zui-paint", "zui-platform"},
-    "zui-app": {
-        "zui-api", "zui-core", "zui-state",
-        "zui-types", "zui-paint", "zui-platform", "zui-backend-winit",
-        "zui-render",
-    },
-    "zui-render": {"zui-paint", "zui-platform"},
-    "zui-window-check": {"zui", "zui-render-vello", "zui-image", "zui-core", "zui-types", "zui-paint", "zui-platform", "zui-app", "zui-api", "zui-layout", "zui-text", "zui-theme", "zui-widgets"},
-    "zui-render-check": {"zui-image", "zui-extras", "zui-types", "zui-paint", "zui-api", "zui-layout", "zui-core", "zui-text", "zui-widgets", "zui-theme", "zui-render-vello", "custom-widget"},
-    "custom-widget": {"zui-api", "zui-paint", "zui-types"},
+    "opengl": {"zui", "zui-opengl", "zui-render-vello"},
+    "custom-widget": {"zui-core", "zui-render"},
+    "zui-window-check": {"zui", "zui-render-vello", "zui-image", "zui-core",
+                         "zui-render", "zui-desktop", "zui-widgets"},
+    "zui-render-check": {"zui-extras", "zui-render", "zui-core", "zui-desktop",
+                         "zui-widgets", "zui-render-vello"},
 }
-
 
 DEV_ONLY = {
-    name: {"zui-app", "zui-core", "zui-layout", "zui-text"}
-    for name in ("minimal", "widgets")
+    "widgets": {"zui-core", "zui-desktop"},
+    "custom-widget": {"zui"},
+    "zui-opengl": {"zui-desktop", "zui-render-vello"},
+    "zui-render-check": {"custom-widget", "zui-image"},
 }
-DEV_ONLY["custom-widget"] = {"zui"}
 
 
 def selected_dependencies(package, features=()):
@@ -113,26 +101,28 @@ def main():
             selected = selected_dependencies(application, ["--features", feature])
             for dependency in selected & forbidden:
                 failures.append(f"{application} {feature}-only build unexpectedly depends on {dependency}")
-    for features, forbidden in (
-        ([], {"zui-api", "zui-types", "zui-paint", "zui-theme", "zui-widgets"}),
-        (["--features", "charts"], {"zui-widgets", "zui-core", "zui-app"}),
-        (["--features", "dashboard"], {"zui-core", "zui-app", "zui-render-vello", "zui-render-skia"}),
+    for package, features, forbidden in (
+        ("zui-extras", [], {"zui-core", "zui-render", "zui-widgets"}),
+        ("zui-extras", ["--features", "dashboard"], {"zui-desktop", "zui-render-vello", "zui-render-skia"}),
+        ("zui-desktop", ["--features", "layout"], {"winit", "parley"}),
+        ("zui-desktop", ["--features", "text"], {"winit", "taffy"}),
+        ("zui-desktop", ["--features", "runtime"], {"parley", "taffy", "softbuffer"}),
+        ("zui-render-check", ["--features", "cpu"], {"winit"}),
     ):
-        selected = selected_dependencies("zui-extras", features)
-        for dependency in selected & forbidden:
-            failures.append(f"zui-extras {features or 'empty'} unexpectedly depends on {dependency}")
+        for dependency in selected_dependencies(package, features) & forbidden:
+            failures.append(f"{package} {features or 'empty'} unexpectedly depends on {dependency}")
     for features, clipboard_expected in (
         ([], False),
         (["--features", "clipboard"], True),
         (["--features", "clipboard-wayland"], True),
     ):
-        selected = selected_dependencies("zui-app", features)
+        selected = selected_dependencies("zui-desktop", features)
         if ("arboard" in selected) != clipboard_expected:
-            failures.append(f"zui-app {features or 'empty'} has unexpected clipboard dependencies")
+            failures.append(f"zui-desktop {features or 'empty'} has unexpected clipboard dependencies")
     # Window contracts and application runtime must not pull in either engine.
     vello = {"zui-render-vello", "vello_common", "vello_cpu", "vello_gpu", "wgpu"}
     skia = {"zui-render-skia", "skia-safe", "skia-bindings"}
-    for package in ("zui-render", "zui-app"):
+    for package in ("zui-render", "zui-desktop"):
         for dependency in selected_dependencies(package) & (vello | skia):
             failures.append(f"{package} unexpectedly depends on {dependency}")
     for feature in ("desktop", "software", "skia", "skia-metal", "skia-opengl"):
@@ -142,7 +132,7 @@ def main():
             failures.append(f"zui {feature} unexpectedly depends on {dependency}")
     # The facade without desktop must not pull windowing, shaping or renderers.
     selected = selected_dependencies("zui")
-    for dependency in selected & {"zui-app", "zui-core", "winit", "zui-layout", "zui-text", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
+    for dependency in selected & {"zui-desktop", "winit", "taffy", "parley", "wgpu", "vello_cpu", "arboard", "zui-image", "zui-extras"}:
         failures.append(f"zui without features unexpectedly depends on {dependency}")
     for features, expected in ((["--features", "cpu"], False), (["--features", "cpu,clipboard"], True)):
         selected = selected_dependencies("zui", features)

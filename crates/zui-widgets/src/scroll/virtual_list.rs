@@ -7,7 +7,7 @@ use super::*;
 use crate::virtualization::{Alignment, ExtentIndex, Window};
 use alloc::{rc::Rc, vec::Vec};
 use sizes::RowSizes;
-use zui_api::widget::{ChildLayout, LayoutTag};
+use zui_core::api::widget::{ChildLayout, LayoutTag};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct IndexRequest {
@@ -233,7 +233,7 @@ impl VirtualList {
             None => Ok(0),
         }
     }
-    fn window(&self, id: zui_types::NodeId) -> Result<Window, LayoutError> {
+    fn window(&self, id: zui_render::types::NodeId) -> Result<Window, LayoutError> {
         let index = self.index.as_ref().ok_or(LayoutError::InvalidStyle(id))?;
         let window = index
             .window(

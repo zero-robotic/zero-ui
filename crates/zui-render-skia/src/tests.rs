@@ -1,8 +1,8 @@
 use super::*;
 use skrifa::MetadataProvider;
 use std::sync::Arc;
-use zui_paint::{FontResource, Glyph, ImageResource};
-use zui_types::Rect;
+use zui_render::paint::{FontResource, Glyph, ImageResource};
+use zui_render::types::Rect;
 
 fn frame() -> Frame {
     Frame {

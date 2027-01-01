@@ -13,7 +13,7 @@ use crate::common::{
     kurbo::{Affine, BezPath, Stroke},
     peniko::Color,
 };
-use zui_paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
+use zui_render::paint::{Frame, OffscreenRenderer, PixelBuffer, RenderError, RenderLimits, Scene};
 
 /// Owns a GPU device for offscreen work. A separate surface integration can use
 /// `render_to_view` without a CPU readback on each frame.
@@ -21,7 +21,7 @@ pub struct GpuRenderer {
     #[cfg(feature = "profiling")]
     timing: Option<timing::GpuTiming>,
     retained: Option<retained::Retention>,
-    damage_config: zui_paint::DamageConfig,
+    damage_config: zui_render::paint::DamageConfig,
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: vello_gpu::Renderer,
@@ -37,11 +37,11 @@ pub struct GpuRenderer {
 }
 
 impl GpuRenderer {
-    pub fn set_glyph_error_policy(&mut self, policy: zui_paint::GlyphErrorPolicy) {
+    pub fn set_glyph_error_policy(&mut self, policy: zui_render::paint::GlyphErrorPolicy) {
         self.preparer.set_glyph_error_policy(policy);
         self.invalidate_retained();
     }
-    pub fn glyph_preparation_stats(&self) -> &zui_paint::GlyphPreparationStats {
+    pub fn glyph_preparation_stats(&self) -> &zui_render::paint::GlyphPreparationStats {
         self.preparer.stats()
     }
 
@@ -297,8 +297,8 @@ struct GpuCanvas<'a>(
 impl Canvas for GpuCanvas<'_> {
     fn image(
         &mut self,
-        image: &zui_paint::ImageResource,
-        sampling: zui_paint::ImageSampling,
+        image: &zui_render::paint::ImageResource,
+        sampling: zui_render::paint::ImageSampling,
     ) -> Result<(), RenderError> {
         use crate::common::kurbo::Shape;
         self.0.set_paint(crate::common::paint::Image {
@@ -314,7 +314,7 @@ impl Canvas for GpuCanvas<'_> {
     }
     fn glyphs(
         &mut self,
-        run: &zui_paint::GlyphRun,
+        run: &zui_render::paint::GlyphRun,
         font: &crate::common::peniko::FontData,
         color: Color,
     ) -> Result<(), RenderError> {

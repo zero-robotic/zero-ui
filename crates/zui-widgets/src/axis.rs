@@ -1,4 +1,4 @@
-use zui_types::{Point, Rect, Size};
+use zui_render::types::{Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrollAxes {

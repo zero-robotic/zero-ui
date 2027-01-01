@@ -6,10 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-zui-types.workspace = true
-zui-api.workspace = true
-zui-paint.workspace = true
-zui-theme.workspace = true
+zui-render.workspace = true
+zui-core.workspace = true
 unicode-segmentation.workspace = true
 
 [lints]

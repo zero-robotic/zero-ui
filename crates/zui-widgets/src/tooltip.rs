@@ -1,16 +1,16 @@
 //! Root-level, delayed hints. No input interception or focus ownership.
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{Container, PopupPlacement, PopupView, TextView};
 use alloc::{rc::Rc, string::String, vec::Vec};
 use core::time::Duration;
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutError, LayoutKind, LayoutStyle},
     view::{View, ViewSpec},
     widget::*,
 };
-use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Point, Rect, Size};
+use zui_render::paint::Painter;
+use zui_render::types::{Point, Rect, Size};
 #[derive(Clone, Debug, PartialEq)]
 pub struct TooltipAnchor {
     pub bounds: Rect,
@@ -128,7 +128,7 @@ impl Widget for Tooltip {
                 margin: 8.0,
                 dismiss: None,
                 close_on_outside: false,
-                backdrop: zui_types::Color::TRANSPARENT,
+                backdrop: zui_render::types::Color::TRANSPARENT,
             };
             children.push(
                 popup

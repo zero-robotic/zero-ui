@@ -1,16 +1,16 @@
 use std::sync::{Arc, OnceLock};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::View,
 };
-use zui_core::{Tree, TreeLimits};
-use zui_layout::TaffyLayout;
-use zui_paint::{Frame, OffscreenRenderer};
-use zui_text::ParleyText;
-use zui_theme::Theme;
-use zui_types::{Color, Extent, Point, Size};
+use zui_core::tree::{Tree, TreeLimits};
+use zui_desktop::layout::TaffyLayout;
+use zui_desktop::text::ParleyText;
+use zui_render::paint::{Frame, OffscreenRenderer};
+use zui_render::types::{Color, Extent, Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::{ButtonActivated, ButtonView};
 
 struct Fixture {
@@ -51,7 +51,7 @@ impl Fixture {
         self.tree.reconcile(description(&self.view)).unwrap();
         self.prepare();
     }
-    fn input(&mut self, input: InputEvent) -> zui_core::DispatchResult {
+    fn input(&mut self, input: InputEvent) -> zui_core::tree::DispatchResult {
         self.prepare();
         self.tree.dispatch_input(input).unwrap()
     }
@@ -80,7 +80,7 @@ fn key(key: Key, pressed: bool, repeat: bool) -> InputEvent {
         modifiers: Default::default(),
     })
 }
-fn activated(result: zui_core::DispatchResult) -> usize {
+fn activated(result: zui_core::tree::DispatchResult) -> usize {
     for event in &result.actions {
         assert_eq!(event.action.id, ActionId(7));
         assert!(event.action.payload::<ButtonActivated>().is_some());
@@ -149,17 +149,17 @@ fn changing_binding_during_press_does_not_activate_new_action() {
 
 #[test]
 fn reserved_icon_slot_keeps_text_and_layout_stable_when_icon_changes() {
-    use zui_api::{view::ViewSpec, widget::Invalidation};
+    use zui_core::api::{view::ViewSpec, widget::Invalidation};
     use zui_widgets::{Icon, IconKind};
     let mut fixture = Fixture::new();
     fixture.view.reserve_trailing_icon = true;
     fixture.update();
     let bounds = fixture.tree.layout_box(fixture.tree.root()).unwrap();
-    let glyphs = |scene: zui_paint::Scene| {
+    let glyphs = |scene: zui_render::paint::Scene| {
         scene
             .commands()
             .iter()
-            .filter(|command| matches!(command, zui_paint::Command::Glyphs { .. }))
+            .filter(|command| matches!(command, zui_render::paint::Command::Glyphs { .. }))
             .cloned()
             .collect::<Vec<_>>()
     };

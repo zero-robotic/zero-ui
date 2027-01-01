@@ -12,10 +12,10 @@ use skia_safe::{
     gpu::{self, DirectContext, SurfaceOrigin, gl},
 };
 use std::{ffi::CString, num::NonZeroU32, sync::Arc};
-use zui_paint::{Frame, RenderLimits, Scene};
-use zui_platform::{NativeWindow, PlatformError};
-use zui_render::{Presentation, Presenter, RendererFactory};
-use zui_types::Extent;
+use zui_render::paint::{Frame, RenderLimits, Scene};
+use zui_render::platform::{NativeWindow, PlatformError};
+use zui_render::renderer::{Presentation, Presenter, RendererFactory};
+use zui_render::types::Extent;
 
 pub struct OpenGl;
 

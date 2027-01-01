@@ -1,6 +1,6 @@
 use super::{GpuRenderer, backend};
 use std::{cell::Cell, sync::mpsc, time::Duration};
-use zui_paint::RenderError;
+use zui_render::paint::RenderError;
 
 const SLOTS: u32 = 64;
 const STRIDE: u64 = wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT;

@@ -1,7 +1,7 @@
 use super::backend;
 use std::sync::mpsc;
-use zui_paint::{PixelBuffer, RenderError, RenderLimits};
-use zui_types::Extent;
+use zui_render::paint::{PixelBuffer, RenderError, RenderLimits};
+use zui_render::types::Extent;
 
 pub(crate) fn copy(
     device: &wgpu::Device,

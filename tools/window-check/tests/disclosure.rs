@@ -1,15 +1,15 @@
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key, KeyInput},
     layout::Dimension,
     view::View,
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_theme::Theme;
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
+use zui_widgets::theme::Theme;
 use zui_widgets::{ButtonView, DisclosureChanged, DisclosureView};
 struct Model {
     families: Vec<String>,
@@ -78,8 +78,8 @@ fn input(key: Key, pressed: bool) -> WindowEvent {
 fn host(
     accept: bool,
     disabled: bool,
-) -> WidgetHost<Model, zui_layout::TaffyLayout, zui_text::ParleyText> {
-    let mut text = zui_text::ParleyText::default();
+) -> WidgetHost<Model, zui_desktop::layout::TaffyLayout, zui_desktop::text::ParleyText> {
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -94,7 +94,7 @@ fn host(
             requests: 0,
             builds: Rc::new(Cell::new(0)),
         },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

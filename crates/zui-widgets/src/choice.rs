@@ -1,6 +1,6 @@
 //! Shared single-choice interaction. Callers own geometry, visuals and action types.
 use crate::interaction::Interaction;
-use zui_api::{event::*, widget::Invalidation};
+use zui_core::api::{event::*, widget::Invalidation};
 
 pub(crate) trait ChoiceItem {
     type Id: Copy + Eq;

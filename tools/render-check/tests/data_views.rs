@@ -1,23 +1,23 @@
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     event::*,
     layout::{Dimension, LayoutStyle},
     view::View,
     widget::Invalidation,
 };
-use zui_core::Tree;
-use zui_theme::Theme;
-use zui_types::{Point, Size};
+use zui_core::tree::Tree;
+use zui_render::types::{Point, Size};
+use zui_widgets::theme::Theme;
 use zui_widgets::*;
 
 mod support;
 use support::{key, text};
 
-fn layout(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn layout(tree: &mut Tree, text: &mut zui_desktop::text::ParleyText) {
     support::layout(tree, text, Size::new(400.0, 240.0));
 }
 
-fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::DispatchResult {
+fn click(tree: &mut Tree, x: f64, y: f64) -> zui_core::tree::DispatchResult {
     tree.dispatch_input(InputEvent::PointerMoved(Point::new(x, y)))
         .unwrap();
     tree.dispatch_input(InputEvent::PointerButton {
@@ -183,7 +183,7 @@ fn splitter_drags_clamps_and_keyboard_changes_ratio() {
     tree.reconcile(split_view(split)).unwrap();
     assert!(
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui_desktop::layout::TaffyLayout::default(),
             &mut text,
             Size::new(400.0, 200.0)
         )
@@ -251,7 +251,7 @@ fn textarea_newlines_navigation_undo_and_wrap() {
 
 #[test]
 fn textarea_ime_paste_scroll_and_draft_remount_preserve_editing() {
-    use zui_api::clipboard::{Clipboard, ClipboardError};
+    use zui_core::api::clipboard::{Clipboard, ClipboardError};
     struct Clip;
     impl Clipboard for Clip {
         fn read_text(&mut self, _: usize) -> Result<String, ClipboardError> {
@@ -343,7 +343,7 @@ fn textarea_ime_paste_scroll_and_draft_remount_preserve_editing() {
     .unwrap();
 }
 
-fn verify_split_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
+fn verify_split_pixels(renderer: &mut impl zui_render::paint::OffscreenRenderer) {
     let (mut text, _) = text();
     let split = SplitterView::themed(&Theme::dashboard(), 0.5, SplitAxis::Horizontal, ActionId(9));
     let mut tree = Tree::from_view(split_view(split), Default::default()).unwrap();
@@ -352,10 +352,10 @@ fn verify_split_pixels(renderer: &mut impl zui_paint::OffscreenRenderer) {
         let pixels = renderer
             .render(
                 &tree.scene().unwrap(),
-                zui_paint::Frame {
-                    extent: zui_types::Extent::new(400 * scale, 200 * scale),
+                zui_render::paint::Frame {
+                    extent: zui_render::types::Extent::new(400 * scale, 200 * scale),
                     scale: scale as f64,
-                    background: zui_types::Color::BLACK,
+                    background: zui_render::types::Color::BLACK,
                 },
             )
             .unwrap();

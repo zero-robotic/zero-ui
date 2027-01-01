@@ -1,22 +1,27 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
-use zui_api::{
+use zui_core::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key, KeyInput},
     layout::{Dimension, LayoutStyle},
     view::{View, ViewSpec},
     widget::{Invalidation, Widget},
 };
-use zui_app::{Application, ViewAction, ViewApplication, WidgetHost};
-use zui_paint::Scene;
-use zui_platform::{WindowEvent, WindowMetrics};
-use zui_theme::Theme;
-use zui_types::Extent;
+use zui_desktop::app::{Application, ViewAction, ViewApplication, WidgetHost};
+use zui_render::paint::Scene;
+use zui_render::platform::{WindowEvent, WindowMetrics};
+use zui_render::types::Extent;
+use zui_widgets::theme::Theme;
 use zui_widgets::{TabChanged, TabId, TabOption, TabsError, TabsView};
 
 type Log = Rc<RefCell<Vec<(char, TabId)>>>;
 struct Page(TabId, Log);
 impl Widget for Page {
-    fn paint(&self, _: zui_api::widget::PaintContext, _: &mut zui_paint::Painter<'_>) {}
+    fn paint(
+        &self,
+        _: zui_core::api::widget::PaintContext,
+        _: &mut zui_render::paint::Painter<'_>,
+    ) {
+    }
     fn focusable(&self) -> bool {
         true
     }
@@ -109,7 +114,7 @@ fn input(key: Key) -> WindowEvent {
 }
 #[test]
 fn tabs_reconcile_selected_page_and_preserve_header_focus() {
-    let mut text = zui_text::ParleyText::default();
+    let mut text = zui_desktop::text::ParleyText::default();
     let families = text
         .register_font(Arc::from(
             include_bytes!("../../../assets/fonts/NotoSansSC.ttf").as_slice(),
@@ -123,7 +128,7 @@ fn tabs_reconcile_selected_page_and_preserve_header_focus() {
             reversed: false,
             log: log.clone(),
         },
-        zui_layout::TaffyLayout::default(),
+        zui_desktop::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )

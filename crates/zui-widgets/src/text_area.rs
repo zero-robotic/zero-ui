@@ -1,8 +1,8 @@
 //! Multiline adapter over the shared editor, including history, clipboard and IME.
+use crate::theme::Theme;
 use crate::{TextInput, TextInputView};
 use alloc::{string::String, vec::Vec};
-use zui_api::{action::ActionId, view::ViewSpec, widget::Invalidation};
-use zui_theme::Theme;
+use zui_core::api::{action::ActionId, view::ViewSpec, widget::Invalidation};
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextAreaView {
     pub editor: TextInputView,

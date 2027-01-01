@@ -15,11 +15,11 @@ pub use opengl::OpenGl;
 mod outlines;
 use skia_safe as sk;
 use std::collections::BTreeMap;
-use zui_paint::{
+use zui_render::paint::{
     Command, FontId, Frame, GlyphRun, ImageSampling, OffscreenRenderer, Path, PathElement,
     PixelBuffer, RenderError, RenderLimits, Scene,
 };
-use zui_types::{Affine, Color, Extent, Point};
+use zui_render::types::{Affine, Color, Extent, Point};
 
 /// Shared scene renderer. Reuse between frames to retain typefaces.
 pub struct SkiaRenderer {

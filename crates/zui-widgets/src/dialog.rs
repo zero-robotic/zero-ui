@@ -1,16 +1,16 @@
 //! Modal compositions reuse Popup's focus and dismissal contract.
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{
     ButtonView, PopupPlacement, PopupView, ScrollView, TextView, action_button::ActionButtonView,
     column, row,
 };
 use alloc::{string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::ActionId,
     layout::{Dimension, Edges},
     view::View,
 };
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Color, Size};
+use zui_render::types::{Color, Size};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogResult {
     Accept,
@@ -61,7 +61,7 @@ impl DialogView {
                     TypeRole::Heading,
                 ))
                 .keyed("dialog-title")
-                .styled(zui_api::layout::LayoutStyle {
+                .styled(zui_core::api::layout::LayoutStyle {
                     grow: 1.0,
                     min_width: Dimension::Length(0.0),
                     ..Default::default()
@@ -164,20 +164,22 @@ impl MessageBoxView {
             if matches!(payload, DialogResult::Accept | DialogResult::Yes) {
                 button.style = crate::ButtonStyle::primary(&self.dialog.theme);
             }
-            View::new(ActionButtonView { button, payload }).styled(zui_api::layout::LayoutStyle {
-                min_width: Dimension::Length(80.0),
-                padding: Edges::all(if self.dialog.theme.controls().min_height > 0 {
-                    0.0
-                } else {
-                    10.0
-                }),
-                ..Default::default()
-            })
+            View::new(ActionButtonView { button, payload }).styled(
+                zui_core::api::layout::LayoutStyle {
+                    min_width: Dimension::Length(80.0),
+                    padding: Edges::all(if self.dialog.theme.controls().min_height > 0 {
+                        0.0
+                    } else {
+                        10.0
+                    }),
+                    ..Default::default()
+                },
+            )
         });
         let footer = row(buttons)
             .style(|s| {
                 s.wrap = true;
-                s.justify = zui_api::layout::Justify::End;
+                s.justify = zui_core::api::layout::Justify::End;
                 s.gap = Size::new(12.0, 8.0);
             })
             .build();

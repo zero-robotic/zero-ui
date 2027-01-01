@@ -1,8 +1,8 @@
 use std::{cell::Cell, rc::Rc};
-use zui_api::{layout::*, view::*, widget::*};
-use zui_core::{Tree, TreeError, TreeLimits};
-use zui_paint::Painter;
-use zui_types::{Rect, Size};
+use zui_core::api::{layout::*, view::*, widget::*};
+use zui_core::tree::{Tree, TreeError, TreeLimits};
+use zui_render::paint::Painter;
+use zui_render::types::{Rect, Size};
 
 #[derive(Clone)]
 struct Row;

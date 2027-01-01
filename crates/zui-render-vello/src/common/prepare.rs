@@ -8,7 +8,7 @@ use skrifa::{
     instance::Size,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use zui_paint::{
+use zui_render::paint::{
     Command, FontId, GlyphErrorPolicy, GlyphIssue, GlyphIssueKind, GlyphPreparationStats, GlyphRun,
     ImageResource, ImageSampling, Path, RenderError, RenderLimits, Scene,
 };
@@ -200,7 +200,7 @@ impl ScenePreparer {
                             *color,
                             remaining,
                             self.max_bitmap_dimension
-                                .unwrap_or(zui_paint::ImageLimits::default().max_dimension),
+                                .unwrap_or(zui_render::paint::ImageLimits::default().max_dimension),
                         )
                     };
                     if let Ok(image) = &result {
@@ -242,7 +242,7 @@ impl ScenePreparer {
                             em * 0.6
                         };
                         commands.push(Command::Stroke {
-                            path: Path::rectangle(zui_types::Rect::new(
+                            path: Path::rectangle(zui_render::types::Rect::new(
                                 glyph.x as f64 + em * 0.05,
                                 glyph.y as f64 - em * 0.8,
                                 width * 0.8,
@@ -285,7 +285,7 @@ impl ScenePreparer {
                 commands.push(Command::Image {
                     image,
                     sampling: ImageSampling::Bilinear,
-                    transform: zui_types::Affine(placed.as_coeffs()),
+                    transform: zui_render::types::Affine(placed.as_coeffs()),
                 });
             }
             if !outlines.is_empty() {

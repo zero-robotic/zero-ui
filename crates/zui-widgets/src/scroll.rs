@@ -6,15 +6,15 @@ use crate::scrollbar as bar;
 pub use crate::scrollbar::ScrollbarStyle;
 use alloc::vec;
 pub use virtual_list::{VirtualList, VirtualListNavigate, VirtualListView};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{Align, Dimension, Justify, LayoutError, LayoutKind, LayoutStyle, Overflow, Track},
     view::{Key as ViewKey, View, ViewSpec},
     widget::{ChildViewport, Invalidation, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_types::{Color, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollChanged {

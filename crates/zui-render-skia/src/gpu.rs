@@ -3,8 +3,8 @@ use skia_safe::{
     ColorType,
     gpu::{self, BackendRenderTarget, DirectContext, SurfaceOrigin},
 };
-use zui_paint::{Frame, RenderError, Scene};
-use zui_platform::PlatformError;
+use zui_render::paint::{Frame, RenderError, Scene};
+use zui_render::platform::PlatformError;
 
 pub(super) fn backend(error: impl std::fmt::Display) -> PlatformError {
     PlatformError::Backend(error.to_string())

@@ -1,12 +1,12 @@
-use zui_api::{
+use zui_core::api::{
     event::*,
     layout::{Dimension, Edges, LayoutStyle},
     view::{View, ViewSpec},
     widget::{Invalidation, PaintContext, Widget},
 };
-use zui_core::Tree;
-use zui_paint::Painter;
-use zui_types::{NodeId, Point, Rect, Size};
+use zui_core::tree::Tree;
+use zui_render::paint::Painter;
+use zui_render::types::{NodeId, Point, Rect, Size};
 use zui_widgets::{Scroll, ScrollView, column};
 
 #[derive(Clone, Copy)]
@@ -48,7 +48,7 @@ fn view(height: f32) -> View {
 }
 fn layout(tree: &mut Tree) {
     tree.layout(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui_desktop::layout::TaffyLayout::default(),
         Size::new(200.0, 400.0),
     )
     .unwrap();

@@ -1,11 +1,12 @@
 //! Controlled single-choice segments with one focus stop and equal-width cells.
 use crate::appearance::{Surface, VisualState, padded};
+use crate::theme::{ColorRole, Theme, TypeRole};
 use crate::{
     Text, TextView,
     choice::{ChoiceItem, ChoiceState},
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
-use zui_api::{
+use zui_core::api::{
     action::{ActionId, WidgetAction},
     event::*,
     layout::{AvailableSpace, LayoutBox, LayoutError},
@@ -13,9 +14,8 @@ use zui_api::{
     view::ViewSpec,
     widget::{Invalidation, MeasureContext, PaintContext, PrepareContext, Widget},
 };
-use zui_paint::{Painter, Path};
-use zui_theme::{ColorRole, Theme, TypeRole};
-use zui_types::{Color, NodeId, Point, Rect, Size};
+use zui_render::paint::{Painter, Path};
+use zui_render::types::{Color, NodeId, Point, Rect, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SegmentId(pub u64);
@@ -248,7 +248,7 @@ impl SegmentedControl {
     fn compact_widths(
         &mut self,
         id: NodeId,
-        service: &mut dyn zui_api::text::TextService,
+        service: &mut dyn zui_core::api::text::TextService,
         available: f64,
     ) -> Result<Vec<f64>, LayoutError> {
         let mut widths = Vec::new();
@@ -256,7 +256,7 @@ impl SegmentedControl {
             let size = text.measure(MeasureContext {
                 id,
                 text: service,
-                input: zui_api::layout::MeasureInput {
+                input: zui_core::api::layout::MeasureInput {
                     known_width: None,
                     known_height: None,
                     available_width: AvailableSpace::MaxContent,
@@ -329,7 +329,7 @@ impl Widget for SegmentedControl {
                 let size = text.measure(MeasureContext {
                     id: context.id,
                     text: context.text,
-                    input: zui_api::layout::MeasureInput {
+                    input: zui_core::api::layout::MeasureInput {
                         known_width: Some((width - inset).max(0.0) as f32),
                         known_height: None,
                         available_width: AvailableSpace::Definite((width - inset).max(0.0) as f32),
