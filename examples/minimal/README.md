@@ -9,9 +9,11 @@ cargo run -p minimal --no-default-features --features cpu --locked -- cpu
 
 默认使用 Vello GPU。点击“加一”更新计数；Tab 聚焦按钮，Space/Enter 激活，点击窗口关闭按钮退出。
 
-1. `main` 选择后端，用 `Desktop::application` 设定初始计数并启动窗口。
-2. `view` 根据计数构建标题和按钮。标题通过 `count.value()` 读取字段，按钮通过 `count.button("加一", ...)` 请求下一个计数。
-3. `update` 更新普通 Rust 状态，宿主重新描述界面并刷新计数。
+1. `Desktop::reactive` 构建窗口，`ui.state(0)` 创建计数属性。
+2. `ui.display(&count, ...)` 观察这个属性，`ui.button("加一").on_click(...)` 在点击时读取最新值并加一。
+3. `ui.column` 组合文字和按钮。计数变化只刷新显示文字。
+
+下一步可运行[信号与槽](../widgets/README.md#信号与槽)，尝试在控件间直接传值。
 
 更多控件及共享状态的接入方式见 [应用状态与绑定](../../docs/guide.md#state)。
 

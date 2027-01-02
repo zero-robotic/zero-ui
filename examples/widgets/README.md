@@ -16,7 +16,8 @@ cargo run -p widgets --no-default-features --features skia-opengl --locked
 
 | 分类 | 演示内容 | 源码 |
 | --- | --- | --- |
-| 状态与绑定 | 属性、派生值、局部刷新、后台保存 | [bindings.rs](src/pages/bindings.rs) |
+| 信号与槽 | 文本输入、提交过滤、联动清空、动态计数 | [signals.rs](src/pages/signals.rs) |
+| 状态与绑定 | 跨页预览、局部刷新、后台保存 | [bindings.rs](src/pages/bindings.rs) |
 | 图表与监控 | 采样、暂停、指标卡与趋势图 | [dashboard.rs](src/pages/dashboard.rs) |
 | 基础控件 | 按钮、复选框、单选、文本输入、滑块、步进器和进度 | [basic.rs](src/pages/basic.rs) |
 | 表单与选择器 | 校验、日期、时间、颜色、可编辑表格、分页和文件选择模型 | [forms.rs](src/pages/forms.rs) |
@@ -25,9 +26,9 @@ cargo run -p widgets --no-default-features --features skia-opengl --locked
 | 搜索、拖动与加载 | 搜索多选、页签排序与关闭、树拖动与加载、虚拟表格 | [interactions.rs](src/pages/interactions.rs) |
 | 菜单与弹窗 | 下拉选择、菜单、右键菜单、确认弹窗和数值提交 | [overlays.rs](src/pages/overlays.rs) |
 
-`src/main.rs` 处理运行参数，`src/app.rs` 协调消息和窗口生命周期，`src/app/views.rs` 构建导航、主题入口和当前页面。`src/pages/` 按演示主题保存状态和视图；布局与控件联动页刻意展示同页共享状态，其他分类不读取这些状态。
+`src/main.rs` 处理运行参数，`src/app.rs` 协调消息和窗口生命周期，`src/app/views.rs` 构建导航、主题入口和当前页面。`src/pages/` 按演示主题保存状态和视图；信号与槽、状态与绑定共用一个[响应式宿主](src/pages/reactive.rs)，通过同一份预览文字交换数据。
 
-导航、主题切换和普通页面共用展厅的 `MessageRoutes`。基础控件页用 `ui.field` 让滑块和步进器共享业务字段。子页面定义各自的消息，展厅在组合页面时用 `ui.map` 接入。高级交互页用 `ui.route_actions` 分别处理同一页签控件的选择、关闭和排序请求。弹出层继续通过宿主读取触发控件的位置。
+导航、主题切换和普通页面共用展厅的 `MessageRoutes`。基础控件页用 `ui.binding` 让滑块和步进器共享同一种更新消息。子页面定义各自的消息，展厅在组合页面时用 `ui.map` 接入。高级交互页用 `ui.route_actions` 分别处理同一页签控件的选择、关闭和排序请求。弹出层继续通过宿主读取触发控件的位置。
 
 表单页的文件选择器用 `ActionRoutes::filter_map` 处理文件名变更，点击保存才产生文件保存请求。菜单弹窗页用两种载荷区分数值确认和拒绝。监控页的滑块、开关和暂停按钮直接发出类型化消息，定时采样仍由监控模型负责。
 
@@ -38,6 +39,17 @@ cargo run -p widgets --no-default-features --features skia-opengl --locked
 ```sh
 cargo test -p widgets --no-default-features --features cpu --locked
 ```
+
+## 信号与槽
+
+```sh
+cargo run -p widgets --locked -- cpu --page signals
+```
+
+1. 输入文字，观察字符数。点击“清空输入”时，按钮通过 `ui.connect` 直接清空输入框，字符数也会更新。
+2. 输入文字并按 Enter。`map` 去掉首尾空白，`filter` 忽略空内容。一次有效提交会更新预览、清空输入并通知已挂载的计数器。
+3. 取消勾选统计选项，计数器随子组件卸载并自动断开连接。再次勾选从零开始。
+4. 进入“状态与绑定”页，调整刚才提交的文字的字号。两个页面通过属性共享内容，各自的控件无需访问另一页的实例。
 
 ## 状态与绑定
 
@@ -64,4 +76,4 @@ cargo run -p widgets --locked -- cpu --page dashboard
 
 ## 直接进入分类
 
-`--page` 支持 `basic`、`forms`、`data`、`composition`、`interactions`、`overlays`、`bindings`、`dashboard`。默认进入 `basic`。示例统一通过 `zui` 的 `dashboard` 功能启用图表和大屏组件。
+`--page` 支持 `basic`、`signals`、`forms`、`data`、`composition`、`interactions`、`overlays`、`bindings`、`dashboard`。默认进入 `basic`。示例统一通过 `zui` 的 `dashboard` 功能启用图表和大屏组件。

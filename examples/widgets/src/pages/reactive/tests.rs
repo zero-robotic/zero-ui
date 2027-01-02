@@ -1,12 +1,14 @@
+use super::bindings::status_text;
 use super::*;
 use std::sync::Arc;
 use zui::app::reactive::ReactiveApplication;
 use zui::app::{Application, ViewApplication};
 use zui::platform::{InputEvent, Key, KeyInput, Modifiers};
+use zui::widgets::NumericRange;
 use zui_desktop::app::WidgetHost;
 
 type Host = WidgetHost<
-    ReactiveApplication<Settings>,
+    ReactiveApplication<ReactivePages>,
     zui_desktop::layout::TaffyLayout,
     zui_desktop::text::ParleyText,
 >;
@@ -24,9 +26,7 @@ fn host() -> Host {
             include_bytes!("../../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
         ))
         .unwrap();
-    let app = ReactiveApplication::with_tasks(|scope, events, tasks| {
-        Settings::create(scope, events, tasks, families, None)
-    });
+    let app = ReactivePages::mount(families, Page::Bindings, None);
     WidgetHost::new(
         app,
         zui_desktop::layout::TaffyLayout::default(),
@@ -59,6 +59,38 @@ fn replace(host: &mut Host, text: &str) {
     key(host, Key::Character("a".into()), true, None, true);
     key(host, Key::Character(text.into()), true, Some(text), false);
 }
+#[test]
+fn submitted_text_changes_the_preview_on_the_other_page() {
+    use zui_core::api::widget::Invalidation;
+
+    fn preview(host: &Host) -> View {
+        host.model()
+            .view()
+            .children
+            .into_iter()
+            .find(|child| child.key == Some("binding-preview".into()))
+            .unwrap()
+    }
+    let mut host = host();
+    let mut previous = preview(&host).build_widget();
+    host.model().component().page.set(Page::Signals).unwrap();
+    tab(&mut host);
+    replace(&mut host, "自定义标题");
+    key(&mut host, Key::Enter, true, None, false);
+    key(&mut host, Key::Enter, false, None, false);
+    host.model().component().page.set(Page::Bindings).unwrap();
+    let current = preview(&host);
+    assert_eq!(
+        current.update_widget(&mut *previous),
+        Some(Invalidation::Layout)
+    );
+    assert_eq!(
+        current.update_widget(&mut *previous),
+        Some(Invalidation::None)
+    );
+    assert_eq!(host.model().component().size.get(), 18.);
+}
+
 #[test]
 fn controls_share_values_but_invalid_number_drafts_remain_local() {
     let mut host = host();

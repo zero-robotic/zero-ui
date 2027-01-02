@@ -1,6 +1,7 @@
 mod views;
 use crate::pages::{
-    Page, basic, bindings, composition, dashboard, data, forms, interactions, overlays,
+    Page, basic, composition, dashboard, data, forms, interactions, overlays,
+    reactive::ReactivePages,
 };
 use composition::Extras;
 use std::{error::Error, time::Duration};
@@ -17,7 +18,7 @@ use zui::render::RendererFactory;
 use zui::theme::{ColorRole, Theme};
 use zui::types::{Color, Size};
 use zui::ui::{MessageRoutes, Ui};
-use zui::widgets::{ButtonView, CheckState, RadioOptionId, column, row};
+use zui::widgets::{ButtonView, column, row};
 
 pub fn run(
     config: WindowConfig,
@@ -27,18 +28,11 @@ pub fn run(
 ) -> Result<RunReport, Box<dyn Error>> {
     let mut desktop = zui::desktop::Desktop::default();
     let families = desktop.resolve_families(&[])?;
-    let mut model = Demo::new(families.clone(), smoke);
-    if page == Page::Bindings {
-        model.bindings =
-            zui::app::reactive::ReactiveApplication::with_tasks(|scope, events, tasks| {
-                bindings::Settings::create(scope, events, tasks, families, smoke)
-            });
-    }
-    model.message(Message::Navigate(page));
+    let model = Demo::new(families, smoke, page);
     desktop.run(config, renderer, model)
 }
 struct Demo {
-    bindings: zui::app::reactive::ReactiveApplication<bindings::Settings>,
+    reactive: zui::app::reactive::ReactiveApplication<ReactivePages>,
     dashboard: dashboard::Demo,
     force_root: std::cell::Cell<bool>,
     elapsed: Duration,
@@ -51,7 +45,6 @@ struct Demo {
     families: Vec<String>,
     light: bool,
     basic: basic::State,
-    page: Page,
     smoke: Option<Duration>,
     deadline: Option<Duration>,
     switch_at: Option<Duration>,
@@ -63,10 +56,7 @@ pub(crate) enum Message {
     Dashboard(dashboard::Message),
     ToggleTheme,
     Navigate(Page),
-    SetDetails(CheckState),
-    SetMode(RadioOptionId),
-    SetLevel(f64),
-    SetInput(String),
+    Basic(basic::Message),
     Extra(composition::Message),
     Overlays(overlays::Message),
     DataViews(data::Message),
@@ -74,14 +64,12 @@ pub(crate) enum Message {
     Advanced(interactions::Message),
 }
 impl Demo {
-    fn new(families: Vec<String>, smoke: Option<Duration>) -> Self {
+    fn new(families: Vec<String>, smoke: Option<Duration>, page: Page) -> Self {
+        let mut dashboard = dashboard::Demo::new().expect("valid chart capacity");
+        dashboard.set_active(page == Page::Dashboard, Duration::ZERO);
         Self {
-            bindings: zui::app::reactive::ReactiveApplication::with_tasks(
-                |scope, events, tasks| {
-                    bindings::Settings::create(scope, events, tasks, families.clone(), None)
-                },
-            ),
-            dashboard: dashboard::Demo::new().expect("valid chart capacity"),
+            reactive: ReactivePages::mount(families.clone(), page, smoke),
+            dashboard,
             force_root: std::cell::Cell::new(true),
             elapsed: Duration::ZERO,
             extras: Extras::new(),
@@ -93,11 +81,13 @@ impl Demo {
             families,
             light: false,
             basic: basic::State::default(),
-            page: Page::Basic,
             smoke,
             deadline: None,
             switch_at: None,
         }
+    }
+    fn page(&self) -> Page {
+        self.reactive.component().page.get()
     }
 
     fn theme(&self) -> Theme {
@@ -111,19 +101,22 @@ impl Demo {
 impl ViewApplication for Demo {
     type Message = Message;
     fn connected(&mut self, window: &dyn zui::platform::NativeWindow) {
-        self.bindings.connected(window);
+        self.reactive.connected(window);
     }
     fn disconnected(&mut self) {
-        self.bindings.disconnected();
+        self.reactive.disconnected();
+    }
+    fn flush_changes(&mut self) {
+        self.reactive.flush_changes();
     }
     fn view_is_dirty(&self) -> bool {
-        self.page == Page::Bindings && self.bindings.view_is_dirty()
+        self.page().is_reactive() && self.reactive.view_is_dirty()
     }
     fn view_update(&self, tree: &zui::app::ViewContext<'_>) -> ViewUpdate {
-        if self.page == Page::Bindings
+        if self.page().is_reactive()
             && !self.force_root.get()
             && let update @ (ViewUpdate::Subtree { .. } | ViewUpdate::Subtrees(_)) =
-                self.bindings.view_update(tree)
+                self.reactive.view_update(tree)
         {
             return update;
         }
@@ -133,12 +126,12 @@ impl ViewApplication for Demo {
         self.routes.commit();
     }
     fn action(&mut self, event: &ActionEvent, tree: &zui::app::ViewContext<'_>) -> ViewAction {
-        if self.page == Page::Bindings {
+        if self.page().is_reactive() {
+            let page_key = zui::api::view::Key::from(format!("page-{}", self.page().key()));
             let mut node = Some(event.source);
             while let Some(id) = node {
-                if tree.key(id).ok().flatten() == Some(&zui::api::view::Key::from("page-bindings"))
-                {
-                    return self.bindings.action(event, tree);
+                if tree.key(id).ok().flatten() == Some(&page_key) {
+                    return self.reactive.action(event, tree);
                 }
                 node = tree.parent(id).ok().flatten();
             }
@@ -150,7 +143,7 @@ impl ViewApplication for Demo {
         }
     }
     fn map_action(&self, event: &ActionEvent) -> Option<Message> {
-        match self.page {
+        match self.page() {
             Page::Overlays => self.overlays.map(event).map(Message::Overlays),
             Page::Forms => self.forms.map_calendar_action(event).map(Message::Catalog),
             Page::Interactions => self
@@ -217,26 +210,19 @@ impl ViewApplication for Demo {
                 self.overlays.close();
                 self.interactions.close_anchored();
                 self.forms.apply(forms::Message::CloseDate);
-                self.page = page;
+                self.reactive.component().page.set(page).unwrap();
                 self.dashboard
                     .set_active(page == Page::Dashboard, self.elapsed);
             }
             Message::ToggleTheme => self.light = !self.light,
-            Message::SetDetails(state) => self.basic.details = state,
-            Message::SetMode(mode) => self.basic.mode = mode,
-            Message::SetLevel(level) => self.basic.level = level,
-            Message::SetInput(text) => self.basic.input = text,
+            Message::Basic(message) => self.basic.apply(message),
             Message::Catalog(message) => self.forms.apply(message),
             Message::Advanced(message) => self.interactions.apply(message),
             Message::DataViews(message) => self.data.apply(message),
             Message::Extra(message) => self.extras.message(message),
             Message::Overlays(message) => self.overlays.apply(message, &mut self.light),
         }
-        self.bindings.component().light.set(self.light).unwrap();
-        println!(
-            "control message: light={}, details={:?}, mode={:?}, level={}",
-            self.light, self.basic.details, self.basic.mode, self.overlays.level
-        );
+        self.reactive.component().light.set(self.light).unwrap();
         self.schedule(ViewAction::rebuild())
     }
     fn view(&self) -> View {
@@ -251,14 +237,14 @@ impl ViewApplication for Demo {
         elapsed: Duration,
     ) -> ViewAction {
         self.elapsed = elapsed;
-        let binding_action = self.bindings.update(event.clone(), metrics, elapsed);
+        let reactive_action = self.reactive.update(event.clone(), metrics, elapsed);
         let dashboard_action = self.dashboard.update(event.clone(), metrics, elapsed);
         let mut action = self.update_shell(event, metrics, elapsed);
-        action.rebuild |= self.page == Page::Dashboard && dashboard_action.rebuild;
-        if self.page == Page::Bindings {
-            action.rebuild |= binding_action.rebuild;
+        action.rebuild |= self.page() == Page::Dashboard && dashboard_action.rebuild;
+        if self.page().is_reactive() {
+            action.rebuild |= reactive_action.rebuild;
         }
-        action.window.exit |= binding_action.window.exit;
+        action.window.exit |= reactive_action.window.exit;
         if action.rebuild {
             self.force_root.set(true);
         }
@@ -317,7 +303,6 @@ impl Demo {
                 self.switch_at = None;
                 self.light = !self.light;
                 self.message(Message::Navigate(Page::Overlays));
-                self.bindings.component().light.set(self.light).unwrap();
                 self.overlays
                     .apply(overlays::Message::Dialog, &mut self.light);
                 println!("widget smoke: theme switched and modal opened");
@@ -330,7 +315,7 @@ impl Demo {
                 }
             }
             WindowEvent::Input(InputEvent::Key(input)) if input.pressed && !input.repeat => {
-                if let Some(message) = (self.page == Page::Overlays)
+                if let Some(message) = (self.page() == Page::Overlays)
                     .then(|| self.overlays.shortcut(&input))
                     .flatten()
                 {

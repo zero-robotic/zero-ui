@@ -71,7 +71,7 @@ Desktop::application(0_u64)
     .run()?;
 ```
 
-完整应用见 [minimal](../examples/minimal/README.md)。`Desktop::application` 持有自己的文字服务，开启系统字体后自动选择字体族，应用也可用 `.font(bytes)?` 加载自带字体。`.host()` 可用于离屏绘制、自定义驱动和只读界面查询。`Desktop::host` 与 `Desktop::with_limits` 仍可用于手动装配宿主及设置树预算。
+上例演示消息驱动。使用局部状态和点击回调的计数器见 [minimal](../examples/minimal/README.md)。`Desktop::application` 持有自己的文字服务，开启系统字体后自动选择字体族，应用也可用 `.font(bytes)?` 加载自带字体。`.host()` 可用于离屏绘制、自定义驱动和只读界面查询。`Desktop::host` 与 `Desktop::with_limits` 仍可用于手动装配宿主及设置树预算。
 
 常用入口包括 `zui::api`、`types`、`paint`、`platform`、`theme`、`widgets`。开启 desktop 后使用 `app` 和 `desktop`，应用回调通过 `ViewContext` 查询节点身份和几何。需要自行管理控件树或替换布局、文字引擎时，显式依赖相应的底层 crate，例如 `zui_desktop::app::WidgetHost` 和 `zui_core::tree::Tree`。
 
@@ -342,7 +342,7 @@ column([
 
 ### 直接连接控件
 
-输入框持有自己的值。输入、清空和提交可分别连接到不同操作。
+输入框持有自己的值。输入、清空和提交可分别连接到不同操作。可运行的[信号与槽示例](../examples/widgets/src/pages/signals.rs)还演示了过滤空白提交和在组件卸载时自动解绑。
 
 ```rust,ignore
 let query = ui.text_input("搜索")

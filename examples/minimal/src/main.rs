@@ -1,20 +1,18 @@
-//! Small interactive example using ordinary state and typed messages.
+//! A counter with one local property and two controls.
 use std::error::Error;
-use zui::render::Renderer;
-use zui::{prelude::*, ui::Ui, widgets::column};
+use zui::{
+    app::{reactive::Region, state::Property},
+    desktop::{Desktop, Panel},
+    render::Renderer,
+    ui::{LayoutExt, ReactiveUi},
+};
 
-fn update(count: &mut u64, value: u64) {
-    *count = value;
-}
-
-fn view(count: &u64, ui: &Ui<'_, u64>) -> View {
-    column([
-        ui.heading(format!("点击次数：{}", count)),
-        ui.button("加一", count.saturating_add(1)),
-    ])
-    .padding(24.0)
-    .gap(16.0)
-    .build()
+fn counter(ui: &ReactiveUi<'_, Panel>, count: Property<u64>) -> Region {
+    let label = ui.display(&count, |n| format!("点击次数：{n}"));
+    let increment = ui.button("加一").on_click(move |_| {
+        count.set(count.get().saturating_add(1)).unwrap();
+    });
+    ui.column([label, increment.build()]).padding(24.).gap(16.)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -23,12 +21,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(arg) = args.next() {
         return Err(format!("unexpected argument: {arg}").into());
     }
-    Desktop::application(0)
+    Desktop::reactive(|ui| counter(ui, ui.state(0)))
         .title("ZUI · 最小计数器")
         .size(360.0, 180.0)
         .renderer(renderer)
-        .update(update)
-        .view(view)
         .run()
 }
 

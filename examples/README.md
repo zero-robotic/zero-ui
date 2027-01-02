@@ -1,11 +1,14 @@
 # 示例导航
 
-每个目录是独立 Cargo 包，从仓库根目录运行。建议从 `minimal` 开始，再按学习目标选择。
+从仓库根目录运行。首次使用可按计数器、信号与槽、共享状态、多页面的顺序阅读。
 
 | 分类 | 示例 | 学习目标 | 启动方式 |
 | --- | --- | --- | --- |
 | 入门 | [minimal](minimal/README.md) | 窗口、状态、事件与视图 | `cargo run -p minimal --locked` |
+| 控件连接 | [信号与槽](widgets/src/pages/signals.rs) | 一对多连接、转换、过滤、自动解绑 | `cargo run -p widgets --locked -- cpu --page signals` |
+| 共享状态 | [状态与绑定](widgets/src/pages/bindings.rs) | 跨页预览、双向绑定、后台保存 | `cargo run -p widgets --locked -- cpu --page bindings` |
 | 多页面 | [pages](../crates/zui/examples/pages.rs) | 共享状态、页面草稿、导航与返回结果 | `cargo run -p zui --example pages --locked` |
+| 综合示例 | [设备配置](../crates/zui/examples/device-panel.rs) | 条件组件、表格校验与后台任务 | `cargo run -p zui --example device-panel --locked` |
 | 控件查询 | [widgets](widgets/README.md) | 控件、状态绑定、后台任务和图表监控 | `cargo run -p widgets --locked` |
 | 完整应用 | [rich-editor](rich-editor/README.md) | 编辑事务、文档版本与 Markdown 投影 | `cargo run -p rich-editor --locked` |
 | 扩展集成 | [custom-widget](custom-widget/README.md) | 自定义仪表与滑块共享一个字段 | `cargo run -p custom-widget --example linked --locked` |
@@ -13,9 +16,9 @@
 
 ## 运行约定
 
-`minimal` 和 `pages` 默认只启用 Vello GPU。`widgets`、`rich-editor` 和 `opengl` 默认启用 Vello GPU 和 CPU，省略参数时选择 GPU。`custom-widget` 的 `linked` 示例固定使用 Vello CPU。
+`minimal`、`device-panel` 和 `pages` 默认只启用 Vello GPU。`widgets`、`rich-editor` 和 `opengl` 默认启用 Vello GPU 和 CPU，省略参数时选择 GPU。`custom-widget` 的 `linked` 示例固定使用 Vello CPU。
 
-除 `linked` 外，其余示例均支持 `gpu`、`cpu`、`skia`、`skia-metal`（仅 macOS）和 `skia-opengl`。用 `--no-default-features --features` 指定要编译的窗口后端。启用多个后端时，在 `--` 后先写后端名，再写示例选项。
+`device-panel` 使用编译时启用的默认引擎，不解析运行参数。除 `linked` 和 `device-panel` 外，其余示例均支持 `gpu`、`cpu`、`skia`、`skia-metal`（仅 macOS）和 `skia-opengl`。用 `--no-default-features --features` 指定要编译的窗口后端。启用多个后端时，在 `--` 后先写后端名，再写示例选项。
 
 ```sh
 # 仅启用 Skia CPU

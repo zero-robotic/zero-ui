@@ -93,25 +93,22 @@ zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = 
 
 ## 代码示例
 
-普通 Rust 数据保存页面状态，控件发出类型化消息，`update` 更新状态，`view` 根据状态描述界面。
+计数器只创建一次控件。按钮更新计数，显示文字自动刷新。
 
 ```rust,ignore
-use zui::{prelude::*, widgets::column};
+use zui::prelude::*;
 
-Desktop::application(0_u64)
-    .title("ZUI · 最小计数器")
-    .size(360.0, 180.0)
-    .update(|count, value| *count = value)
-    .view(|count, ui| {
-        column([
-            ui.heading(format!("点击次数：{}", count)),
-            ui.button("加一", count.saturating_add(1)),
-        ])
-        .padding(24.0)
-        .gap(16.0)
-        .build()
-    })
-    .run()?;
+Desktop::reactive(|ui| {
+    let count = ui.state(0_u64);
+    let label = ui.display(&count, |n| format!("点击次数：{n}"));
+    let increment = ui.button("加一").on_click(move |_| {
+        count.set(count.get().saturating_add(1)).unwrap();
+    });
+    ui.column([label, increment.build()]).padding(24.).gap(16.)
+})
+.title("ZUI · 最小计数器")
+.size(360., 180.)
+.run()?;
 ```
 
 完整启动代码见 [minimal](examples/minimal/README.md)。控件直接连接、共享状态、局部刷新和后台任务见 [应用状态](docs/guide.md#state)。
@@ -123,6 +120,7 @@ Desktop::application(0_u64)
 | 示例 | 命令 | 重点 |
 | --- | --- | --- |
 | [控件展厅](examples/widgets/README.md) | `cargo run -p widgets --locked -- cpu` | 主题、表单、菜单、树、虚拟表格与页签 |
+| [信号与槽](examples/widgets/README.md#信号与槽) | `cargo run -p widgets --locked -- cpu --page signals` | 直接连接、筛选、自动解绑和跨页预览 |
 | [状态与绑定](examples/widgets/README.md#状态与绑定) | `cargo run -p widgets --locked -- cpu --page bindings` | 属性绑定、局部刷新与后台任务 |
 | [富文本编辑](examples/rich-editor/README.md) | `cargo run -p rich-editor --locked -- cpu` | 富文本编辑与应用自有 Markdown 模型 |
 | [图表与监控](examples/widgets/README.md#图表与监控) | `cargo run -p widgets --locked -- cpu --page dashboard` | 指标卡、趋势图与模拟采样 |

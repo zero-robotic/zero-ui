@@ -1,6 +1,7 @@
 use super::*;
 use std::sync::Arc;
 use zui::types::NodeId;
+use zui::widgets::{CheckState, RadioOptionId};
 use zui_desktop::app::WidgetHost;
 fn find(tree: &zui_core::tree::Tree, key: &str) -> NodeId {
     let mut pending = vec![tree.root()];
@@ -25,7 +26,7 @@ mod gallery {
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
             ))
             .unwrap();
-        let mut model = Demo::new(families, None);
+        let mut model = Demo::new(families, None, Page::Basic);
         let mut tree = zui_core::tree::Tree::from_view(model.view(), Default::default()).unwrap();
         let actions = [
             WidgetAction::new(ActionId(100), SelectEvent::Open),
@@ -44,7 +45,7 @@ mod gallery {
         let mut messages: Vec<_> = actions
             .into_iter()
             .map(|action| {
-                model.page = Page::Overlays;
+                model.reactive.component().page.set(Page::Overlays).unwrap();
                 model
                     .map_action(&ActionEvent {
                         source: tree.root(),
@@ -60,9 +61,9 @@ mod gallery {
             Message::Catalog(forms::Message::Dismiss),
             Message::Overlays(overlays::Message::Number(35.0)),
             Message::Overlays(overlays::Message::Dialog),
-            Message::SetLevel(75.0),
-            Message::SetLevel(80.0),
-            Message::SetInput("同步内容".into()),
+            Message::Basic(basic::Message::Level(75.0)),
+            Message::Basic(basic::Message::Level(80.0)),
+            Message::Basic(basic::Message::Input("同步内容".into())),
             Message::Extra(Composition::Expand(false)),
             Message::Extra(Composition::Expand(true)),
             Message::Extra(Composition::Expand(false)),
@@ -77,7 +78,7 @@ mod gallery {
         for message in messages {
             assert!(model.message(message).rebuild);
             for page in Page::ALL {
-                model.page = page;
+                model.reactive.component().page.set(page).unwrap();
                 tree.reconcile(model.view()).unwrap();
                 for size in [Size::new(1100.0, 800.0), Size::new(480.0, 640.0)] {
                     tree.layout_with_text(
@@ -109,11 +110,7 @@ mod overlay_host_tests {
             ))
             .unwrap();
         let mut host = WidgetHost::new(
-            {
-                let mut demo = Demo::new(families, None);
-                demo.page = Page::Overlays;
-                demo
-            },
+            Demo::new(families, None, Page::Overlays),
             zui_desktop::layout::TaffyLayout::default(),
             text,
             Default::default(),
@@ -247,7 +244,7 @@ mod anchor_tests {
             ))
             .unwrap();
         for action in [302, 303] {
-            let mut demo = Demo::new(families.clone(), None);
+            let mut demo = Demo::new(families.clone(), None, Page::Basic);
             let theme = demo.theme();
             let trigger = DatePickerView::themed(
                 &theme,
@@ -311,7 +308,7 @@ mod anchor_tests {
                 ))
                 .unwrap();
             let mut host = WidgetHost::new(
-                Demo::new(families, None),
+                Demo::new(families, None, Page::Basic),
                 zui_desktop::layout::TaffyLayout::default(),
                 text,
                 Default::default(),
@@ -414,16 +411,16 @@ mod anchor_tests {
 
 #[test]
 fn navigation_preserves_page_values_and_closes_popups() {
-    let mut demo = Demo::new(Vec::new(), None);
-    demo.message(Message::SetLevel(80.0));
-    demo.message(Message::SetInput("保留内容".into()));
+    let mut demo = Demo::new(Vec::new(), None, Page::Basic);
+    demo.message(Message::Basic(basic::Message::Level(80.0)));
+    demo.message(Message::Basic(basic::Message::Input("保留内容".into())));
     demo.message(Message::Navigate(Page::Overlays));
     demo.message(Message::Overlays(overlays::Message::Number(25.0)));
     demo.message(Message::Overlays(overlays::Message::Dialog));
     assert!(demo.overlays.overlay(&demo.theme(), &[]).is_some());
     for page in Page::ALL {
         demo.message(Message::Navigate(page));
-        assert_eq!(demo.page, page);
+        assert_eq!(demo.page(), page);
         assert!(demo.overlays.overlay(&demo.theme(), &[]).is_none());
         let tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
         find(&tree, &format!("page-{}", page.key()));
@@ -447,7 +444,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         .unwrap();
     let mut layout = zui_desktop::layout::TaffyLayout::default();
     let size = Size::new(1100.0, 800.0);
-    let mut demo = Demo::new(families, None);
+    let mut demo = Demo::new(families, None, Page::Basic);
     demo.message(Message::Navigate(Page::Bindings));
     let mut tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
     demo.view_committed();
@@ -472,7 +469,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
     let response = demo.action(&action, &zui_desktop::app::view_context(&tree));
     assert!(!response.rebuild);
     assert!(demo.view_is_dirty());
-    assert_eq!(demo.bindings.component().values().0, 19.0);
+    assert_eq!(demo.reactive.component().values().0, 19.0);
     assert_eq!(
         demo.basic.level, 50.0,
         "binding action must not update another page"
@@ -499,7 +496,7 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         .pop()
         .unwrap();
     demo.action(&action, &zui_desktop::app::view_context(&tree));
-    assert!(demo.bindings.component().values().2);
+    assert!(demo.reactive.component().values().2);
     demo.message(Message::Navigate(Page::Basic));
     let metrics = WindowMetrics {
         extent: zui::types::Extent::new(1100, 800),
@@ -507,18 +504,18 @@ fn embedded_bindings_keep_local_refresh_and_finish_tasks_when_hidden() {
         occluded: false,
     };
     let started = std::time::Instant::now();
-    while demo.bindings.component().values().2 {
+    while demo.reactive.component().values().2 {
         assert!(started.elapsed() < Duration::from_secs(2));
         demo.update(WindowEvent::ExternalWake, metrics, Duration::ZERO);
         std::thread::yield_now();
     }
-    assert_eq!(demo.bindings.component().values(), (19.0, 19.0, false));
+    assert_eq!(demo.reactive.component().values(), (19.0, 19.0, false));
     assert!(!demo.view_is_dirty());
     demo.message(Message::Navigate(Page::Bindings));
     let tree = zui_core::tree::Tree::from_view(demo.view(), Default::default()).unwrap();
     demo.message(Message::ToggleTheme);
     assert!(demo.light);
-    assert!(demo.bindings.component().light.get());
+    assert!(demo.reactive.component().light.get());
     assert!(
         matches!(
             demo.view_update(&zui_desktop::app::view_context(&tree)),
@@ -540,7 +537,7 @@ mod basic_controls {
                 include_bytes!("../../../../assets/fonts/NotoSansSC.ttf").as_slice(),
             ))
             .unwrap();
-        let model = Demo::new(families, None);
+        let model = Demo::new(families, None, Page::Basic);
         let mut host = WidgetHost::new(
             model,
             zui_desktop::layout::TaffyLayout::default(),
@@ -722,7 +719,7 @@ mod basic_controls {
                 )
                 .unwrap();
             }
-            assert_eq!(host.model().page, page);
+            assert_eq!(host.model().page(), page);
         }
         assert_eq!(host.model().basic.level, 90.0);
     }
@@ -730,7 +727,7 @@ mod basic_controls {
 
 #[test]
 fn smoke_deadline_remains_active_when_monitoring_is_paused() {
-    let mut model = Demo::new(Vec::new(), Some(Duration::from_secs(1)));
+    let mut model = Demo::new(Vec::new(), Some(Duration::from_secs(1)), Page::Basic);
     model.message(Message::Navigate(Page::Dashboard));
     let metrics = WindowMetrics {
         extent: zui::types::Extent::new(800, 480),

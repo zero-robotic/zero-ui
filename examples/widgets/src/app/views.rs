@@ -3,8 +3,9 @@ use super::*;
 impl Demo {
     pub(super) fn gallery(&self, ui: &Ui<'_, Message>) -> View {
         let theme = ui.theme();
+        let current = self.page();
         let navigation = column(Page::ALL.into_iter().map(|page| {
-            let selected = self.page == page;
+            let selected = current == page;
             ui.control(|action| {
                 let label = if selected {
                     format!("▸ {}", page.title())
@@ -27,8 +28,8 @@ impl Demo {
             s.padding = Edges::all(12.0);
         })
         .build();
-        let content = match self.page {
-            Page::Bindings => self.bindings.view(),
+        let content = match current {
+            Page::Signals | Page::Bindings => self.reactive.view(),
             Page::Dashboard => ui.map(Message::Dashboard, |ui| {
                 if self.light {
                     self.dashboard.view(ui)
@@ -36,7 +37,7 @@ impl Demo {
                     ui.with_theme(&Theme::dashboard(), |ui| self.dashboard.view(ui))
                 }
             }),
-            Page::Basic => self.basic.view(ui),
+            Page::Basic => ui.map(Message::Basic, |ui| self.basic.view(ui)),
             Page::Forms => ui.map(Message::Catalog, |ui| self.forms.view(ui)),
             Page::Data => ui.map(Message::DataViews, |ui| self.data.view(ui)),
             Page::Composition => ui.map(Message::Extra, |ui| self.extras.view(ui)),
@@ -55,9 +56,9 @@ impl Demo {
                 s.height = Dimension::Percent(1.0);
             })
             .build()
-            .keyed(format!("page-{}", self.page.key()));
+            .keyed(format!("page-{}", current.key()));
         let header = row([
-            ui.heading(format!("ZUI · {}", self.page.title())).styled(
+            ui.heading(format!("ZUI · {}", current.title())).styled(
                 zui::api::layout::LayoutStyle {
                     grow: 1.0,
                     ..Default::default()
@@ -100,7 +101,7 @@ impl Demo {
         })
         .build();
         let mut layers = vec![base.keyed("base")];
-        let overlay = match self.page {
+        let overlay = match current {
             Page::Overlays => self
                 .overlays
                 .overlay(theme, &self.families)
